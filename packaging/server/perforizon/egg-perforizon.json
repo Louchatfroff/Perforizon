@@ -1,0 +1,132 @@
+{
+  "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-21T00:00:00+00:00",
+  "name": "Perforizon",
+  "author": "perforizon@users.noreply.github.com",
+  "description": "Perforizon, a fast fork of Horizon (Minecraft Java Edition 26.4.1 in Rust). One native program. Optional Bedrock friends and ngrok tunnel. Needs the game files prepared from your own copy of Minecraft: upload them to resources/.",
+  "features": [],
+  "docker_images": {
+    "Perforizon": "perforizon-server:latest"
+  },
+  "file_denylist": [],
+  "startup": "/opt/perforizon/start.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\n    \"done\": \")! For help, type \"\n}",
+    "logs": "{}",
+    "stop": "stop"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/bash\nset -eu\nmkdir -p /mnt/server/resources\necho \"Upload the prepared game files to resources/ before the first start.\"\n",
+      "container": "ghcr.io/ptero-eggs/installers:debian",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Accept the Minecraft EULA",
+      "description": "true accepts the Minecraft EULA for this server. The first start fails until it is true.",
+      "env_variable": "HORIZON_EULA",
+      "default_value": "false",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "World name",
+      "description": "The world's folder name. Read on the first start only.",
+      "env_variable": "HORIZON_WORLD",
+      "default_value": "world",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:64",
+      "field_type": "text"
+    },
+    {
+      "name": "World seed",
+      "description": "The world's seed; empty picks a random one. Read on the first start only.",
+      "env_variable": "HORIZON_SEED",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:64",
+      "field_type": "text"
+    },
+    {
+      "name": "Whitelist",
+      "description": "true turns the whitelist on, as in vanilla. Read on the first start only.",
+      "env_variable": "HORIZON_WHITELIST",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Whitelisted players",
+      "description": "Names separated by commas, added to the whitelist. Read on the first start only.",
+      "env_variable": "HORIZON_PLAYERS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:512",
+      "field_type": "text"
+    },
+    {
+      "name": "Operator",
+      "description": "A player to make an operator. Read on the first start only.",
+      "env_variable": "HORIZON_OP",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:16",
+      "field_type": "text"
+    },
+    {
+      "name": "Online mode",
+      "description": "true checks players' Minecraft accounts, as vanilla's online mode does (docs/hosting.md). Read on the first start only.",
+      "env_variable": "HORIZON_ONLINE",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Bedrock friends",
+      "description": "true lets Bedrock Edition friends join. Needs Java and the Xbox sign-in code shown in the console. Read at each start.",
+      "env_variable": "BEDROCK_FRIENDS",
+      "default_value": "false",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "ngrok tunnel",
+      "description": "true opens a public Java address with ngrok. Needs the ngrok token. Read at each start.",
+      "env_variable": "NGROK_ENABLED",
+      "default_value": "false",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "ngrok token",
+      "description": "Your ngrok authtoken. It is saved in the server folder and never written to server.toml. Leave it empty to keep the saved one.",
+      "env_variable": "NGROK_TOKEN",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:120",
+      "field_type": "text"
+    }
+  ]
+}
