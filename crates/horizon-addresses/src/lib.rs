@@ -40,6 +40,8 @@ pub const MODRINTH_API: &str = "https://api.modrinth.com/v2";
 /// Modrinth's website base URL, for project pages and listing validation.
 pub const MODRINTH_SITE: &str = "https://modrinth.com";
 
+pub const LRCLIB_API: &str = "https://lrclib.net/api";
+
 /// Minecraft's product links, offered by the official build's Mods screen.
 pub const MINECRAFT_WEBSITE: &str = "https://minecraft.net";
 pub const MINECRAFT_ISSUES: &str = "https://bugs.mojang.com";

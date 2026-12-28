@@ -1,0 +1,5 @@
+{
+  "horizon.media.header": "Média",
+  "horizon.media.enabled": "Musique et paroles",
+  "horizon.media.enabled.tooltip": "Affiche le titre en cours de lecture sur cet ordinateur et ses paroles synchronisées. Le titre et l'artiste sont envoyés à lrclib.net. Quand l'option est désactivée, le jeu ne lit rien et n'envoie rien."
+}
