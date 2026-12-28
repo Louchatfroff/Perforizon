@@ -879,6 +879,12 @@ impl Game<'_> {
         if let Some(value) = self.friends_control(&words)? {
             return Ok(Some(value));
         }
+        if let Some(value) = self.bedrock_control(&words)? {
+            return Ok(Some(value));
+        }
+        if let Some(value) = self.ngrok_control(&words)? {
+            return Ok(Some(value));
+        }
         if let Some(value) = self.studio_control(&words)? {
             return Ok(Some(value));
         }
@@ -894,6 +900,8 @@ impl Game<'_> {
                 .chain(super::blockctl::HELP)
                 .chain(super::lan::HELP)
                 .chain(super::friends::HELP)
+                .chain(super::bedrock::HELP)
+                .chain(super::ngrok::HELP)
                 .chain(super::render_control::HELP)
                 .chain(super::sculk::HELP)
                 .chain(super::agent::HELP)

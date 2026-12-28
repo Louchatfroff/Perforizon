@@ -48,6 +48,8 @@ pub(super) struct WorldOptions {
     rules: Option<RulesScreen>,
     focused_button: Option<Button>,
     popup_focus: Option<usize>,
+    bedrock: Text,
+    ngrok: Text,
 }
 /// The screen on show: the options, the lock's question over them, or the
 /// RestrictionsScreen or InWorldGameRulesScreen they opened (all return to
@@ -58,6 +60,7 @@ enum View {
     LockQuestion,
     Restrictions,
     GameRules,
+    Bedrock,
 }
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Snapshot {
@@ -79,7 +82,7 @@ const DIFFICULTIES: [&str; 4] = ["peaceful", "easy", "normal", "hard"];
 const HEADER: f32 = 33.0;
 const FOOTER: f32 = 33.0;
 /// The scrolled content: both grids, each padded by 8 and 8 apart.
-const CONTENT: f32 = 218.0;
+const CONTENT: f32 = 266.0;
 /// The category headings' tops (FocusableTextWidget, padding 4).
 const GENERAL_TOP: f32 = 8.0;
 const MULTIPLAYER_TOP: f32 = 145.0;
@@ -105,6 +108,10 @@ enum Button {
     Lan,
     CommandAccess,
     Force,
+    Bedrock,
+    BedrockDetails,
+    Ngrok,
+    NgrokToken,
     Apply,
     Cancel,
 }
@@ -275,6 +282,10 @@ impl WorldOptions {
             (Button::Lan, x, top + 166.0, 150.0),
             (Button::CommandAccess, x, top + 190.0, 150.0),
             (Button::Force, right, top + 190.0, 150.0),
+            (Button::Bedrock, x, top + 214.0, 208.0),
+            (Button::BedrockDetails, x + 216.0, top + 214.0, 92.0),
+            (Button::Ngrok, x, top + 238.0, 208.0),
+            (Button::NgrokToken, x + 216.0, top + 238.0, 92.0),
         ]
     }
     /// The footer's two buttons, centred in its 33 pixels (FrameLayout
@@ -335,6 +346,10 @@ impl WorldOptions {
                 "options.worldOptions.guest.force_game_mode",
                 on_off(self.shown_force()),
             ),
+            Button::Bedrock => labelled("horizon.bedrock.button", self.bedrock.clone()),
+            Button::BedrockDetails => Text::translate("horizon.bedrock.details", &[]),
+            Button::Ngrok => labelled("horizon.ngrok.button", self.ngrok.clone()),
+            Button::NgrokToken => Text::translate("horizon.ngrok.paste_token", &[]),
             Button::Apply => Text::translate("menu.multiplayerOptions.applyChanges", &[]),
             Button::Cancel => Text::translate("gui.cancel", &[]),
         }
@@ -583,7 +598,12 @@ impl WorldOptions {
             Button::CommandAccess => self.lan && self.cheats,
             Button::Force => self.lan && !(self.guest_commands && self.cheats) && !self.hardcore,
             Button::Apply => self.changed(),
-            Button::Lan | Button::Cancel => true,
+            Button::Lan
+            | Button::Cancel
+            | Button::Bedrock
+            | Button::BedrockDetails
+            | Button::Ngrok
+            | Button::NgrokToken => true,
         }
     }
 }
@@ -849,6 +869,8 @@ impl Game<'_> {
             rules: None,
             focused_button: None,
             popup_focus: None,
+            bedrock: Text::empty(),
+            ngrok: Text::empty(),
             initial: Snapshot {
                 port: state.port.unwrap_or(0),
                 ..Snapshot::default()
@@ -933,6 +955,7 @@ impl Game<'_> {
                 self.draw_lock_question(batch);
             }
             View::Restrictions => self.draw_restrictions(batch),
+            View::Bedrock => self.draw_bedrock_view(batch),
             View::GameRules => {
                 if self.world_options.as_ref().unwrap().rules.is_some() {
                     self.world_options
@@ -1107,6 +1130,7 @@ impl Game<'_> {
                 super::screen_info::tr("options.worldOptions.title", &[]),
             )
         });
+        let (bedrock, ngrok) = (self.bedrock_line(), self.ngrok_line());
         let keyboard = self.narration.input_type().is_keyboard();
         let atlas = &self.gui.atlas;
         let (w, h) = (batch.width, batch.height);
@@ -1119,6 +1143,7 @@ impl Game<'_> {
             self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
         }
         let o = self.world_options.as_mut().unwrap();
+        (o.bedrock, o.ngrok) = (bedrock, ngrok);
         o.scroll = o.scroll.clamp(0.0, o.scroll_limit(h));
         let title = Text::translate("options.worldOptions.title", &[]);
         let tw = atlas.font.width_text(&title);
@@ -1352,6 +1377,7 @@ impl Game<'_> {
                 }
                 o.scroll = (o.scroll - delta * 10.0).clamp(0.0, o.scroll_limit(h));
             }
+            Some(o) if o.view == View::Bedrock => self.bedrock.scroll(delta),
             Some(o) => {
                 if let Some(rules) = o.rules.as_mut() {
                     rules.wheel(delta, h);
@@ -1418,6 +1444,14 @@ impl Game<'_> {
                     Some(0) => return self.apply_and_close_world_options(o),
                     Some(_) => o.view = View::Options,
                     None => {}
+                }
+                self.world_options = Some(o);
+                return;
+            }
+            View::Bedrock => {
+                if self.bedrock_view_done_hit() {
+                    self.audio.play_button_click();
+                    o.view = View::Options;
                 }
                 self.world_options = Some(o);
                 return;
@@ -1490,6 +1524,10 @@ impl Game<'_> {
             }
             Some(Button::CommandAccess) => o.guest_commands = !o.guest_commands,
             Some(Button::Force) => o.force = !o.force,
+            Some(Button::Bedrock) => self.bedrock_toggle(),
+            Some(Button::BedrockDetails) => o.view = View::Bedrock,
+            Some(Button::Ngrok) => self.ngrok_toggle(),
+            Some(Button::NgrokToken) => self.ngrok_paste_token(),
             Some(Button::Cancel) => {
                 self.world_options = Some(o);
                 self.close_world_options();
@@ -1638,6 +1676,17 @@ impl Game<'_> {
                 _ => {}
             }
             return;
+        }
+        if o.view == View::Bedrock
+            && matches!(
+                key,
+                winit::keyboard::KeyCode::Enter
+                    | winit::keyboard::KeyCode::NumpadEnter
+                    | winit::keyboard::KeyCode::Space
+            )
+        {
+            self.audio.play_button_click();
+            o.view = View::Options;
         }
         if o.view != View::Options {
             return;
@@ -1803,6 +1852,10 @@ impl Game<'_> {
                         }
                         Button::CommandAccess => o.guest_commands = !o.guest_commands,
                         Button::Force => o.force = !o.force,
+                        Button::Bedrock => self.bedrock_toggle(),
+                        Button::BedrockDetails => o.view = View::Bedrock,
+                        Button::Ngrok => self.ngrok_toggle(),
+                        Button::NgrokToken => self.ngrok_paste_token(),
                         Button::Cancel => {
                             self.world_options = Some(o);
                             self.close_world_options();
@@ -2040,6 +2093,8 @@ mod tests {
             rules: None,
             focused_button: None,
             popup_focus: None,
+            bedrock: Text::empty(),
+            ngrok: Text::empty(),
             initial: Snapshot::default(),
         };
         // As open_world_options: nothing focused, and not editable (LAN off).
@@ -2070,8 +2125,8 @@ mod tests {
         assert_eq!(at(Button::Lan), (59.0, 199.0, 150.0));
         assert_eq!(at(Button::Force), (217.0, 223.0, 150.0));
         assert_eq!(at(Button::Apply), (59.0, 213.0, 150.0));
-        // 218 pixels of content over 174 between the separators.
-        assert_eq!(options(true, false).scroll_limit(240.0), 44.0);
+        // 266 pixels of content over 174 between the separators.
+        assert_eq!(options(true, false).scroll_limit(240.0), 92.0);
         assert_eq!(options(true, false).scroll_limit(400.0), 0.0);
     }
 

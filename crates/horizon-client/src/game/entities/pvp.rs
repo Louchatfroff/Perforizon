@@ -26,7 +26,7 @@ pub(in crate::game) struct PvpState {
     effects: Widget<Vec<(&'static str, i32, i32)>>,
     /// The counted item's slot and the total.
     held: Widget<Option<(usize, Arc<str>, u32)>>,
-    ping: Widget<Option<i32>>,
+    ping: Widget<(Option<i32>, Vec<(String, u32)>)>,
     /// The block position and the direction faced.
     coords: Widget<Option<([i32; 3], &'static str)>>,
     server: Widget<Option<String>>,
@@ -386,6 +386,11 @@ impl Game<'_> {
         }
         let carried = hud.items.then(|| self.pvp_carried());
         let status = hud.toggles.then(|| self.pvp_status_lines());
+        let bedrock = if hud.ping {
+            self.bedrock_ping_lines()
+        } else {
+            Vec::new()
+        };
         let atlas = &self.gui.atlas;
         let width = |s: &str| HudBatch::text_width(atlas, s);
         let state = &mut self.pvp;
@@ -471,9 +476,14 @@ impl Game<'_> {
             Line::new(Icon::None, line, &width)
         };
         if hud.ping {
-            state.ping.next = ping;
-            state.ping.refresh(|ping, lines| {
+            state.ping.next = (ping, bedrock);
+            state.ping.refresh(|(ping, bedrock), lines| {
                 lines.extend(ping.map(|ms| text("horizon.pvp.hud.ping", &[&ms])));
+                lines.extend(bedrock.iter().map(|(shown, colour)| {
+                    let mut line = Line::new(Icon::None, shown.clone(), &width);
+                    line.colour = *colour;
+                    line
+                }));
             });
         } else {
             state.ping.clear();

@@ -227,7 +227,9 @@ impl LaunchArguments {
                 | "--no-server-thread"
                 | "--pregen"
                 | "--no-experimental-warning"
-                | "--warm-cache" => {
+                | "--warm-cache"
+                | "--bedrock-friends"
+                | "--ngrok" => {
                     rest.push(Argument::Switch(arg));
                 }
                 _ => {

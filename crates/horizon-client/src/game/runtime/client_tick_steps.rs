@@ -19,6 +19,8 @@ impl Game<'_> {
             horizon_client::social::tick();
             // Minecraft.tick: every client tick, paused or not, in menus too.
             self.native_client_tick_pre();
+            self.tick_bedrock();
+            self.tick_ngrok();
             if self.title.is_none() && !self.pause {
                 if let Some(event_loop) = event_loop
                     && self.tick_script.armed()

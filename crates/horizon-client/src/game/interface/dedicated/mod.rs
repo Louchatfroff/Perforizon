@@ -3366,6 +3366,8 @@ impl Game<'_> {
                     break;
                 }
             }
+            self.tick_bedrock();
+            self.tick_ngrok();
             // The tick method's measured span, for the tick-time sample
             // logged at the end of the turn below (logFullTickTime's
             // partials are read off the same span in vanilla).
@@ -4474,6 +4476,8 @@ impl Game<'_> {
             self.native_configs_server_stop();
         });
         log("INFO", "Stopping server");
+        self.bedrock_shutdown();
+        self.ngrok_shutdown();
         // Each resident region stops on its own game, with none brought home: its players leave, are saved and
         // sent away there, and its part of the level is written (region_saves.rs). The leave, saves and kicks below
         // are for the players the server's own game holds.
