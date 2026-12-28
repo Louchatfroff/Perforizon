@@ -24,6 +24,7 @@
     "horizon-game-discovery": "engine",
     "horizon-test-macros": "engine",
     "horizon-bench": "engine",
+    "horizon-bedrock": "engine",
     "horizon-client": "engine",
     "horizon-client-core": "engine",
     "horizon-client-input": "engine",
