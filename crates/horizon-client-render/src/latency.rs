@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const WINDOW: usize = 240;
+const STALE: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 struct Window {
@@ -11,6 +12,12 @@ struct Window {
 }
 
 impl Window {
+    fn take(&mut self, now: Instant) -> Option<Instant> {
+        self.pending
+            .take()
+            .filter(|at| now.saturating_duration_since(*at) < STALE)
+    }
+
     fn push(&mut self, ms: f32) {
         if self.millis.len() == WINDOW {
             self.millis.pop_front();
@@ -45,7 +52,7 @@ pub fn mark_input() {
 }
 
 pub(crate) fn take_input() -> Option<Instant> {
-    state().pending.take()
+    state().take(Instant::now())
 }
 
 pub(crate) fn track(input: Instant, queue: &wgpu::Queue) {
@@ -71,5 +78,18 @@ mod tests {
         }
         let average = (10..WINDOW + 10).sum::<usize>() as f32 / WINDOW as f32;
         assert_eq!(window.summary(), Some((average, (WINDOW + 9) as f32)));
+    }
+
+    #[test]
+    fn an_input_left_over_from_unpresented_frames_is_dropped() {
+        let at = Instant::now();
+        let mut window = Window {
+            pending: Some(at),
+            ..Window::default()
+        };
+        assert_eq!(window.take(at + STALE / 2), Some(at));
+        window.pending = Some(at);
+        assert_eq!(window.take(at + STALE), None);
+        assert_eq!(window.pending, None);
     }
 }

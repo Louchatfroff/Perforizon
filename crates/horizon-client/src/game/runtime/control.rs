@@ -2129,6 +2129,7 @@ impl Game<'_> {
                 "size": [r.config.width, r.config.height],
                 "present_mode": format!("{:?}", r.config.present_mode),
                 "input_latency_ms": horizon_client::latency::summary()
+                    .filter(|_| self.settings.horizon.latency_hud)
                     .map(|(average, worst)| json!({ "average": average, "worst": worst })),
                 "msaa_requested": r.msaa_requested(),
                 "msaa_samples": r.msaa_samples(),

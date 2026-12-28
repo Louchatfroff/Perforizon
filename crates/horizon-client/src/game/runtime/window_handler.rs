@@ -887,7 +887,10 @@ impl ApplicationHandler for Game<'_> {
         if self.settings.horizon.latency_hud
             && matches!(
                 event,
-                WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. }
+                WindowEvent::KeyboardInput {
+                    is_synthetic: false,
+                    ..
+                } | WindowEvent::MouseInput { .. }
             )
         {
             horizon_client::latency::mark_input();
