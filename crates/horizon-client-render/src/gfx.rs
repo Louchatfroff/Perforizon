@@ -14334,6 +14334,7 @@ impl Renderer {
         }
         // What an external upscaler runs ahead of the encoder's rest.
         let mut head = self.world_post.take_head();
+        let mut input = crate::latency::take_input();
         let (encoder, surface_frame, after) = if !exporting
             && readback.is_none()
             && !self.cube.has_drawn()
@@ -14354,8 +14355,12 @@ impl Renderer {
                 Some((_, Some(post))) => post.submitted(),
                 _ => None,
             };
-            let after = (culling.is_some() || center.is_some()).then(|| {
+            let tracked = input.take().map(|at| (at, self.queue.unordered()));
+            let after = (culling.is_some() || center.is_some() || tracked.is_some()).then(|| {
                 Box::new(move || {
+                    if let Some((at, queue)) = tracked {
+                        crate::latency::track(at, &queue);
+                    }
                     if let Some(read) = culling {
                         read();
                     }
@@ -14433,6 +14438,9 @@ impl Renderer {
                 .as_mut()
                 .unwrap()
                 .submitted(submission.clone());
+        }
+        if let Some(at) = input {
+            crate::latency::track(at, &self.queue);
         }
         if let Some(read) = after.or_else(|| self.after_submit()) {
             read();

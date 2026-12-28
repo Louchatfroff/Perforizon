@@ -483,8 +483,13 @@ impl Game<'_> {
                     if by_mod { "" } else { " FSR 3.1" }
                 )
             });
+        let input = horizon_client::latency::summary()
+            .filter(|_| self.settings.horizon.latency_hud)
+            .map_or(String::new(), |(average, worst)| {
+                format!(" input {average:.1} ms (max {worst:.1})")
+            });
         d.priority(format!(
-            "{} fps{generated} T: {limit}{present} @{refresh}Hz",
+            "{} fps{generated} T: {limit}{present} @{refresh}Hz{input}",
             self.fps.round() as i32,
         ));
     }

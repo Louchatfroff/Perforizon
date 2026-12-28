@@ -2128,6 +2128,8 @@ impl Game<'_> {
                 "backend": format!("{:?}", r.info.backend),
                 "size": [r.config.width, r.config.height],
                 "present_mode": format!("{:?}", r.config.present_mode),
+                "input_latency_ms": horizon_client::latency::summary()
+                    .map(|(average, worst)| json!({ "average": average, "worst": worst })),
                 "msaa_requested": r.msaa_requested(),
                 "msaa_samples": r.msaa_samples(),
                 "drawn_sections": r.drawn_sections,
