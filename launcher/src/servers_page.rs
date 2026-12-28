@@ -2783,6 +2783,9 @@ impl Launcher {
     }
 
     fn updates_section(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
+        if horizon_launcher::backend::perforizon_channel() {
+            return div();
+        }
         let t = self.theme;
         // The glass look draws no rules between rows, as the mockup.
         let idle = self.servers.busy.is_none();

@@ -4557,6 +4557,10 @@ pub fn releases_and_updates(
     )
 }
 
+pub fn perforizon_channel() -> bool {
+    perforizon::on()
+}
+
 fn perforizon_updates(
     on_releases: impl FnOnce(Result<ReleaseCatalog, String>),
 ) -> Result<Updates, String> {

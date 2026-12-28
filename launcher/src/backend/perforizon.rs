@@ -31,7 +31,7 @@ fn parse(json: &[u8]) -> Result<Vec<Release>, String> {
             let asset = r["assets"]
                 .as_array()?
                 .iter()
-                .find(|a| a["name"] == ASSET)?;
+                .find(|a| cfg!(windows) && a["name"] == ASSET)?;
             let text = |key: &str| r[key].as_str().unwrap_or_default().to_string();
             Some(Release {
                 tag: tag.to_string(),
@@ -91,6 +91,7 @@ fn signed_sha256(
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
     fn only_published_game_releases_with_the_asset_are_offered_newest_first() {
         let release = |tag: &str, asset: &str, draft: bool| {
