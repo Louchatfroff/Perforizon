@@ -1073,6 +1073,7 @@ impl Game<'_> {
         self.tridents.clear();
         self.rockets.clear();
         self.crystals.clear();
+        self.pvp.assist = Default::default();
         // The dragon a server sent goes with its crystals.
         self.dragon.discard();
         self.potions.clear_thrown();

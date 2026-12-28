@@ -48,18 +48,16 @@ impl Game<'_> {
         predicted.push((id, now));
         let feet = [mob.position.x, mob.position.y, mob.position.z];
         let (width, height) = (mob.kind.width, mob.kind.height);
-        let falling = self
-            .player
-            .as_ref()
-            .is_some_and(|p| p.fall_distance > 0.0 && !p.ground.on_ground);
+        let player = mob.kind.id == "minecraft:player";
         let sprinting = self.player.as_ref().is_some_and(|p| p.sprinting);
         let speed = self.main_hand_attack_speed();
-        let strong = self.hand_strength.scale(0.5, speed) > 0.9;
+        let strength = self.hand_strength.scale(0.5, speed);
+        let strong = strength > 0.9;
         if let Some(mob) = self.mobs.get_mut(index) {
             mob.hurt_time = 10;
             mob.limb_speed = 1.5;
         }
-        let crit = strong && falling && !sprinting;
+        let crit = self.critical_attack(strength);
         if assist.prediction_sound {
             let sound = match (strong, crit, sprinting) {
                 (_, true, _) => "minecraft:entity.player.attack.crit",
@@ -67,9 +65,11 @@ impl Game<'_> {
                 (true, _, false) => "minecraft:entity.player.attack.strong",
                 _ => "minecraft:entity.player.attack.weak",
             };
-            self.audio.play(sound, Some(feet), 1.0, 1.0);
+            if !self.sound_muted(sound) {
+                self.audio.play(sound, Some(feet), 1.0, 1.0);
+            }
         }
-        if crit {
+        if crit && !player {
             self.critical_hit(None, id, feet, width, height, false);
         }
     }

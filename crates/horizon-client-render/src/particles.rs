@@ -1731,9 +1731,17 @@ impl ParticleEngine {
     ) {
         use ParticleType as T;
         let [explosions, smoke, potions] = self.hidden;
-        if (explosions && matches!(options.ty, T::Explosion | T::ExplosionEmitter))
+        if (explosions
+            && matches!(
+                options.ty,
+                T::Explosion | T::ExplosionEmitter | T::SonicBoom
+            ))
             || (smoke && matches!(options.ty, T::Smoke | T::LargeSmoke | T::WhiteSmoke))
-            || (potions && matches!(options.ty, T::Effect | T::InstantEffect | T::EntityEffect))
+            || (potions
+                && matches!(
+                    options.ty,
+                    T::Effect | T::InstantEffect | T::EntityEffect | T::Witch
+                ))
         {
             return;
         }

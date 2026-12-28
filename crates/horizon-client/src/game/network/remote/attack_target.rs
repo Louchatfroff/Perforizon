@@ -26,7 +26,6 @@ impl Game<'_> {
             self.remote_player_attack(index);
         } else {
             self.send(S::Attack(play::Attack { id }));
-            self.pvp_crystal_struck(id);
             if let Some(projectile) = self
                 .creatures
                 .projectiles
@@ -51,6 +50,7 @@ impl Game<'_> {
                     self.remote_attacker_extra_knockback();
                 }
             }
+            self.pvp_crystal_struck(id);
         }
         self.reset_attack_strength();
         true
