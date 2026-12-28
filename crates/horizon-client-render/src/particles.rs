@@ -1183,6 +1183,7 @@ pub struct ParticleEngine {
     pub camera: [f64; 3],
     /// The Particles option (`ParticleStatus`): 0 all, 1 decreased, 2 minimal.
     pub particle_level: u8,
+    pub hidden: [bool; 3],
     /// The most live particles (`len`) this engine keeps: a new one past it is not
     /// added. None, the level's engine, has only each group's own limit; a mod screen's
     /// scene sets its own.
@@ -1410,6 +1411,7 @@ impl ParticleEngine {
             tracked_explosions: Vec::new(),
             camera: [0.0; 3],
             particle_level: 0,
+            hidden: [false; 3],
             sounds: Vec::new(),
             made_counts: [0; ParticleType::ALL.len()],
             item_sprites: HashMap::new(),
@@ -1727,6 +1729,14 @@ impl ParticleEngine {
         override_limiter: bool,
         always_show: bool,
     ) {
+        use ParticleType as T;
+        let [explosions, smoke, potions] = self.hidden;
+        if (explosions && matches!(options.ty, T::Explosion | T::ExplosionEmitter))
+            || (smoke && matches!(options.ty, T::Smoke | T::LargeSmoke | T::WhiteSmoke))
+            || (potions && matches!(options.ty, T::Effect | T::InstantEffect | T::EntityEffect))
+        {
+            return;
+        }
         let c = self.camera;
         let d2 = (p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2);
         if let Some(requested) = &mut self.requested {
