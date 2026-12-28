@@ -77,6 +77,9 @@ Usage: horizon-server [--dir DIR] [--backups-path DIR] <command>
               a running server takes the difficulty, default game mode, whitelist, message of the day,
               player limit, view distance, simulation distance and the backup and update settings at
               once, the rest at its next start
+  ngrok-token set|clear|status
+              The ngrok authtoken for [ngrok] enabled: `set` reads it from stdin (one line), `status`
+              prints set or unset
   import FILE Write server.toml from a vanilla server.properties
   import-resources DIR
               Copy game files prepared elsewhere (by the launcher or horizon-prepare) into place, after
@@ -205,6 +208,18 @@ Post the chat, joins, leaves and deaths to a Discord channel, drawn like the in-
 | `webhook` | `""` |  | the channel's webhook URL (a secret: anyone with it can post there); "" off |
 | `events` | `["chat", "join", "leave", "death"]` |  | what is posted; "kick" too if you like |
 | `enabled` | `true` |  | false pauses it and keeps the webhook |
+
+### `[bedrock]`
+
+| Key | Default | In `server.properties` | What it does |
+| --- | --- | --- | --- |
+| `friends` | `false` |  | true: Bedrock friends can join through Xbox Live (a bridge to this server) |
+
+### `[ngrok]`
+
+| Key | Default | In `server.properties` | What it does |
+| --- | --- | --- | --- |
+| `enabled` | `false` |  | true: a public Java address through ngrok (save the authtoken with `horizon-server ngrok-token set`) |
 
 ## Control API (`/api/v1`)
 

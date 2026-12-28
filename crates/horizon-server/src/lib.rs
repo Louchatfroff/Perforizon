@@ -18,6 +18,7 @@ mod management_methods;
 mod management_schema;
 mod management_tls;
 mod mcp;
+mod ngrok_token;
 mod panel;
 mod permissions;
 mod process;
@@ -115,6 +116,9 @@ Usage: horizon-server [--dir DIR] [--backups-path DIR] <command>
               a running server takes the difficulty, default game mode, whitelist, message of the day,
               player limit, view distance, simulation distance and the backup and update settings at
               once, the rest at its next start
+  ngrok-token set|clear|status
+              The ngrok authtoken for [ngrok] enabled: `set` reads it from stdin (one line), `status`
+              prints set or unset
   import FILE Write server.toml from a vanilla server.properties
   import-resources DIR
               Copy game files prepared elsewhere (by the launcher or horizon-prepare) into place, after
@@ -209,6 +213,7 @@ pub fn main() -> ExitCode {
         Some("convert") => cli::convert(&dir, &args[1..]),
         Some("import-resources") => import_resources::command(&dir, &args[1..]),
         Some("import") => import(&dir, &args[1..]),
+        Some("ngrok-token") => ngrok_token::command(&dir, &args[1..]),
         Some("config") => settings::command(&dir, &args[1..]),
         Some("update") => update::command(&dir, &args[1..]),
         Some("rollback") => update::rollback(&dir, &args[1..]),
