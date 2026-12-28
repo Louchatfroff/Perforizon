@@ -1,11 +1,3 @@
-# Installs Perforizon for the current user (no admin): downloads the latest release of Louchatfroff/Perforizon,
-# checks it against the release's SHA256SUMS (integrity only: SHA256SUMS.sig is NOT verified here, the launcher does
-# that; compare the printed SHA-256 with the one published by the author), unpacks to %LOCALAPPDATA%\Perforizon and adds a Start Menu shortcut.
-#
-#   irm https://raw.githubusercontent.com/Louchatfroff/Perforizon/main/packaging/windows/install-perforizon.ps1 | iex
-#   & ([scriptblock]::Create((irm .../install-perforizon.ps1))) -Version v0.1.0 -Dir D:\Perforizon
-#
-# Prepared game files (your own Minecraft) live in the game folder, not here, so updating keeps them.
 param(
     [string]$Version = "latest",
     [string]$Dir = (Join-Path $env:LOCALAPPDATA "Perforizon"),

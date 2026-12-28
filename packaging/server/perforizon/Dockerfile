@@ -1,13 +1,3 @@
-# Perforizon server image for Pterodactyl and plain Docker. Licence: MIT (this file); Perforizon is a fork of Horizon.
-#
-# Build context: the repository root.
-#   docker build -f packaging/server/perforizon/Dockerfile -t perforizon-server .
-#
-# Optional Xbox broadcaster (Bedrock friends without a router change). Its source is private: give the folder
-# with BuildKit, or leave it out and the image has no broadcaster:
-#   docker build --build-context bedrock=/path/to/bedrock-private -f packaging/server/perforizon/Dockerfile -t perforizon-server .
-#
-# The image holds none of Minecraft's files. Upload the prepared game files to resources/ in the server folder.
 FROM scratch AS bedrock
 
 FROM rust:1-trixie AS build

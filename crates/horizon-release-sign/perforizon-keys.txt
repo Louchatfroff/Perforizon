@@ -1,2 +1,1 @@
-# Perforizon release key (docs/perforizon-install.md). Trusted only for Louchatfroff/Perforizon releases.
 5xJqlI7SIM9Ri10iC6mJn777iLADN2ZF9qiEg+Ok4CM=

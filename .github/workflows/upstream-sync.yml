@@ -1,9 +1,4 @@
 name: upstream-sync
-# Merges horizon-rust/horizon main into this fork's main when the merge is clean and every check passes
-# (tools/ci/upstream_sync.sh, docs/perforizon-sync.md). Conflicts open one issue, failed checks open a PR.
-# Never builds or publishes a release.
-#   gh workflow run upstream-sync -f dry_run=true     # merge and check, push nothing
-#   gh workflow run upstream-sync -f force=true       # redo a sync whose sync/upstream-<sha> branch already exists
 
 on:
   schedule:
@@ -29,7 +24,6 @@ permissions:
   issues: write
 
 env:
-  # Test runs never reach the telemetry server (docs/telemetry.md), as in ci.yml.
   HORIZON_TELEMETRY_URL: "off"
 
 jobs:
@@ -50,7 +44,6 @@ jobs:
             libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
-      # Same cache keys as ci.yml's verify job; the launcher is its own workspace.
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: verify

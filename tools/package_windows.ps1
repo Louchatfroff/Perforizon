@@ -1,8 +1,3 @@
-# Builds Perforizon and packs dist/Perforizon-windows-x64.zip (docs/perforizon-install.md).
-#   tools\package_windows.ps1                    release profile
-#   tools\package_windows.ps1 -Profile fast      the quicker, non-LTO profile
-#   tools\package_windows.ps1 -StaticCrt         link the C runtime in (no Visual C++ redistributable needed; rebuilds everything)
-#   tools\package_windows.ps1 -SkipBuild         pack what target\<profile> already holds
 param(
     [string]$Profile = "release",
     [switch]$StaticCrt,

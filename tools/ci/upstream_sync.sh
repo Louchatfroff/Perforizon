@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Merge Horizon's main into Perforizon's main when it is safe. Docs: docs/perforizon-sync.md.
-#
-#   bash tools/ci/upstream_sync.sh --no-push     # dry run: merge and check on a local sync/ branch, push nothing
-#   bash tools/ci/upstream_sync.sh               # what the upstream-sync workflow runs
-#
-# Outcomes: nothing new -> exit 0 quietly; conflicts -> exit 1 and one issue "Upstream sync blocked: conflicts";
-# a failed check -> branch sync/upstream-<sha> + PR "Upstream sync: checks failed", main untouched;
-# everything green -> main is fast-forwarded to the merge commit.
-# Env: SYNC_FORCE=1 (redo a sync whose branch already exists), SYNC_SKIP_CHECKS=1 (tests of this script only).
 set -euo pipefail
 
 PUSH=1
@@ -20,14 +11,11 @@ done
 
 UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/horizon-rust/horizon.git}"
 BASE=main
-# Tests known to fail on this fork's runners and upstream: they do not block a sync. Format: full test path.
 SKIP_TESTS=(
   "lan::io_pool::tests::a_close_ends_a_disconnect_the_client_does_not_take"
 )
-# World generation must stay bit-identical to Horizon: only these files under worldgen may differ from upstream.
 WORLDGEN_DIR=crates/horizon-world/src/worldgen
 WORLDGEN_ALLOWED=("$WORLDGEN_DIR/decoration_order.rs")
-# Files of Perforizon's launcher.
 LAUNCHER_FILES=(launcher/src/tunnel_panel.rs launcher/src/backend/perforizon.rs)
 
 cd "$(git rev-parse --show-toplevel)"
@@ -68,8 +56,6 @@ if [ "$PUSH" = 1 ] && [ "${SYNC_FORCE:-0}" != 1 ] && git ls-remote --exit-code -
 fi
 
 git checkout --quiet -B "$BRANCH" "$BASE"
-# Conflicts that are the same every time are settled here: README.md stays ours, language files are merged key by key
-# (our removals and additions kept, upstream's new keys taken). Anything else is a real conflict.
 auto_resolve() {
   local f
   if git diff --name-only --diff-filter=U | grep -qx README.md; then
@@ -78,7 +64,6 @@ auto_resolve() {
   local langs
   langs="$(git diff --name-only --diff-filter=U -- 'launcher/lang/*.json' || true)"
   if [ -n "$langs" ]; then
-    # shellcheck disable=SC2086
     "$PY" tools/ci/merge_lang.py $langs && git add $langs
   fi
 }
@@ -111,13 +96,11 @@ if ! git merge --no-commit --no-ff upstream/main >"$LOGS/merge.log" 2>&1; then
   fi
 fi
 
-# GITHUB_TOKEN cannot push changes to .github/workflows: keep ours, drop what upstream added there.
 git checkout HEAD -- .github/workflows
 for f in $(git diff --cached --name-only --diff-filter=A -- .github/workflows); do git rm -qf -- "$f"; done
 git commit --quiet -m "Merge upstream Horizon main ($SHORT) into Perforizon" -m "$TRAILER"
 MERGE_SHA="$(git rev-parse HEAD)"
 
-# ---- checks -----------------------------------------------------------------------------------------------------
 FAILED=()
 RESULTS=()
 check() { # name, command...
@@ -137,7 +120,6 @@ PKGS=(-p horizon-client -p horizon-client-lib -p horizon-client-render -p horizo
 TEST_PKGS=(-p horizon-client-render -p horizon-client -p horizon-client-lib -p horizon-protocol)
 
 c_fmt()    { cargo fmt --all -- --check; }
-# ci.yml denies warnings (clippy ... -D warnings), so do we.
 c_clippy() { cargo clippy "${PKGS[@]}" --all-targets --locked -- -D warnings; }
 c_test() {
   local skips=() t
@@ -176,7 +158,6 @@ TABLE="$(printf '| Check | Result |\n| --- | --- |\n%s' "$ROWS")"
 
 if [ "${#FAILED[@]}" = 0 ]; then
   if [ "$PUSH" = 1 ]; then
-    # Plain push, never forced: if main moved while the checks ran, git refuses and the next run redoes the sync.
     if ! git push origin "$MERGE_SHA:refs/heads/$BASE"; then
       say "push to $BASE refused (main moved or is protected); nothing changed, the next run retries"
       git checkout --quiet "$BASE"; git branch -D "$BRANCH" >/dev/null
