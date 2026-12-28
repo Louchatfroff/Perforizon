@@ -1,0 +1,339 @@
+use crate::game::{Game, Screen, dragon::Crystal, view_vector};
+use horizon_client::{
+    hud::{HudBatch, rgba},
+    pose::Pose,
+    projectiles::ProjectileKind,
+    pvp::{TrailKind, Trails, View, toggle_status},
+};
+use std::time::{Duration, Instant};
+
+const DUPLICATE_WINDOW: Duration = Duration::from_millis(700);
+const MIN_HIT_GAP: Duration = Duration::from_millis(475);
+const CRYSTAL_RESTORE: Duration = Duration::from_millis(1500);
+const FLASH_SECONDS: f32 = 0.35;
+const TRAIL_SECONDS: f64 = 2.0;
+const WHITE: u32 = 0xFFFF_FFFF;
+const RED: u32 = 0xFFFF_3030;
+
+#[derive(Default)]
+pub(in crate::game) struct AssistState {
+    damage_at: Option<Instant>,
+    predicted: Vec<(i32, Instant)>,
+    crystals: Vec<(Crystal, Instant)>,
+    trails: Trails,
+}
+
+impl AssistState {
+    pub(in crate::game) fn forget_crystal(&mut self, id: u32) {
+        self.crystals.retain(|(c, _)| c.id != id);
+    }
+}
+
+impl Game<'_> {
+    pub(in crate::game) fn pvp_predict_hit(&mut self, id: i32, index: usize) {
+        let assist = self.settings.extras.pvp.assist;
+        let now = Instant::now();
+        let predicted = &mut self.pvp.assist.predicted;
+        predicted.retain(|(_, at)| now - *at < DUPLICATE_WINDOW);
+        let Some(mob) = self.mobs.get(index) else {
+            return;
+        };
+        if !assist.hit_prediction
+            || !mob.alive()
+            || mob.hurt_time > 0
+            || predicted.iter().any(|(_, at)| now - *at < MIN_HIT_GAP)
+        {
+            return;
+        }
+        predicted.push((id, now));
+        let feet = [mob.position.x, mob.position.y, mob.position.z];
+        let (width, height) = (mob.kind.width, mob.kind.height);
+        let falling = self
+            .player
+            .as_ref()
+            .is_some_and(|p| p.fall_distance > 0.0 && !p.ground.on_ground);
+        let sprinting = self.player.as_ref().is_some_and(|p| p.sprinting);
+        let speed = self.main_hand_attack_speed();
+        let strong = self.hand_strength.scale(0.5, speed) > 0.9;
+        if let Some(mob) = self.mobs.get_mut(index) {
+            mob.hurt_time = 10;
+            mob.limb_speed = 1.5;
+        }
+        let crit = strong && falling && !sprinting;
+        if assist.prediction_sound {
+            let sound = match (strong, crit, sprinting) {
+                (_, true, _) => "minecraft:entity.player.attack.crit",
+                (true, _, true) => "minecraft:entity.player.attack.knockback",
+                (true, _, false) => "minecraft:entity.player.attack.strong",
+                _ => "minecraft:entity.player.attack.weak",
+            };
+            self.audio.play(sound, Some(feet), 1.0, 1.0);
+        }
+        if crit {
+            self.critical_hit(None, id, feet, width, height, false);
+        }
+    }
+
+    pub(in crate::game) fn pvp_swallows_hurt(&self, id: i32) -> bool {
+        self.pvp
+            .assist
+            .predicted
+            .iter()
+            .any(|(p, at)| *p == id && at.elapsed() < DUPLICATE_WINDOW)
+    }
+
+    pub(super) fn pvp_swallows_sound(&self, name: &str) -> bool {
+        self.settings.extras.pvp.assist.prediction_sound
+            && name.starts_with("minecraft:entity.player.attack.")
+            && self
+                .pvp
+                .assist
+                .predicted
+                .iter()
+                .any(|(_, at)| at.elapsed() < DUPLICATE_WINDOW)
+    }
+
+    pub(super) fn pvp_note_own_hurt(&mut self) {
+        self.pvp.assist.damage_at = Some(Instant::now());
+    }
+
+    pub(in crate::game) fn pvp_crystal_struck(&mut self, id: i32) {
+        if !self.settings.extras.pvp.assist.crystal {
+            return;
+        }
+        if let Some(i) = self.crystals.iter().position(|c| c.id == id as u32) {
+            let crystal = self.crystals.remove(i);
+            self.pvp
+                .assist
+                .crystals
+                .push((crystal, Instant::now() + CRYSTAL_RESTORE));
+        }
+    }
+
+    pub(in crate::game) fn pvp_anchor_ghost(&mut self, pos: [i32; 3], seq: i32) -> bool {
+        if !self.settings.extras.pvp.assist.anchor
+            || self.anchor_works_at(pos)
+            || self.has_singleplayer_server()
+        {
+            return false;
+        }
+        let state = self.world.block(pos[0], pos[1], pos[2]);
+        let glowstone = |s: Option<&horizon_client::items::ItemStack>| {
+            s.is_some_and(|s| &*s.item == "minecraft:glowstone")
+        };
+        if !self.is_anchor(state)
+            || self.anchor_charges(state) < 1
+            || self.remote_shift_down()
+            || glowstone(self.held())
+            || glowstone(self.offhand.as_ref())
+        {
+            return false;
+        }
+        let block = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
+        self.predict_blocks(
+            &vec![(block, horizon_world::registry::BlockStateId(0))],
+            seq,
+        );
+        true
+    }
+
+    pub(in crate::game) fn pvp_tick(&mut self) {
+        let assist = self.settings.extras.pvp.assist;
+        if assist.elytra
+            && self.player.as_ref().is_some_and(|p| p.fall_flying)
+            && !self.glider_worn()
+            && let Some(p) = self.player.as_mut()
+        {
+            p.fall_flying = false;
+        }
+        let now = Instant::now();
+        if !self.pvp.assist.crystals.is_empty() {
+            let (due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pvp.assist.crystals)
+                .into_iter()
+                .partition(|(_, until)| *until <= now);
+            self.pvp.assist.crystals = waiting;
+            self.crystals.extend(due.into_iter().map(|(c, _)| c));
+        }
+        if !assist.trails {
+            self.pvp.assist.trails.list.clear();
+            return;
+        }
+        let now = self.started.elapsed().as_secs_f64();
+        let thrown = self.potions.thrown_entities();
+        let trails = &mut self.pvp.assist.trails;
+        for p in self.creatures.projectiles.iter().filter(|p| !p.stuck) {
+            let kind = match p.kind {
+                ProjectileKind::Arrow { .. } => TrailKind::Arrow,
+                ProjectileKind::EnderPearl => TrailKind::Pearl,
+                ProjectileKind::Potion { .. } => TrailKind::Potion,
+                _ => continue,
+            };
+            let at = [p.position.x, p.position.y, p.position.z];
+            match p.id {
+                0 => trails.feed_untracked(kind, at, now),
+                id => trails.feed(u64::from(id), kind, at, now),
+            }
+        }
+        for (_, at, _) in thrown {
+            trails.feed_untracked(TrailKind::Potion, [at.x, at.y, at.z], now);
+        }
+        trails.prune(now, TRAIL_SECONDS);
+    }
+
+    pub(in crate::game) fn pvp_gizmos(&self, alpha: f32, g: &mut horizon_client::gizmos::Gizmos) {
+        let assist = self.settings.extras.pvp.assist;
+        let lerp = |a: f64, b: f64| a + f64::from(alpha) * (b - a);
+        if assist.hitboxes {
+            let mut cuboid = |min, max, colour| {
+                if assist.hitbox_walls {
+                    g.cuboid_on_top(min, max, colour, 2.0);
+                } else {
+                    g.cuboid(min, max, colour, 2.0);
+                }
+            };
+            let aimed = self.mob_hit().map(|(i, ..)| i);
+            for (i, m) in self.mobs.iter().enumerate() {
+                if m.removed || m.invisible {
+                    continue;
+                }
+                let [x, y, z] = [
+                    lerp(m.previous.x, m.position.x),
+                    lerp(m.previous.y, m.position.y),
+                    lerp(m.previous.z, m.position.z),
+                ];
+                let half = f64::from(m.width()) / 2.0;
+                cuboid(
+                    [x - half, y, z - half],
+                    [x + half, y + f64::from(m.height()), z + half],
+                    if aimed == Some(i) { RED } else { WHITE },
+                );
+            }
+            for p in &self.creatures.projectiles {
+                let size = p.kind.size();
+                let half = size / 2.0;
+                let [x, y, z] = [
+                    lerp(p.previous.x, p.position.x),
+                    lerp(p.previous.y, p.position.y),
+                    lerp(p.previous.z, p.position.z),
+                ];
+                cuboid(
+                    [x - half, y, z - half],
+                    [x + half, y + size, z + half],
+                    WHITE,
+                );
+            }
+        }
+        if !assist.trails {
+            return;
+        }
+        let now = self.started.elapsed().as_secs_f64();
+        for trail in &self.pvp.assist.trails.list {
+            let rgb = match trail.kind {
+                TrailKind::Arrow => 0xFF_FF20,
+                TrailKind::Pearl => 0x30_FFFF,
+                TrailKind::Potion => 0xFF_30FF,
+            };
+            for pair in trail.points.windows(2) {
+                let fade = (1.0 - (now - pair[1].1) / TRAIL_SECONDS).clamp(0.0, 1.0);
+                let a = (fade * 255.0) as u32;
+                if a > 0 {
+                    g.line(pair[0].0, pair[1].0, a << 24 | rgb, 3.0);
+                }
+            }
+        }
+    }
+
+    pub(super) fn pvp_status_lines(&self) -> [Option<&'static str>; 2] {
+        toggle_status(
+            self.settings.toggle_sprint,
+            self.toggles.is_down(1),
+            self.settings.toggle_crouch,
+            self.toggles.is_down(0),
+            self.player.as_ref().is_some_and(|p| p.sprinting),
+            self.player
+                .as_ref()
+                .is_some_and(|p| p.pose == Pose::Crouching),
+        )
+    }
+
+    pub(super) fn pvp_carried(&self) -> [u32; 3] {
+        [
+            "minecraft:totem_of_undying",
+            "minecraft:ender_pearl",
+            "minecraft:end_crystal",
+        ]
+        .map(|id| {
+            self.inventory
+                .iter()
+                .chain(std::iter::once(&self.offhand))
+                .flatten()
+                .filter(|s| &*s.item == id)
+                .map(|s| s.count)
+                .sum()
+        })
+    }
+
+    pub(super) fn draw_pvp_overlays(&self, batch: &mut HudBatch) {
+        let assist = self.settings.extras.pvp.assist;
+        if self.screen != Screen::Playing {
+            return;
+        }
+        let atlas = &self.gui.atlas;
+        let (w, h) = (batch.width, batch.height);
+        if assist.damage_flash
+            && let Some(at) = self.pvp.assist.damage_at
+        {
+            let left = 1.0 - at.elapsed().as_secs_f32() / FLASH_SECONDS;
+            if left > 0.0 {
+                let a = (left * 0.6 * 255.0) as u8;
+                batch.fill(atlas, 0.0, 0.0, w, h, rgba(255, 0, 0, a));
+            }
+        }
+        if !(assist.countdown
+            && self.camera_type == horizon_client::camera::CameraType::FirstPerson)
+        {
+            return;
+        }
+        let partial = self.clock.fraction() as f32;
+        let Some(eye) = self.eye_position() else {
+            return;
+        };
+        let view = View::looking(
+            view_vector(self.yaw, self.pitch),
+            self.fov_degrees(partial, eye),
+            w,
+            h,
+        );
+        let t = f64::from(partial);
+        for tnt in &self.tnts {
+            let at = [
+                tnt.previous.x + t * (tnt.position.x - tnt.previous.x),
+                tnt.previous.y + t * (tnt.position.y - tnt.previous.y) + 1.4,
+                tnt.previous.z + t * (tnt.position.z - tnt.previous.z),
+            ];
+            let rel = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]];
+            if rel.iter().map(|v| v * v).sum::<f64>() > 64.0 * 64.0 {
+                continue;
+            }
+            let Some((x, y)) = view.project(rel) else {
+                continue;
+            };
+            let fuse = (tnt.fuse as f32 - partial + 1.0).max(0.0);
+            let text = format!("{:.1}", fuse / 20.0);
+            let colour = if fuse <= 20.0 {
+                rgba(255, 85, 85, 255)
+            } else {
+                rgba(255, 170, 0, 255)
+            };
+            let tw = HudBatch::text_width(atlas, &text);
+            batch.text(
+                atlas,
+                &text,
+                (x - tw / 2.0).round(),
+                (y - 4.0).round(),
+                colour,
+                true,
+            );
+        }
+    }
+}

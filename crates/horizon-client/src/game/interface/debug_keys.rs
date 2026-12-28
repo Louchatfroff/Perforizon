@@ -1105,6 +1105,7 @@ impl Game<'_> {
     ) -> Gizmos {
         self.bounding_box_gizmos(camera, &mut g);
         self.debug_renderer_gizmos(&mut g);
+        self.pvp_gizmos(alpha, &mut g);
         if self.debug_entry("chunk_borders")
             && let Some(p) = &self.player
         {

@@ -1042,6 +1042,7 @@ impl Game<'_> {
             self.falling.remove(i);
         }
         self.crystals.retain(|c| c.id != id);
+        self.pvp.assist.forget_crystal(id);
         self.remove_remote_small_projectiles(id);
     }
 
