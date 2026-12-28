@@ -58,6 +58,7 @@ pub(super) enum Field {
     Port,
     BackupPath,
     Token,
+    NgrokToken,
     Email,
     /// The instance dialog's (`instances_page.rs`).
     InstanceName,
@@ -89,6 +90,12 @@ pub(super) enum Field {
     JavaArgs,
     WindowWidth,
     WindowHeight,
+}
+
+impl Field {
+    fn masked(self) -> bool {
+        matches!(self, Field::Token | Field::NgrokToken)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -168,6 +175,8 @@ pub(super) struct Create {
     max_players: u32,
     friends_only: bool,
     check_accounts: bool,
+    bedrock_friends: bool,
+    ngrok: bool,
     eula: bool,
     /// Create was pressed without the EULA ticked.
     eula_missing: bool,
@@ -260,7 +269,7 @@ pub(super) struct Servers {
     /// Async bookkeeping for settings batches, `Details` reloads, and status polls.
     sync: SettingsSync,
     /// Settings saved while the server ran that wait for its next start.
-    restart_needed: BTreeSet<String>,
+    pub(super) restart_needed: BTreeSet<String>,
     backups: Vec<Backup>,
     confirm_restore: Option<String>,
     confirm_delete: bool,
@@ -376,7 +385,7 @@ impl Servers {
     }
 
     /// A setting from server.toml (as `config --json` gave it).
-    fn setting(&self, section: &str, key: &str) -> Option<&Value> {
+    pub(super) fn setting(&self, section: &str, key: &str) -> Option<&Value> {
         self.config
             .as_ref()
             .map(|c| &c[section][key])
@@ -514,6 +523,7 @@ impl Launcher {
         s.confirm_delete = false;
         s.texts.remove(&Field::DeleteServer);
         s.texts.remove(&Field::Motd);
+        s.texts.remove(&Field::NgrokToken);
         s.texts.remove(&Field::Port);
         s.texts.remove(&Field::BackupPath);
         s.invalid = None;
@@ -528,6 +538,7 @@ impl Launcher {
             && self.servers.open.is_some()
             && (self.servers.tab == Tab::Overview || self.theme.glass);
         let mut changed = self.internet_tick(overview);
+        changed |= self.tunnel_tick(overview);
         while let Ok(event) = self.servers.rx.try_recv() {
             changed |= self.servers_event_and_ports(event);
         }
@@ -729,7 +740,7 @@ impl Launcher {
     }
 
     /// Queues a setting for `horizon-server config set`; they go one batch at a time.
-    fn set_setting(&mut self, key: &str, value: String) {
+    pub(super) fn set_setting(&mut self, key: &str, value: String) {
         self.servers.queue_setting(key, value);
         if !self.servers.applying() {
             self.apply_settings();
@@ -959,6 +970,8 @@ impl Launcher {
             max_players: 10,
             friends_only: true,
             check_accounts: true,
+            bedrock_friends: false,
+            ngrok: false,
             eula: false,
             eula_missing: false,
             friends,
@@ -1010,6 +1023,8 @@ impl Launcher {
             check_accounts: c.check_accounts,
             players,
             eula: c.eula,
+            bedrock_friends: c.bedrock_friends,
+            ngrok: c.ngrok,
         };
         let tag = self.selected().cloned();
         let tx = self.servers.tx.clone();
@@ -1067,6 +1082,7 @@ impl Launcher {
                             | Field::Port
                             | Field::BackupPath
                             | Field::Token
+                            | Field::NgrokToken
                             | Field::AddPlayer
                             | Field::DeleteServer
                     ),
@@ -1139,7 +1155,7 @@ impl Launcher {
                 &t,
                 focused,
                 selected,
-                f == Field::Token,
+                f.masked(),
                 placeholder,
             ))
             .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
@@ -1224,6 +1240,7 @@ impl Launcher {
             Field::Port => self.save_port(),
             Field::BackupPath => self.save_backup_path(),
             Field::Token => self.save_token(),
+            Field::NgrokToken => self.save_ngrok_token(),
             Field::Email => self.invite_friend(),
             Field::InstanceName
             | Field::InstanceGroup
@@ -1943,6 +1960,8 @@ impl Launcher {
             );
         }
         tab.child(self.router_and_internet_panel(port as u16, cx))
+            .child(self.ngrok_panel(status, cx))
+            .child(self.bedrock_panel(status, cx))
             .child(self.server_console(status.running(), cx))
     }
 
@@ -3077,13 +3096,14 @@ impl Launcher {
         let (new_world, copy, worlds) = (c.new_world, c.copy.clone(), c.worlds.clone());
         let (mode, difficulty, max_players) = (c.mode, c.difficulty, c.max_players);
         let (friends_only, eula, eula_missing) = (c.friends_only, c.eula, c.eula_missing);
+        let (bedrock_friends, ngrok) = (c.bedrock_friends, c.ngrok);
         let creating = self.servers.creating;
         let row = |label: &'static str, control: AnyElement| {
             div()
                 .flex()
                 .flex_col()
                 .gap(px(8.))
-                .child(caps(label).text_color(t.muted))
+                .child(caps(tr(label)).text_color(t.muted))
                 .child(control)
         };
         let weak = cx.entity().downgrade();
@@ -3178,6 +3198,22 @@ impl Launcher {
             &t,
             pick(|c, v| c.friends_only = v == "friends"),
         );
+        let bedrock_switch = switch("create-bedrock", bedrock_friends, &t).on_click(cx.listener(
+            |this, _: &ClickEvent, _, cx| {
+                if let Some(c) = &mut this.servers.create {
+                    c.bedrock_friends = !c.bedrock_friends;
+                }
+                cx.notify();
+            },
+        ));
+        let ngrok_switch = switch("create-ngrok", ngrok, &t).on_click(cx.listener(
+            |this, _: &ClickEvent, _, cx| {
+                if let Some(c) = &mut this.servers.create {
+                    c.ngrok = !c.ngrok;
+                }
+                cx.notify();
+            },
+        ));
         let step = |id: &'static str, label: &'static str, delta: i32, cx: &mut Context<Self>| {
             button(id, label, Kind::Secondary, &t)
                 .w(px(36.))
@@ -3309,6 +3345,26 @@ impl Launcher {
                     })
                     .into_any_element(),
             ))
+            .child(row(
+                "Friends over the internet",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(14.))
+                    .child(self.toggle_row(
+                        "Bedrock friends",
+                        tr("Friends on Bedrock Edition can join. They sign in with Microsoft.")
+                            .into(),
+                        bedrock_switch,
+                    ))
+                    .child(self.toggle_row(
+                        "ngrok tunnel",
+                        tr("Gives friends a public address. Save your ngrok token on the server page after you create it.")
+                            .into(),
+                        ngrok_switch,
+                    ))
+                    .into_any_element(),
+            ))
             .child(eula_line);
         let mut foot = div()
             .flex()
@@ -3429,6 +3485,8 @@ fn setting_name(key: &str) -> &str {
         "server.simulation_distance" => "simulation distance",
         "server.online_mode" => "account checks",
         "backups.path" => "the backup folder",
+        "bedrock.friends" => "Bedrock friends",
+        "ngrok.enabled" => "ngrok tunnel",
         other => other,
     }
 }
@@ -3494,6 +3552,12 @@ mod tests {
             assert!(job.join().unwrap().is_err());
             assert!(!root.path().join("ran").exists());
         }
+    }
+
+    #[test]
+    fn token_fields_are_masked() {
+        assert!(Field::Token.masked() && Field::NgrokToken.masked());
+        assert!(!Field::Name.masked() && !Field::Motd.masked());
     }
 
     #[test]

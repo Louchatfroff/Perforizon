@@ -674,6 +674,59 @@ pub fn run(dir: &Path, args: &[&str]) -> Result<String, Problem> {
     }
 }
 
+pub fn valid_ngrok_token(token: &str) -> bool {
+    (20..=120).contains(&token.len())
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn run_with_stdin(dir: &Path, args: &[&str], input: &str) -> Result<String, String> {
+    let mut child = command(dir, args)?
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Couldn't run horizon-server: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = writeln!(stdin, "{input}");
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("Couldn't run horizon-server: {e}"))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let err = String::from_utf8_lossy(&output.stderr);
+    let said = err
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| l.trim().trim_start_matches("horizon-server: ").to_string())
+        .unwrap_or_else(|| "horizon-server failed without saying why".into());
+    Err(capitalised(&said))
+}
+
+pub fn ngrok_token_status(dir: &Path) -> bool {
+    run(dir, &["ngrok-token", "status"]).is_ok_and(|out| out.trim() == "set")
+}
+
+pub fn ngrok_token_set(dir: &Path, token: &str) -> Result<(), String> {
+    let token = token.trim();
+    if !valid_ngrok_token(token) {
+        return Err(
+            "That is not an ngrok authtoken. Copy it again from the ngrok dashboard.".into(),
+        );
+    }
+    run_with_stdin(dir, &["ngrok-token", "set"], token).map(|_| ())
+}
+
+pub fn ngrok_token_clear(dir: &Path) -> Result<(), String> {
+    run(dir, &["ngrok-token", "clear"])
+        .map(|_| ())
+        .map_err(|p| p.message)
+}
+
 /// Runs a long `horizon-server` command, passing each line it prints to `line`.
 pub fn run_streamed(dir: &Path, args: &[&str], line: &dyn Fn(String)) -> Result<(), Problem> {
     stream(dir, command(dir, args).map_err(Problem::plain)?, line)
@@ -982,6 +1035,8 @@ pub struct NewServer {
     /// Who may join first (whitelisted), and the first of them becomes an operator.
     pub players: Vec<String>,
     pub eula: bool,
+    pub bedrock_friends: bool,
+    pub ngrok: bool,
 }
 
 impl Default for NewServer {
@@ -998,6 +1053,8 @@ impl Default for NewServer {
             check_accounts: true,
             players: Vec::new(),
             eula: false,
+            bedrock_friends: false,
+            ngrok: false,
         }
     }
 }
@@ -1122,7 +1179,7 @@ pub fn init_args(spec: &NewServer, world: &str, port: u16) -> Vec<String> {
 
 /// The `horizon-server config set` arguments that finish a new server.
 pub fn settings_args(spec: &NewServer, panel_port: u16) -> Vec<String> {
-    vec![
+    let mut args = vec![
         "config".into(),
         "set".into(),
         format!("world.game_mode={}", spec.game_mode),
@@ -1130,7 +1187,14 @@ pub fn settings_args(spec: &NewServer, panel_port: u16) -> Vec<String> {
         format!("server.max_players={}", spec.max_players.clamp(1, 1000)),
         format!("server.motd={}", spec.name.trim()),
         format!("panel.bind=127.0.0.1:{panel_port}"),
-    ]
+    ];
+    if spec.bedrock_friends {
+        args.push("bedrock.friends=true".into());
+    }
+    if spec.ngrok {
+        args.push("ngrok.enabled=true".into());
+    }
+    args
 }
 
 /// Creates a server: its folder, the world (a copy when asked), `init` and the settings, then adds it to
@@ -1490,6 +1554,65 @@ pub struct Status {
     pub update_busy: Option<String>,
     /// How the last update went (its message, and whether it worked).
     pub update_last: Option<(String, bool)>,
+    pub bedrock: Option<BedrockInfo>,
+    pub ngrok: Option<NgrokInfo>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SignIn {
+    pub url: String,
+    pub code: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BedrockInfo {
+    pub wanted: bool,
+    pub running: bool,
+    pub error: Option<String>,
+    pub players: u64,
+    pub state: String,
+    pub sign_in: Option<SignIn>,
+}
+
+impl BedrockInfo {
+    fn parse(v: &Value) -> Option<Self> {
+        v.is_object().then(|| Self {
+            wanted: v["wanted"] == true,
+            running: v["running"] == true,
+            error: v["error"].as_str().map(str::to_string),
+            players: v["players"].as_u64().unwrap_or(0),
+            state: v["state"].as_str().unwrap_or("off").to_string(),
+            sign_in: v["sign_in"].as_object().and_then(|s| {
+                Some(SignIn {
+                    url: s.get("url")?.as_str()?.to_string(),
+                    code: s.get("code")?.as_str()?.to_string(),
+                })
+            }),
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NgrokInfo {
+    pub wanted: bool,
+    pub phase: String,
+    pub address: Option<String>,
+    pub error: Option<String>,
+    pub token_saved: bool,
+    pub exe_found: bool,
+}
+
+impl NgrokInfo {
+    fn parse(v: &Value) -> Option<Self> {
+        v.is_object().then(|| Self {
+            wanted: v["wanted"] == true,
+            phase: v["phase"].as_str().unwrap_or("off").to_string(),
+            address: v["address"].as_str().map(str::to_string),
+            error: v["error"].as_str().map(str::to_string),
+            token_saved: v["token_saved"] == true,
+            exe_found: v["exe_found"] != false,
+        })
+    }
 }
 
 impl Status {
@@ -1544,6 +1667,8 @@ impl Status {
             update_last: update["last"]
                 .as_str()
                 .map(|m| (m.to_string(), update["ok"] != false)),
+            bedrock: BedrockInfo::parse(&game["bedrock"]),
+            ngrok: NgrokInfo::parse(&game["ngrok"]),
         }
     }
 

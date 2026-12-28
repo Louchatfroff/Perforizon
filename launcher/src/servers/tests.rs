@@ -576,6 +576,96 @@ fn lists_and_status_read_as_vanilla_and_the_supervisor_write_them() {
     assert_eq!(s.update_available.as_deref(), Some("v2"));
     assert_eq!(s.update_last, Some(("Not updated: x".into(), false)));
     assert!(!Status::stopped().running());
+    assert_eq!((s.bedrock, s.ngrok), (None, None));
+}
+
+#[test]
+fn status_reads_the_bridge_and_the_tunnel() {
+    let s = Status::parse(&json!({
+        "phase": "running",
+        "sample": { "game": {
+            "bedrock": { "wanted": true, "running": false, "error": null, "players": 2,
+                "state": "waiting", "sign_in": { "url": "https://example.test/link", "code": "AB12CD34" } },
+            "ngrok": { "wanted": true, "phase": "online", "address": "0.tcp.example.test:12345",
+                "error": null, "token_saved": true, "exe_found": true } } }
+    }));
+    let b = s.bedrock.unwrap();
+    assert!(b.wanted && !b.running);
+    assert_eq!((b.players, b.state.as_str()), (2, "waiting"));
+    assert_eq!(b.error, None);
+    assert_eq!(
+        b.sign_in,
+        Some(SignIn {
+            url: "https://example.test/link".into(),
+            code: "AB12CD34".into()
+        })
+    );
+    let n = s.ngrok.unwrap();
+    assert_eq!(n.phase, "online");
+    assert_eq!(n.address.as_deref(), Some("0.tcp.example.test:12345"));
+    assert!(n.token_saved && n.exe_found);
+
+    let off = Status::parse(&json!({
+        "sample": { "game": { "bedrock": { "state": "failed", "error": "No port", "sign_in": null },
+            "ngrok": { "phase": "failed", "error": "No exe", "exe_found": false } } }
+    }));
+    let b = off.bedrock.unwrap();
+    assert_eq!(
+        (b.state.as_str(), b.error.as_deref()),
+        ("failed", Some("No port"))
+    );
+    assert_eq!(b.sign_in, None);
+    let n = off.ngrok.unwrap();
+    assert!(!n.exe_found && !n.wanted);
+    assert_eq!(n.error.as_deref(), Some("No exe"));
+}
+
+#[test]
+fn bridge_and_tunnel_settings_are_sent_only_when_chosen() {
+    let spec = NewServer {
+        bedrock_friends: true,
+        ngrok: true,
+        ..NewServer::default()
+    };
+    assert_eq!(
+        settings_args(&spec, 8131).join(" "),
+        "config set world.game_mode=survival world.difficulty=normal server.max_players=10 \
+         server.motd=My server panel.bind=127.0.0.1:8131 bedrock.friends=true ngrok.enabled=true"
+    );
+    let only = NewServer {
+        ngrok: true,
+        ..NewServer::default()
+    };
+    let args = settings_args(&only, 8131);
+    assert!(args.contains(&"ngrok.enabled=true".to_string()));
+    assert!(!args.iter().any(|a| a.starts_with("bedrock.")));
+}
+
+#[test]
+fn ngrok_tokens_are_checked_before_they_are_sent() {
+    let fake = "a".repeat(30);
+    assert!(valid_ngrok_token(&fake));
+    assert!(valid_ngrok_token(&format!(
+        "{}_{}",
+        "b".repeat(15),
+        "9".repeat(15)
+    )));
+    assert!(!valid_ngrok_token(&"a".repeat(19)));
+    assert!(!valid_ngrok_token(&"a".repeat(121)));
+    assert!(!valid_ngrok_token(&format!(
+        "{} {}",
+        "a".repeat(15),
+        "b".repeat(15)
+    )));
+    assert!(!valid_ngrok_token(&format!(
+        "{}-{}",
+        "a".repeat(15),
+        "b".repeat(15)
+    )));
+    assert!(!valid_ngrok_token(""));
+    let dir = scratch("ngrok-token");
+    assert!(ngrok_token_set(&dir, "short").is_err());
+    fs::remove_dir_all(&dir).unwrap();
 }
 
 /// The control API: the token goes with every call, and errors come back as the server words them.

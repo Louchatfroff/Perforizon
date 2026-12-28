@@ -105,6 +105,7 @@ mod test_lock;
 mod theme;
 mod themes_page;
 mod titlebar;
+mod tunnel_panel;
 mod wardrobe_page;
 mod welcome;
 mod while_playing;
@@ -545,6 +546,7 @@ struct Launcher {
     servers: servers_page::Servers,
     /// Its Friends over the internet panel (`internet.rs`).
     internet: internet::Internet,
+    tunnel: tunnel_panel::Tunnel,
     /// The window's own focus, so Tab reaches the controls when nothing else has the keyboard.
     /// The palette (⌘K), while open (`glass_palette`).
     palette: Option<glass_palette::Palette>,
