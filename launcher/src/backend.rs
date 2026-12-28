@@ -779,6 +779,9 @@ impl ReleaseCatalog {
 }
 
 pub fn release_catalog() -> Result<ReleaseCatalog, String> {
+    if perforizon::on() {
+        return perforizon::catalog();
+    }
     let (snapshot, source) = release_list_with(false)?;
     Ok(ReleaseCatalog {
         builds: game_releases(snapshot.releases()?),
@@ -788,6 +791,9 @@ pub fn release_catalog() -> Result<ReleaseCatalog, String> {
 
 /// The game's builds as the bases list them now, never only the record.
 pub fn releases_from_network() -> Result<Vec<Release>, String> {
+    if perforizon::on() {
+        return Ok(perforizon::catalog()?.builds);
+    }
     let (snapshot, source) = release_list_with(true)?;
     let list = snapshot.releases()?;
     if source == ReleaseSource::Stored {
@@ -1029,6 +1035,9 @@ fn min_launcher_in(value: Option<&serde_json::Value>) -> Option<String> {
 
 /// The links the releases list carries, or the built-in ones without a list.
 pub fn links() -> Links {
+    if perforizon::on() {
+        return Links::default();
+    }
     release_list()
         .ok()
         .and_then(|snapshot| snapshot.releases().ok().map(|r| r.links.clone()))
@@ -1406,6 +1415,14 @@ pub fn install(release: &Release, progress: impl Fn(f32)) -> Result<(), String> 
 fn install_release(release: &Release, progress: impl Fn(f32)) -> Result<(), String> {
     let tag = release.tag.as_str();
     let settings = Settings::load();
+    if perforizon::on() {
+        return install_as(
+            tag,
+            &perforizon::pinned(tag)?,
+            selected_game_architecture(&settings),
+            progress,
+        );
+    }
     let assets = game_assets_for(
         std::env::consts::OS,
         native_windows_architecture(),
@@ -1462,6 +1479,7 @@ fn listed_asset<'a>(
 }
 
 mod developer_play;
+mod perforizon;
 pub use developer_play::{
     client_as, client_as_with_recheck, client_leaving_unsaved, client_with_refusal,
 };
@@ -4528,12 +4546,34 @@ pub fn releases_and_updates(
     fresh: bool,
     on_releases: impl FnOnce(Result<ReleaseCatalog, String>),
 ) -> Result<Updates, String> {
+    if perforizon::on() {
+        return perforizon_updates(on_releases);
+    }
     releases_and_updates_with(
         || release_list_with(fresh),
         installed,
         launcher_releases_in,
         on_releases,
     )
+}
+
+fn perforizon_updates(
+    on_releases: impl FnOnce(Result<ReleaseCatalog, String>),
+) -> Result<Updates, String> {
+    match perforizon::catalog() {
+        Ok(catalog) => {
+            let horizon = horizon_update(&catalog.builds, &installed());
+            on_releases(Ok(catalog));
+            Ok(Updates {
+                horizon,
+                launcher: None,
+            })
+        }
+        Err(e) => {
+            on_releases(Err(e.clone()));
+            Err(e)
+        }
+    }
 }
 
 fn releases_and_updates_with(
