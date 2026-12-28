@@ -17,7 +17,7 @@ shortcut. This only checks integrity: the script does not verify `SHA256SUMS.sig
 folder to prepare the game files from your own Minecraft (`horizon-prepare.exe --prepare --server-jar ...`).
 
 Or unzip the release by hand: it holds `horizon-client.exe`, `horizon-ctl.exe`, `horizon-prepare.exe`, `horizon-server.exe`,
-`PLAY.txt`, `README.txt` (Perforizon's features) and `SHA256SUMS`.
+the files that `horizon-prepare` needs, `PLAY.txt`, `README.txt` (Perforizon's features) and `SHA256SUMS`.
 
 ## Launcher
 
@@ -25,12 +25,17 @@ The existing launcher (`launcher/`, its own workspace) is adapted to the fork: i
 `Louchatfroff/Perforizon`, looks for the asset `Perforizon-windows-x64.zip`, and checks the signed checksums
 against the key in `crates/horizon-release-sign/perforizon-keys.txt`, trusted for this repository only.
 The launcher reads the releases from the GitHub API and does not update itself on this channel. A build with
-`HORIZON_DIST` set uses Horizon's signed lists instead.
+`HORIZON_DIST` set uses Horizon's signed lists instead. Only Windows gets builds. The Servers page does not offer
+server updates on this channel, because `horizon-server update` installs upstream Horizon.
 The repository is set when the launcher is built: `PERFORIZON_REPO=owner/name cargo build -p horizon-launcher`
 (default `Louchatfroff/Perforizon`). Only the Windows asset is renamed; other platforms are not packaged by this
 fork. Build it from `launcher/` with `cargo build --release --locked`.
 
 ## Maintainers: build a release
+
+You need Git, Python 3, the `wasm32` Rust target and the Java exporters in `exporters/`. To make the exporters, see
+[launcher-preparation.md](launcher-preparation.md) (JDK 25 and your own Minecraft files). Commit first: the package
+takes its source files from `HEAD`.
 
 ```powershell
 tools\package_windows.ps1                 # release profile; -Profile fast for a quick build; -StaticCrt for no VC++ redistributable

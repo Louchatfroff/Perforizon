@@ -54,7 +54,7 @@ try {
     if (-not (Test-Path (Join-Path $Unpacked "horizon-client.exe"))) { throw "${Asset} holds no horizon-client.exe" }
 
     New-Item -ItemType Directory -Force $Dir | Out-Null
-    Get-ChildItem $Unpacked -File | ForEach-Object { Copy-Item $_.FullName (Join-Path $Dir $_.Name) -Force }
+    Copy-Item (Join-Path $Unpacked "*") $Dir -Recurse -Force
     Set-Content -Path (Join-Path $Dir "VERSION") -Value $Tag -Encoding ASCII
 
     $Menu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"

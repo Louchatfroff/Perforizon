@@ -7,7 +7,6 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 $Asset = "Perforizon-windows-x64.zip"
-$Bins = "horizon-client.exe", "horizon-ctl.exe", "horizon-prepare.exe", "horizon-server.exe"
 
 if (-not $SkipBuild) {
     if ($StaticCrt) { $env:RUSTFLAGS = "-C target-feature=+crt-static" }
@@ -18,20 +17,19 @@ if (-not $SkipBuild) {
 $Out = Join-Path $Root "target\$Profile"
 $Stage = Join-Path $Root "dist\Perforizon-windows-x64"
 $Zip = Join-Path $Root "dist\$Asset"
-if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
-New-Item -ItemType Directory -Force $Stage | Out-Null
-foreach ($b in $Bins) {
-    $src = Join-Path $Out $b
-    if (-not (Test-Path $src)) { throw "$src is missing (build first, or pass the right -Profile)" }
-    Copy-Item $src $Stage
+if (-not $SkipBuild) {
+    cargo run --locked -p cargo-horizon-mod -- wasm-std (Join-Path $Out "horizon-wasm-std.wasm")
+    if ($LASTEXITCODE -ne 0) { throw "wasm-std build failed" }
 }
-Copy-Item (Join-Path $Root "packaging\PLAY.txt") (Join-Path $Stage "PLAY.txt")
+cargo run --locked -p xtask -- package (Join-Path $Out "horizon-client.exe") $Stage
+if ($LASTEXITCODE -ne 0) { throw "xtask package failed (docs/perforizon-install.md, 'Maintainers')" }
+python tools\ci\fetch_dxc.py $Stage
+if ($LASTEXITCODE -ne 0) { throw "DXC download failed" }
 Copy-Item (Join-Path $Root "packaging\windows\PERFORIZON-README.txt") (Join-Path $Stage "README.txt")
-Copy-Item (Join-Path $Root "LICENSE") $Stage -ErrorAction SilentlyContinue
 
 $Utf8 = New-Object Text.UTF8Encoding $false
-$Lines = Get-ChildItem $Stage -File | Sort-Object Name | ForEach-Object {
-    "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant(), $_.Name
+$Lines = Get-ChildItem $Stage -File -Recurse | Sort-Object FullName | ForEach-Object {
+    "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant(), $_.FullName.Substring($Stage.Length + 1).Replace('\', '/')
 }
 [IO.File]::WriteAllText((Join-Path $Stage "SHA256SUMS"), (($Lines -join "`n") + "`n"), $Utf8)
 
