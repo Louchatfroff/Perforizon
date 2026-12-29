@@ -62,7 +62,7 @@ pub const MICROSOFT_FAMILY: &str = "https://account.microsoft.com/family";
 pub const HORIZON_GITHUB_REPO: &str = "horizon-rust/horizon";
 
 /// Horizon's license and issue tracker, offered by the official build's Mods screen.
-pub const LICENSE: &str = "https://github.com/horizon-rust/horizon/blob/main/LICENSE";
+pub const LICENSE: &str = "https://github.com/Louchatfroff/Perforizon/blob/main/LICENSE";
 pub const ISSUES: &str = "https://github.com/horizon-rust/horizon/issues";
 /// The launcher's README, linked from its settings.
 pub const LAUNCHER_README: &str =
