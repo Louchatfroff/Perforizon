@@ -308,9 +308,12 @@ pub const UNTRUSTED: &[&str] = &[
     "book",
     "friends",
     "lan",
+    "bedrock",
 ];
 /// MCP tools that reach other players or the network (`openWorldHint`): only when the player asks.
-pub const OPEN_WORLD: &[&str] = &["connect", "lan", "friends", "bedrock", "chat", "command"];
+pub const OPEN_WORLD: &[&str] = &[
+    "connect", "lan", "friends", "bedrock", "ngrok", "chat", "command",
+];
 
 macro_rules! cmd {
     ($name:expr, $group:ident, $usage:expr, $summary:expr, $details:expr, [$($ex:expr),* $(,)?], $params:expr, mcp: $mcp:expr, local: $local:expr, reply: $reply:expr) => {

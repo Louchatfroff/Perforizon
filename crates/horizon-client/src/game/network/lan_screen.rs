@@ -1687,6 +1687,7 @@ impl Game<'_> {
         {
             self.audio.play_button_click();
             o.view = View::Options;
+            return;
         }
         if o.view != View::Options {
             return;
