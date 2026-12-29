@@ -14,6 +14,7 @@
           "token": "(set)"
         },
         "backups": {"every": "6h", "keep": 12, "path": "backups", "replaced_keep": 0},
+        "bedrock": {"friends": false},
         "discord": {
           "enabled": true,
           "events": ["chat", "join", "leave", "death"],
@@ -26,6 +27,7 @@
           "resources": "",
           "restart_on_crash": true
         },
+        "ngrok": {"enabled": false},
         "panel": {"allow_public": false, "bind": "127.0.0.1:8130"},
         "properties": {},
         "server": {
