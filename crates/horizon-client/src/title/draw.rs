@@ -419,7 +419,9 @@ impl Title {
                     self.pause_edition_timer();
                     draw_logo(atlas, batch, w);
                 }
-                if let Some(splash) = self.splash_text(hide_splash) {
+                let cards = self.cards.get();
+                let covered = cards && self.buttons(w, h).iter().any(|b| b.y < 100.0);
+                if let Some(splash) = self.splash_text(hide_splash || covered) {
                     let tw = HudBatch::text_width(atlas, splash);
                     let start = batch.vertices.len();
                     batch.text(
@@ -430,13 +432,14 @@ impl Title {
                         rgba(255, 255, 0, 255),
                         true,
                     );
-                    let scale = (1.8
-                        - (self.started.elapsed().as_secs_f32() * std::f32::consts::TAU)
+                    let beat = if cards {
+                        0.0
+                    } else {
+                        (self.started.elapsed().as_secs_f32() * std::f32::consts::TAU)
                             .sin()
                             .abs()
-                            * 0.1)
-                        * 100.0
-                        / (tw + 32.0);
+                    };
+                    let scale = (1.8 - beat * 0.1) * 100.0 / (tw + 32.0);
                     let (sin, cos) = (-20.0f32).to_radians().sin_cos();
                     for v in &mut batch.vertices[start..] {
                         let [x, y] = v.pos;

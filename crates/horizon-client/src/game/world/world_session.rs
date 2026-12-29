@@ -54,6 +54,8 @@ impl Game<'_> {
             Action::Language => {
                 self.open_options_at(true, horizon_client::options_ui::Page::Language)
             }
+            Action::Open(horizon_client::options_ui::Page::Packs) if self.options.split_guest => {}
+            Action::Open(page) => self.open_options_at(true, page),
             Action::Sounds => self.open_options_at(true, horizon_client::options_ui::Page::Sound),
             Action::Credits => {
                 self.open_options_at(true, horizon_client::options_ui::Page::Credits)

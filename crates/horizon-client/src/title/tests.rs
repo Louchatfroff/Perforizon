@@ -4161,3 +4161,64 @@ fn init_children_measures_the_notice_before_its_first_draw() {
         assert_eq!(child.bounds, [x, y, 100.0, 20.0]);
     }
 }
+
+#[test]
+fn title_cards_fit_do_not_overlap_and_keep_every_button() {
+    let mut f = Fixture::new();
+    let ids = |f: &Fixture, w, h| {
+        let buttons = f.title.buttons(w, h);
+        buttons.iter().map(|b| b.id).collect::<Vec<_>>()
+    };
+    let plain = ids(&f, 320.0, 240.0);
+    assert!(!plain.contains(&super::CENTER) && !plain.contains(&super::RESUME));
+    f.world("World", "World");
+    f.title.set_mode(Mode::Main);
+    assert_eq!(ids(&f, 320.0, 240.0), plain);
+    f.title.set_cards(true);
+    let windows = [
+        [854, 480],
+        [960, 720],
+        [1280, 720],
+        [1920, 1080],
+        [2560, 1440],
+    ];
+    let scaled = windows.into_iter().flat_map(|[w, h]: [u32; 2]| {
+        let most = (w / 320).min(h / 240).max(1);
+        (1..=most).map(move |scale| (w.div_ceil(scale) as f32, h.div_ceil(scale) as f32))
+    });
+    for (w, h) in [(320.0, 240.0), (427.0, 240.0)].into_iter().chain(scaled) {
+        let buttons = f.title.buttons(w, h);
+        for id in plain
+            .iter()
+            .chain(&[super::CENTER, super::PACKS, super::SKIN])
+        {
+            assert_eq!(buttons.iter().filter(|b| b.id == *id).count(), 1, "{id}");
+        }
+        assert!(buttons.iter().any(|b| b.id == super::RESUME));
+        for (i, a) in buttons.iter().enumerate() {
+            assert!(a.x >= 0.0 && a.x + a.w <= w, "{w}x{h}: {}", a.label);
+            assert!(
+                a.y >= 80.0 && a.y + 20.0 <= h - 10.0,
+                "{w}x{h}: {}",
+                a.label
+            );
+            for b in &buttons[i + 1..] {
+                let apart =
+                    a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + 20.0 <= b.y || b.y + 20.0 <= a.y;
+                assert!(apart, "{w}x{h}: {} over {}", a.label, b.label);
+            }
+        }
+    }
+    assert_eq!(ids(&f, 200.0, 150.0), plain);
+    assert_eq!(f.title.click(0.0, 0.0, (320.0, 240.0)).0, Action::None);
+    let press = |f: &mut Fixture, id| {
+        let buttons = f.title.buttons(480.0, 262.0);
+        let b = buttons.iter().find(|b| b.id == id).unwrap();
+        let at = (b.x + b.w / 2.0, b.y + 10.0);
+        f.title.click(at.0, at.1, (480.0, 262.0)).0
+    };
+    let page = crate::options_ui::Page::Center;
+    assert_eq!(press(&mut f, super::CENTER), Action::Open(page));
+    let played = press(&mut f, super::RESUME);
+    assert!(matches!(played, Action::Play { folder } if folder == "World"));
+}

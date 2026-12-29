@@ -504,6 +504,7 @@ pub enum Action {
     Language,
     /// The Mods screen.
     Mods,
+    Open(crate::options_ui::Page),
     /// AccessibilityOnboardingScreen's Music & Sounds button.
     Sounds,
     /// The title's bottom text (`PlainTextButton`): `CreditsAndAttributionScreen`.
@@ -605,6 +606,7 @@ pub struct Title {
     credits_button: Cell<[f32; 4]>,
     /// Gates idle 3D title banner tilt/oxidation via the off-by-default `titleBannerMode` Extra.
     title_banner_mode: Cell<crate::extras::TitleBannerMode>,
+    cards: Cell<bool>,
     edition_3d: RefCell<Edition3d>,
     /// `Minecraft.allowsMultiplayer()` once the account's attributes are known.
     pub allows_multiplayer: bool,
@@ -685,6 +687,10 @@ pub struct Title {
 }
 /// First button id reserved for buttons registered through `horizon_hooks::title`.
 const ADDED_BUTTON_BASE: u8 = 128;
+const RESUME: u8 = 100;
+const PACKS: u8 = 101;
+const SKIN: u8 = 102;
+const CENTER: u8 = 103;
 pub(crate) struct Button {
     x: f32,
     y: f32,
@@ -1064,6 +1070,7 @@ impl Title {
     fn prepare_mode(&mut self, mode: &mut Mode) {
         if matches!(mode, Mode::Main) {
             self.request_folder = None;
+            *self.recent.borrow_mut() = None;
         }
         if let Mode::Multiplayer(crate::multiplayer::Screen::Direct { address }) = mode {
             address.clone_from(&self.last_server);
@@ -1343,6 +1350,7 @@ impl Title {
             warning_check: Cell::new([0.0; 4]),
             credits_button: Cell::new([0.0; 4]),
             title_banner_mode: Cell::new(crate::extras::TitleBannerMode::Off),
+            cards: Cell::new(false),
             edition_3d: RefCell::new(Edition3d::default()),
             allows_multiplayer: true,
             multiplayer_disabled: "title.multiplayer.disabled",
@@ -1385,6 +1393,9 @@ impl Title {
     /// Gate idle 3D title banner tilt/oxidation on the off-by-default `titleBannerMode` Extra.
     pub fn set_title_banner_mode(&self, mode: crate::extras::TitleBannerMode) {
         self.title_banner_mode.set(mode);
+    }
+    pub fn set_cards(&self, on: bool) {
+        self.cards.set(on);
     }
 
     pub(super) fn pause_edition_timer(&self) {
@@ -2697,6 +2708,15 @@ impl Title {
         }
         *self.recent.borrow_mut() = None;
     }
+    fn last_world(&self) -> Option<WorldEntry> {
+        let mut recent = self.recent.borrow_mut();
+        let (_, worlds) =
+            recent.get_or_insert_with(|| (std::time::Instant::now(), list_worlds(&self.saves)));
+        let playable = |w: &&WorldEntry| {
+            !w.corrupted && !w.locked && !w.manual_conversion && !w.file_fixing && w.can_play()
+        };
+        worlds.iter().find(playable).cloned()
+    }
     pub fn recent_worlds(&self) -> Vec<WorldEntry> {
         let mut recent = self.recent.borrow_mut();
         match &*recent {
@@ -3482,6 +3502,13 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             (Mode::Main, Some(3)) => Action::Options,
             (Mode::Main, Some(7)) => Action::Accessibility,
             (Mode::Main, Some(6)) => Action::Language,
+            (Mode::Main, Some(RESUME)) => match self.last_world() {
+                Some(world) => self.play(world),
+                None => Action::None,
+            },
+            (Mode::Main, Some(PACKS)) => Action::Open(crate::options_ui::Page::Packs),
+            (Mode::Main, Some(SKIN)) => Action::Open(crate::options_ui::Page::Skin),
+            (Mode::Main, Some(CENTER)) => Action::Open(crate::options_ui::Page::Center),
             (Mode::Main, Some(id)) if id >= ADDED_BUTTON_BASE => {
                 let state = horizon_hooks::title::Title::new(self.mods);
                 self.registered_title_buttons()

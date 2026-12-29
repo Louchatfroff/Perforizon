@@ -8,6 +8,73 @@ impl Title {
         buttons
     }
 
+    fn lay_out_cards(&self, w: f32, h: f32, buttons: &mut Vec<Button>) {
+        const TOP: f32 = 84.0;
+        const WIDTH: f32 = 304.0;
+        const COLUMN: f32 = 150.0;
+        let Some(icons) = buttons.iter().position(|b| b.id == 5) else {
+            return;
+        };
+        let grid = icons + 3;
+        let height = |resume: bool| {
+            let rows = grid.div_ceil(2) + usize::from(resume);
+            (rows + 1) as f32 * 24.0 - 4.0
+        };
+        let room = h - 16.0 - TOP;
+        if w < WIDTH || height(false) > room {
+            return;
+        }
+        let resume = self.last_world().filter(|_| height(true) <= room);
+        let card = |id, label: String, key, agent_id| Button {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            label,
+            label_key: Some(key),
+            enabled: true,
+            id,
+            agent_id: Some(agent_id),
+            icon: None,
+            trailing: None,
+            action: None,
+        };
+        let added = [
+            (PACKS, "options.resourcepack", "resource-packs"),
+            (SKIN, "options.skinCustomisation", "skin-customization"),
+            (CENTER, "horizon.pages.center", "control-center"),
+        ];
+        buttons.splice(
+            icons..icons,
+            added.map(|(id, key, agent_id)| card(id, lang::get(key), key, agent_id)),
+        );
+        let x = (w / 2.0).floor() - WIDTH / 2.0;
+        let bottom = h - 16.0 - height(resume.is_some());
+        let y = ((h / 4.0).floor() + 48.0).min(bottom);
+        let first = y + if resume.is_some() { 24.0 } else { 0.0 };
+        for (i, b) in buttons[..grid].iter_mut().enumerate() {
+            b.x = x + (i % 2) as f32 * (COLUMN + 4.0);
+            b.y = first + (i / 2) as f32 * 24.0;
+            let alone = i % 2 == 0 && i + 1 == grid;
+            b.w = if alone { WIDTH } else { COLUMN };
+        }
+        let foot = first + grid.div_ceil(2) as f32 * 24.0;
+        for (b, (at, width)) in buttons[grid..].iter_mut().zip([
+            (0.0, 20.0),
+            (24.0, 20.0),
+            (48.0, 20.0),
+            (72.0, 114.0),
+            (190.0, 114.0),
+        ]) {
+            (b.x, b.y, b.w) = (x + at, foot, width);
+        }
+        if let Some(world) = resume {
+            let label = lang::tr("horizon.title.resume", &[&world.name]);
+            let mut b = card(RESUME, label, "horizon.title.resume", "resume");
+            (b.x, b.y, b.w) = (x, y, WIDTH);
+            buttons.insert(0, b);
+        }
+    }
+
     pub(super) fn raw_buttons(&self, w: f32, h: f32) -> Vec<Button> {
         // The game rules draw and press their own.
         if self.rules.borrow().is_some() {
@@ -154,6 +221,9 @@ impl Title {
                     .key("menu.quit")
                     .does(crate::widgets::Action::Exit),
                 );
+                if self.cards.get() {
+                    self.lay_out_cards(w, h, &mut buttons);
+                }
                 buttons
             }
             Mode::Select { worlds, selected } => {

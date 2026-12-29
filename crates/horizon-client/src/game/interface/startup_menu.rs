@@ -956,6 +956,7 @@ impl Loading {
             Action::Options => self.open_menu_options(Page::Main),
             Action::Accessibility => self.open_menu_options(Page::Accessibility),
             Action::Language => self.open_menu_options(Page::Language),
+            Action::Open(page) => self.open_menu_options(page),
             Action::Sounds => self.open_menu_options(Page::Sound),
             Action::Credits => self.open_menu_options(Page::Credits),
             Action::Mods => {
@@ -1488,6 +1489,7 @@ impl Loading {
     }
 
     pub(super) fn draw_menu(&mut self, batch: &mut HudBatch) {
+        horizon_client::graphics_style::set_cards(self.settings.extras.cards());
         let Some(gui) = &self.gui else {
             // The pack's screens do not exist yet: the boot screen's animated
             // wordmark holds the window while they load.
@@ -1603,6 +1605,7 @@ impl Loading {
                 _ => None,
             };
             title.set_title_banner_mode(self.settings.extras.title_banner_mode);
+            title.set_cards(self.settings.extras.cards());
             title.draw_with_items(
                 &gui.atlas,
                 items,

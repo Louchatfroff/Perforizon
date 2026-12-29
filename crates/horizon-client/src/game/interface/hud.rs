@@ -134,6 +134,7 @@ impl Game<'_> {
     }
     pub(super) fn hud_layers_into(&mut self, size: [u32; 2], batch: &mut HudBatch) {
         self.input_hud_begin();
+        horizon_client::graphics_style::set_cards(self.settings.extras.cards());
         if self.title.is_some() {
             self.flush_skin_atlas();
         }
@@ -272,6 +273,7 @@ impl Game<'_> {
                         &mut decorate as &mut horizon_client::multiplayer::DecorateServerRow<'_>,
                     );
                 title.set_title_banner_mode(self.settings.extras.title_banner_mode);
+                title.set_cards(self.settings.extras.cards());
                 title.draw_with_items(
                     &self.gui.atlas,
                     Some(&self.pack.item_renderer),
