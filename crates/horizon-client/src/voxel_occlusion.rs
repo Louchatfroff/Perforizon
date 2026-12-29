@@ -156,8 +156,7 @@ impl Culler {
 
     /// The worker-facing form of [`Self::occluded`]. Keeping the budget in a
     /// local integer avoids `Cell` loads and stores for every projected plane
-    /// while preserving the same conservative lookup accounting. The bounds are
-    /// hidden from every camera position within `reach` blocks on each axis.
+    /// while preserving the same conservative lookup accounting.
     pub fn occluded_with_budget(
         camera: [f64; 3],
         reach: f64,

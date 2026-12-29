@@ -228,9 +228,11 @@ fn bounds_hidden_within_reach_stay_hidden_from_every_camera_in_it() {
             let from: [f64; 3] = std::array::from_fn(|a| {
                 camera[a] + REACH * f64::from(eye / 3_i32.pow(a as u32) % 3 - 1)
             });
-            for corner in 0..8 {
-                let to: [f64; 3] =
-                    std::array::from_fn(|a| if corner >> a & 1 == 0 { min[a] } else { max[a] });
+            for point in 0..125 {
+                let to: [f64; 3] = std::array::from_fn(|a| {
+                    let step = f64::from(point / 5_i32.pow(a as u32) % 5) / 4.0;
+                    min[a] + step * (max[a] - min[a])
+                });
                 let t = (f64::from(layer) + 0.5 - from[axis]) / (to[axis] - from[axis]);
                 let mut hit = [0; 3];
                 hit[axis] = layer;

@@ -464,6 +464,9 @@ impl Game<'_> {
                     continue;
                 };
                 self.sighted_decision(sight, || {
+                    if row.render_bounds_override.is_none() {
+                        return super::entity_culling::EntityCullDecision::CheckVertices;
+                    }
                     self.entity_cull_decision_in_bounds(row, render_bounds)
                 })
             };
