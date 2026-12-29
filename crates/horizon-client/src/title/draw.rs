@@ -1,6 +1,16 @@
 use super::*;
+use crate::graphics_style as style;
 
 impl Title {
+    fn main_action(&self, id: u8) -> bool {
+        use crate::multiplayer::Screen;
+        matches!(
+            (&self.mode, id),
+            (Mode::Main, RESUME)
+                | (Mode::Select { .. }, 10)
+                | (Mode::Multiplayer(Screen::List { .. }), 40)
+        )
+    }
     fn delete_lines(&self, atlas: &HudAtlas, w: f32, world: &WorldEntry) -> Vec<String> {
         let message = translate(
             "selectWorld.deleteWarning",
@@ -546,37 +556,24 @@ impl Title {
                         crate::widgets::target_as(rect, crate::widgets::Kind::Row);
                     }
                     // extractSelection: white once the list has focus.
-                    if *selected == Some(i) {
-                        batch.fill(atlas, x - 2.0, y - 2.0, ROW_WIDTH, ROW_HEIGHT, u32::MAX);
+                    let pointed = hovered.is_some_and(|(r, _)| r == row);
+                    if let Some([edge, inner]) = style::row_box(*selected == Some(i), pointed) {
+                        batch.fill(atlas, x - 2.0, y - 2.0, ROW_WIDTH, ROW_HEIGHT, edge);
                         batch.fill(
                             atlas,
                             x - 1.0,
                             y - 1.0,
                             ROW_WIDTH - 2.0,
                             ROW_HEIGHT - 2.0,
-                            rgba(0, 0, 0, 255),
+                            inner,
                         );
                     }
                     batch.text(atlas, &world.name, x + 35.0, y + 1.0, u32::MAX, true);
                     let date: chrono::DateTime<chrono::Local> = world.modified.into();
                     let line = format!("{} ({})", world.folder, date.format("%d/%m/%Y, %H:%M"));
-                    batch.text(
-                        atlas,
-                        &line,
-                        x + 35.0,
-                        y + 12.0,
-                        rgba(128, 128, 128, 255),
-                        true,
-                    );
+                    batch.text(atlas, &line, x + 35.0, y + 12.0, style::row_grey(), true);
                     let details = world_info(world);
-                    batch.text_styled(
-                        atlas,
-                        &details,
-                        x + 35.0,
-                        y + 21.0,
-                        rgba(128, 128, 128, 255),
-                        true,
-                    );
+                    batch.text_styled(atlas, &details, x + 35.0, y + 21.0, style::row_grey(), true);
                     self.icon(atlas, batch, world, slot, x, y);
                     slot = (slot + 1) % crate::hud::WORLD_ICON_SLOTS;
                     // WorldListEntry.extractContent: a hovered row dims its
@@ -1061,6 +1058,9 @@ impl Title {
             // a pack's button of another size (a 20x20 nine-slice) draws as it does on the
             // other screens.
             crate::ui::nine_slice(batch, atlas, sprite, b.x, b.y, b.w, 20.0, u32::MAX);
+            if b.enabled && self.main_action(b.id) {
+                style::main_action(batch, atlas, [b.x, b.y, b.w, 20.0], hover);
+            }
             let color = if b.enabled {
                 u32::MAX
             } else {

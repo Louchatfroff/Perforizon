@@ -7,7 +7,9 @@
 //! tools/test_pack_screen_parity.py compares it with vanilla.
 use crate::{
     font::Patch,
+    graphics_style as style,
     hud::{HudAtlas, PACK_ICON_SIZE, PACK_ICON_SLOTS},
+    hud_layout::abgr,
     packs::{Position, Selectable, SelectionModel},
     screen_draw::{self as d, Backdrop, Draw, Measure, TextField},
     text::{Style, Text},
@@ -1537,6 +1539,11 @@ impl PackScreen {
                 iy + BACK_H - 1,
                 face,
             );
+            let label = if style::cards() && !done {
+                label.with_color(0)
+            } else {
+                label
+            };
             let lw = m.width(&label);
             d::string_widget(
                 out,
@@ -1677,16 +1684,27 @@ impl PackScreen {
         });
         let prefix = if self.in_world { "inworld_" } else { "" };
         let right = l.x + l.width;
-        d::blit(
-            out,
-            &format!("textures/gui/{prefix}menu_list_background.png"),
-            l.x,
-            l.y,
-            (right as f32, (l.bottom() + l.scroll as i32) as f32),
-            l.width,
-            l.height,
-            [32, 32],
-        );
+        if style::cards() {
+            d::fill(
+                out,
+                l.x,
+                l.y,
+                right,
+                l.bottom(),
+                abgr(style::glass()) as i32,
+            );
+        } else {
+            d::blit(
+                out,
+                &format!("textures/gui/{prefix}menu_list_background.png"),
+                l.x,
+                l.y,
+                (right as f32, (l.bottom() + l.scroll as i32) as f32),
+                l.width,
+                l.height,
+                [32, 32],
+            );
+        }
         out.push(Draw::Scissor {
             x0: l.x.clamp(0, self.width),
             y0: l.y.clamp(0, self.height),
@@ -1704,7 +1722,12 @@ impl PackScreen {
             // hovered one's while the mouse was used last.
             let selected = l.selected == Some(i);
             if selected || (self.mouse_input && hovered == Some(i)) {
-                let color = if selected && l.focused { -1 } else { -8355712 };
+                let focused = selected && l.focused;
+                let [color, inner] = if style::cards() {
+                    style::row_card(focused).map(|c| abgr(c) as i32)
+                } else {
+                    [if focused { -1 } else { -8355712 }, -16777216]
+                };
                 d::fill(out, left, e.y, left + w, e.y + e.height, color);
                 d::fill(
                     out,
@@ -1712,7 +1735,7 @@ impl PackScreen {
                     e.y + 1,
                     left + w - 1,
                     e.y + e.height - 1,
-                    -16777216,
+                    inner,
                 );
             }
             let (cx, cy) = (left + 2, e.y + 2);
@@ -2045,6 +2068,41 @@ mod icon_tests {
         );
         // The press opened the options, it did not move the pack.
         assert!(screen.commit().is_empty());
+    }
+
+    #[test]
+    fn cards_repaint_the_lists_and_keep_their_text_and_clicks() {
+        let atlas = test_atlas();
+        let m = Measure(&atlas.font);
+        let packs = vec![pack("file/One", None), pack("file/Two", None)];
+        let mut screen = PackScreen::new(&m, tr("resourcePack.title"), 480, 320, false, packs, &[]);
+        let list = &screen.lists[0];
+        let (x, y) = (list.row_left() + 60, list.entries[1].y + 10);
+        let icon = (list.row_left() + 10, y);
+        let read = |screen: &PackScreen| {
+            let draws = screen.draw(&m, (x, y), 0, 0);
+            let texts = draws.iter().filter(|d| matches!(d, Draw::Text { .. }));
+            let texts: Vec<_> = texts.cloned().collect();
+            let tiled = draws.iter().any(
+                |d| matches!(d, Draw::Blit { texture, .. } if texture.ends_with("menu_list_background.png")),
+            );
+            (texts, tiled)
+        };
+        screen.mouse_input = true;
+        let (plain, tiled) = read(&screen);
+        assert!(tiled);
+        crate::graphics_style::with_cards(|| {
+            assert_eq!(read(&screen), (plain, false));
+            let edge = abgr(style::row_card(false)[0]) as i32;
+            let draws = screen.draw(&m, (x, y), 0, 0);
+            assert!(
+                draws
+                    .iter()
+                    .any(|d| matches!(d, Draw::Fill { color, .. } if *color == edge))
+            );
+            screen.click(&m, icon.0 as f64, icon.1 as f64);
+        });
+        assert_eq!(screen.commit(), ["file/One"]);
     }
 
     /// Programmer Art and High Contrast draw their own `pack.png`; a pack

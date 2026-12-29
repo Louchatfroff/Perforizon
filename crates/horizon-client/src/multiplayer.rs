@@ -2,6 +2,7 @@
 //! stored in servers.dat), Add/Edit Server, Direct Connection, and the
 //! Disconnected screen. Entries are pinged in the background like
 //! ServerStatusPinger to show the MOTD, player count and latency.
+use crate::graphics_style as style;
 use crate::hud::{HudAtlas, HudBatch, rgba};
 use crate::lan::discovery::Scanner;
 use crate::text::{DARK_GRAY, GRAY, Text, format_translation};
@@ -1441,7 +1442,7 @@ impl Screen {
                 let millis = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_millis());
-                let gray = rgba(128, 128, 128, 255);
+                let gray = style::row_grey();
                 let start = top + 2.0 - scroll.amount.trunc();
                 let drawn_rows = || {
                     rows(servers.len(), games.len())
@@ -1475,15 +1476,18 @@ impl Screen {
                     }
                     // extractSelection: a white outline round black (the list
                     // has focus once a row is clicked).
-                    if index.is_some() && *selected == index {
-                        batch.fill(atlas, left, y, ROW_WIDTH, ROW_HEIGHT, u32::MAX);
+                    if index.is_some()
+                        && let Some([edge, inner]) =
+                            style::row_box(*selected == index, hovered == Some(row))
+                    {
+                        batch.fill(atlas, left, y, ROW_WIDTH, ROW_HEIGHT, edge);
                         batch.fill(
                             atlas,
                             left + 1.0,
                             y + 1.0,
                             ROW_WIDTH - 2.0,
                             ROW_HEIGHT - 2.0,
-                            rgba(0, 0, 0, 255),
+                            inner,
                         );
                     }
                     // Entry content: 2 pixels in from the row.
@@ -1521,7 +1525,7 @@ impl Screen {
                                 ),
                                 Some(Ping::Failed(_) | Ping::Unresolved) => (
                                     Text::translate("multiplayer.status.cannot_connect", &[])
-                                        .with_color(0xFF0000),
+                                        .with_color(style::row_red()),
                                     Text::empty(),
                                     "gui/sprites/server_list/unreachable".to_owned(),
                                 ),

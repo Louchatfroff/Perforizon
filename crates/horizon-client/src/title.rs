@@ -910,11 +910,14 @@ fn world_info(world: &WorldEntry) -> crate::text::Text {
     if world.corrupted {
         return crate::text::Text::colored(
             lang::get_or("recover_world.warning", "Failed to load world summary"),
-            0xFF0000,
+            crate::graphics_style::row_red(),
         );
     }
     let mode = if world.hardcore {
-        crate::text::Text::colored(lang::get_or("gameMode.hardcore", "Hardcore Mode"), 0xFF0000)
+        crate::text::Text::colored(
+            lang::get_or("gameMode.hardcore", "Hardcore Mode"),
+            crate::graphics_style::row_red(),
+        )
     } else {
         let (key, fallback) = match world.game_mode {
             1 => ("gameMode.creative", "Creative Mode"),

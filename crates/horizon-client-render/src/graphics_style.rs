@@ -21,7 +21,9 @@ mod card;
 /// The pages drawn on vanilla's own surfaces (`menu_style::Surfaces::Vanilla`).
 mod vanilla;
 pub(crate) use card::sprite as card_sprite;
-pub use card::{cards, set_cards};
+#[cfg(test)]
+pub(crate) use card::with_cards;
+pub use card::{cards, main_action, row_box, row_card, row_grey, row_red, set_cards};
 pub fn vanilla_surfaces() -> bool {
     menu_style::surfaces() == menu_style::Surfaces::Vanilla && !cards()
 }
@@ -64,7 +66,7 @@ impl Cost {
 
 use menu_style::hud_colour as hex;
 /// The plate and the strip: the page's dark, see-through, so the world shows behind them.
-fn glass() -> u32 {
+pub(crate) fn glass() -> u32 {
     hex(b().page, if cards() { card::ALPHA } else { 118 })
 }
 /// Their 1 px edge.

@@ -1099,6 +1099,9 @@ pub fn list_background(
         "gui/menu_list_background"
     };
     let (w, h) = (batch.width, bottom - top);
+    if crate::graphics_style::cards() {
+        return batch.fill(atlas, 0.0, top, w, h, crate::graphics_style::glass());
+    }
     // AbstractSelectionList.extractListBackground: u the list's right edge, v its bottom plus the
     // scroll amount, which these lists don't pass (their native tiles start at 0 too).
     batch.pack_blit(

@@ -1,4 +1,4 @@
-use super::{accent, b, fill, hex, ring};
+use super::{WHITE, accent, b, face, face_hover, fill, hex, muted, ring};
 use crate::hud::{HudAtlas, HudBatch};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -34,6 +34,51 @@ pub(crate) fn with_cards<R>(f: impl FnOnce() -> R) -> R {
 fn faded(colour: u32, tint: u32) -> u32 {
     let alpha = (colour >> 24) * (tint >> 24) / 255;
     alpha << 24 | colour & 0xff_ffff
+}
+
+fn raised(page: u32, ink: u32, alpha: u32) -> u32 {
+    let mix = |shift: u32| {
+        let part = |colour: u32| colour >> shift & 0xff;
+        (part(page) * (255 - alpha) + part(ink) * alpha) / 255 << shift
+    };
+    hex(mix(0) | mix(8) | mix(16), 255)
+}
+
+const SELECTED: u32 = 24;
+const HOVERED: u32 = 14;
+
+pub fn row_card(selected: bool) -> [u32; 2] {
+    let (page, ink) = (b().page, b().ink);
+    if selected {
+        [accent(), raised(page, ink, SELECTED)]
+    } else {
+        [raised(page, ink, 60), raised(page, ink, HOVERED)]
+    }
+}
+
+pub fn row_box(selected: bool, hovered: bool) -> Option<[u32; 2]> {
+    if cards() {
+        return (selected || hovered).then(|| row_card(selected));
+    }
+    selected.then_some([WHITE, hex(0, 255)])
+}
+
+pub fn row_grey() -> u32 {
+    if cards() { muted() } else { hex(0x808080, 255) }
+}
+
+pub fn row_red() -> u32 {
+    if cards() { 0xff5555 } else { 0xff0000 }
+}
+
+pub fn main_action(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], lit: bool) {
+    if !cards() {
+        return;
+    }
+    fill(batch, atlas, rect, if lit { face_hover() } else { face() });
+    if lit {
+        ring(batch, atlas, rect, WHITE);
+    }
 }
 
 pub(crate) fn sprite(
@@ -123,7 +168,30 @@ mod tests {
                 }
                 assert!(contrast(u32::MAX, lit) >= 4.5);
             }
+            for row in [SELECTED, HOVERED] {
+                let row = over(raised(page, ink, row), [0.0; 3]);
+                for text in [0xffffff, muted, 0xff5555] {
+                    let got = contrast(hex(text, 255), row);
+                    assert!(got >= 4.5, "{text:06x} on a row of {page:06x}: {got}");
+                }
+            }
         }
+        for face in [neutral.face, neutral.face_hover, blocks.face, 0x6a50e6] {
+            assert!(contrast(u32::MAX, over(hex(face, 255), [0.0; 3])) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn list_rows_keep_the_vanilla_box_until_cards_are_on() {
+        assert_eq!(row_box(true, true), Some([u32::MAX, 0xff00_0000]));
+        assert_eq!(row_box(false, true), None);
+        assert_eq!((row_grey(), row_red()), (0xff80_8080, 0xff0000));
+        with_cards(|| {
+            assert_eq!(row_box(true, false), Some(row_card(true)));
+            assert_eq!(row_box(false, true), Some(row_card(false)));
+            assert_ne!(row_card(true), row_card(false));
+            assert_eq!(row_box(false, false), None);
+        });
     }
 
     #[test]

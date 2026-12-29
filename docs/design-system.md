@@ -24,6 +24,8 @@ almost nothing but type. What we take from it is its restraint rather than its c
    settings, worlds, servers, release notes and the parity table are all this one component.
    The game's Card menus extra (off by default) is the exception: flat, square cards with a 1 px
    edge that is the accent on focus, no shadow, no gradient and no motion.
+   Its lists show the selected row with the accent edge and the pointed row with a grey edge;
+   the main action (Resume, Join Server, Play Selected World) is filled with the `face` colour.
 3. **One accent, used once.** Neutrals do the work. The violet marks the single main action on a
    screen (Play, Download), focus, links and progress; selection is shown in ink, not in colour.
 4. **Space instead of borders.** Generous margins (64 px on wide screens, 16 px on phones), no
