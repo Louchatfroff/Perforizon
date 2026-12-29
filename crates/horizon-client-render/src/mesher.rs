@@ -9,6 +9,8 @@ pub use block_layers::BlockLayerTable;
 pub use mod_api::client::mesher::TintSource;
 mod fluid;
 pub mod fluid_records;
+#[cfg(test)]
+mod greedy_area_tests;
 mod leaf_culling;
 mod lighting;
 pub mod meshlet;
@@ -24,6 +26,7 @@ mod part_tables_tests;
 mod sides;
 #[cfg(test)]
 pub(crate) mod source_tests;
+mod water_merge;
 use crate::connected::{Pick, TileLayer};
 use crate::{
     assets::{Assets, RenderAssets},
@@ -65,6 +68,16 @@ pub fn set_greedy_meshing(on: bool) {
 /// Whether opt-in near-terrain coplanar greedy meshing is enabled.
 pub fn greedy_meshing() -> bool {
     GREEDY_MESHING.load(Ordering::Relaxed)
+}
+
+static GREEDY_WATER: AtomicBool = AtomicBool::new(false);
+
+pub fn set_greedy_water(on: bool) {
+    GREEDY_WATER.store(on, Ordering::Relaxed);
+}
+
+pub fn greedy_water() -> bool {
+    GREEDY_WATER.load(Ordering::Relaxed)
 }
 
 static DISTANT_MERGING: AtomicBool = AtomicBool::new(false);
@@ -646,6 +659,7 @@ pub struct SectionMesh {
     pub narrow_sourced: bool,
     /// The translucent quads as records (`fluid_records`), where they are smaller.
     pub translucent_packed: Vec<[u32; 6]>,
+    pub translucent_merged: u32,
     /// Pre-built sub-section meshlets (`meshlet`) when hardware mesh shaders are enabled
     /// (`meshlet::packing_meshlets()`), built on the meshing worker thread in `sort_solid`.
     pub meshlets: Vec<meshlet::MeshletDesc>,
@@ -696,6 +710,7 @@ impl Default for SectionMesh {
             narrow: false,
             narrow_sourced: false,
             translucent_packed: Vec::new(),
+            translucent_merged: 0,
             solid_tints: Vec::new(),
             solid_greedy: Vec::new(),
             merge: false,
@@ -817,6 +832,7 @@ impl SectionMesh {
         self.narrow = false;
         self.narrow_sourced = false;
         self.translucent_packed.clear();
+        self.translucent_merged = 0;
         self.solid_tints.clear();
         self.solid_greedy.clear();
         self.merge = false;
@@ -908,9 +924,16 @@ impl SectionMesh {
             self.narrow_sourced = self.narrow && !sources.is_empty();
         }
         self.translucent_packed.clear();
+        self.translucent_merged = 0;
         // A shader pack draws translucent vertices.
         if narrow::narrowing() && !narrow::sourcing() {
-            fluid_records::pack(&self.translucent, &mut self.translucent_packed);
+            if greedy_water() {
+                self.translucent_merged =
+                    fluid_records::pack_merged(&self.translucent, &mut self.translucent_packed);
+            }
+            if self.translucent_merged == 0 {
+                fluid_records::pack(&self.translucent, &mut self.translucent_packed);
+            }
         }
     }
 
@@ -950,6 +973,7 @@ impl SectionMesh {
         self.narrow = false;
         self.narrow_sourced = false;
         self.translucent_packed.clear();
+        self.translucent_merged = 0;
     }
 
     /// Merges coplanar opaque unit-cube faces into maximal rectangles within each

@@ -768,8 +768,6 @@
   "Opaque Ice": "不透明冰",
   "Draws ice in the solid pass, without its see-through texture.": "於不透明通道繪製冰塊，不使用半透明材質。",
   "Greedy Meshing": "貪婪網格合併",
-  "Merges matching opaque cube faces when Smooth Lighting is Off and Blend is 0.": "當平滑光源為「關閉」且混合為 0 時，合併相鄰且相同的方塊不透明面。",
-  "Requires Smooth Lighting: Off and Biome Blend: 0.": "需要將「平滑光源」設為關閉，且「生態域混合」設為 0。",
   "Distant Plant Dither": "遠處植物抖動",
   "Keeps fine plants in high-res packs from fading far away.": "避免高解析度資源包中的細小植物在遠處逐漸消失。",
   "Simple Distant Chunks": "簡化遠處區塊",

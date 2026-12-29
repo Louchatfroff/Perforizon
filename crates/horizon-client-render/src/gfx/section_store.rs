@@ -161,7 +161,12 @@ impl Renderer {
     }
     pub(super) fn upload_mesh(&mut self, mesh: &SectionMesh, uv_steps: u16) -> Option<SectionGpu> {
         let solid = (mesh.solid.len() / 4) as u32;
-        let translucent = (mesh.translucent.len() / 4) as u32;
+        let translucent_packed = self.water_records && !mesh.translucent_packed.is_empty();
+        let translucent = if translucent_packed && mesh.translucent_merged > 0 {
+            mesh.translucent_merged
+        } else {
+            (mesh.translucent.len() / 4) as u32
+        };
         if solid + translucent == 0 {
             return None;
         }
@@ -201,7 +206,6 @@ impl Renderer {
         } else {
             mesh.solid.len() as u64
         };
-        let translucent_packed = self.water_records && !mesh.translucent_packed.is_empty();
         let translucent_slots = if translucent_packed {
             mesh.translucent_packed.len() as u64
         } else {

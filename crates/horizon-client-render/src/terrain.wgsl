@@ -281,6 +281,13 @@ struct TerrainWire {
     // `layer`, `emission`, `fade` and `emissive_layer`.
     @location(4) @interpolate(flat) e: vec4<u32>,
 }
+const MERGED_FOG: u32 = 16u;
+fn merged_fog(o: TerrainOut, merged: bool, pos: vec3<f32>) -> TerrainOut {
+    if !merged || o.fade != 0u { return o; }
+    return TerrainOut(o.clip, o.uv, o.layer, o.color, o.spherical, o.cylindrical,
+        o.emission | MERGED_FOG, o.fade, pos - globals.view_origin.xyz, o.visibility, o.height,
+        o.emissive_layer);
+}
 // Construct both stage records directly. Naga decorates their fields with Offset,
 // forbidden on function-local variables in SPIR-V 1.5+ (gfx-rs/wgpu#7696).
 fn to_wire(o: TerrainOut) -> TerrainWire {
@@ -289,8 +296,12 @@ fn to_wire(o: TerrainOut) -> TerrainWire {
         vec4(o.layer, o.emission, o.fade, o.emissive_layer));
 }
 fn from_wire(w: TerrainWire) -> TerrainOut {
-    return TerrainOut(w.clip, w.c.xy, w.e.x, w.a, w.c.z, w.c.w, w.e.y, w.e.z,
-        w.b.xyz, w.b.w, w.d, w.e.w);
+    var distances = w.c.zw;
+    if (w.e.y & MERGED_FOG) != 0u {
+        distances = vec2(length(w.b.xyz), max(length(w.b.xz), abs(w.b.y)));
+    }
+    return TerrainOut(w.clip, w.c.xy, w.e.x, w.a, distances.x, distances.y,
+        w.e.y & ~MERGED_FOG, w.e.z, w.b.xyz, w.b.w, w.d, w.e.w);
 }
 // Whether a fading tile or section leaves this pixel out (gfx/lod.rs's
 // `fade_code`, `fade_out_code`). It fades in, or out, chunk by chunk: each
@@ -816,8 +827,8 @@ fn record_corner(r: u32, corner: u32) -> ArenaCorner {
     let light = a.x >> 12u;
     let packed_light = ((light & 63u) << 2u) | (((light >> 6u) & 63u) << 10u);
     return ArenaCorner(bitcast<vec3<u32>>(pos),
-        vec3(z_uv.y, (material.y & 0xffffu) | (packed_light << 16u), material.x), false,
-        vec3(0.0));
+        vec3(z_uv.y, (material.y & 0xffffu) | (packed_light << 16u), material.x),
+        (a.y & 0x40000000u) != 0u, vec3(0.0));
 }
 // A solid draw's vertex `vertex`, and the slot its block is found by (`block_slots`, 64
 // slots a block): the vertex's own, or its quad's record's. `packed`: it has a record.
@@ -916,8 +927,9 @@ fn corner_inputs(c: ArenaCorner) -> CornerInputs {
 }
 fn corner_vertex(c: ArenaCorner, origin: vec4<f32>) -> TerrainOut {
     let i = corner_inputs(c);
-    return terrain_vertex(corner_position(c, origin.xyz), terrain_uv(i.uv, origin.w), i.layer, i.color, i.light,
-        origin.xyz, origin.w);
+    let position = corner_position(c, origin.xyz);
+    return merged_fog(terrain_vertex(position, terrain_uv(i.uv, origin.w), i.layer, i.color, i.light,
+        origin.xyz, origin.w), c.greedy_uv, position + origin.xyz);
 }
 @vertex fn vs_section(@builtin(vertex_index) vertex: u32,
     @location(5) origin: vec4<f32>) -> TerrainWire {

@@ -66,7 +66,10 @@ fn is_exact_compact(v: f32) -> bool {
 /// way. Wider quads — whose vanilla distance order flips as the camera crosses
 /// them — are rejected and keep re-sorting. Rejects empty sections so viewpoint
 /// cache decisions keep vanilla parity with zero allocation.
-fn quads_are_coplanar_horizontal<T>(quads: &[[T; 4]], pos: &impl Fn(&T) -> [f32; 3]) -> bool {
+pub(crate) fn quads_are_coplanar_horizontal<T>(
+    quads: &[[T; 4]],
+    pos: &impl Fn(&T) -> [f32; 3],
+) -> bool {
     let Some(first) = quads.first() else {
         return false;
     };

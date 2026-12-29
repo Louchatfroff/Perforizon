@@ -1183,8 +1183,6 @@
   "Parallel Tick": "Параллельный тик",
   "Shares your world's tick among threads. Auto: only while that is faster.": "Распределяет тик вашего мира между потоками. Авто: только пока это быстрее.",
   "Greedy Meshing": "Жадный мешинг (Greedy Meshing)",
-  "Merges matching opaque cube faces when Smooth Lighting is Off and Blend is 0.": "Объединяет совпадающие грани непрозрачных блоков, когда «Плавное освещение» выключено, а «Смешивание биомов» равно 0.",
-  "Requires Smooth Lighting: Off and Biome Blend: 0.": "Требует: «Плавное освещение» — выкл. и «Смешивание биомов» — 0.",
   "Simple Distant Chunks": "Простые дальние чанки",
   "Farther chunks lose small plants and see-through leaves.": "Дальние чанки лишаются мелких растений и прозрачной листвы.",
   "Ray Tracing": "Трассировка лучей",

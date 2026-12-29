@@ -176,7 +176,7 @@ fn emit_packed_terrain_quad(
             | alpha;
         let color_u32 = select(tinted, t, rect);
 
-        let wire = to_wire(terrain_vertex(
+        let wire = to_wire(merged_fog(terrain_vertex(
             position,
             vec2<f32>(uv_packed) * uv_step,
             layer,
@@ -184,7 +184,7 @@ fn emit_packed_terrain_quad(
             light_vec,
             origin.xyz,
             origin.w,
-        ));
+        ), greedy, position + origin.xyz));
         terrain_mesh_out.vertices[v_out + corner] = wire;
         clips[corner] = wire.clip;
     }

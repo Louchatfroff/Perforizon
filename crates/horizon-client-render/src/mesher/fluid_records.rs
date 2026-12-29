@@ -16,12 +16,13 @@
 //! Materials (colour, layer: one `vec2`) go down from it. Shapes go up from it: four
 //! corners, each its position from the block and its UV (two `vec2`s), so that a surface of
 //! still water has one shape.
-use super::TerrainVertex;
 use super::narrow::Palette;
+use super::{TerrainVertex, water_merge};
 use std::cell::RefCell;
 
 /// Word 1's bit of a record that points at four vertices.
 pub const INDIRECT: u32 = 1 << 31;
+pub const GREEDY: u32 = 1 << 30;
 /// The draws' base vertex of a mesh's translucent records: `RECORD_BASE + 4 * r + corner` is
 /// a corner of the quad whose record is the page's `r`th `vec2`.
 pub const RECORD_BASE: u32 = 3 << 29;
@@ -37,6 +38,7 @@ struct Scratch {
     shapes: Palette<SHAPE, { 2 * SHAPES }>,
     /// Each quad's record words, its distance not yet known.
     records: Vec<[u32; 2]>,
+    merged: Vec<TerrainVertex>,
 }
 
 thread_local! {
@@ -45,6 +47,7 @@ thread_local! {
             materials: Palette::new(),
             shapes: Palette::new(),
             records: Vec::new(),
+            merged: Vec::new(),
         })
     };
 }
@@ -54,8 +57,23 @@ thread_local! {
 pub fn pack(vertices: &[TerrainVertex], out: &mut Vec<[u32; 6]>) {
     out.clear();
     if !vertices.is_empty() {
-        SCRATCH.with_borrow_mut(|scratch| pack_with(vertices, out, scratch));
+        SCRATCH.with_borrow_mut(|scratch| {
+            pack_with(vertices, vertices.len(), false, out, scratch);
+        });
     }
+}
+
+pub fn pack_merged(vertices: &[TerrainVertex], out: &mut Vec<[u32; 6]>) -> u32 {
+    out.clear();
+    SCRATCH.with_borrow_mut(|scratch| {
+        let mut merged = std::mem::take(&mut scratch.merged);
+        if water_merge::merge(vertices, &mut merged) {
+            pack_with(&merged, vertices.len(), true, out, scratch);
+        }
+        let quads = if out.is_empty() { 0 } else { merged.len() / 4 };
+        scratch.merged = merged;
+        quads as u32
+    })
 }
 
 /// A quad's block, light and shape, where one record holds it.
@@ -90,11 +108,18 @@ fn record(quad: &[TerrainVertex; 4]) -> Option<(u32, [u32; SHAPE])> {
     ))
 }
 
-fn pack_with(vertices: &[TerrainVertex], out: &mut Vec<[u32; 6]>, scratch: &mut Scratch) {
+fn pack_with(
+    vertices: &[TerrainVertex],
+    limit: usize,
+    merged: bool,
+    out: &mut Vec<[u32; 6]>,
+    scratch: &mut Scratch,
+) {
     let Scratch {
         materials,
         shapes,
         records,
+        ..
     } = scratch;
     materials.clear();
     shapes.clear();
@@ -102,11 +127,18 @@ fn pack_with(vertices: &[TerrainVertex], out: &mut Vec<[u32; 6]>, scratch: &mut 
     let quads = vertices.as_chunks::<4>().0;
     let mut indirect = 0usize;
     for quad in quads {
+        let greedy = merged && water_merge::is_merged(quad);
         let held = record(quad).and_then(|(word, shape)| {
             let m = materials.index([quad[0].color, u32::from(quad[0].layer)], MATERIALS)?;
             let s = shapes.index(shape, SHAPES)?;
-            Some([word | (m as u32) << 24, s as u32])
+            Some([
+                word | (m as u32) << 24,
+                s as u32 | if greedy { GREEDY } else { 0 },
+            ])
         });
+        if greedy && held.is_none() {
+            return;
+        }
         indirect += usize::from(held.is_none());
         records.push(held.unwrap_or([0, INDIRECT]));
     }
@@ -114,7 +146,7 @@ fn pack_with(vertices: &[TerrainVertex], out: &mut Vec<[u32; 6]>, scratch: &mut 
         (quads.len().div_ceil(3) + materials.entries().len().div_ceil(3)).next_multiple_of(4);
     let full = (base + (shapes.entries().len() * SHAPE).div_ceil(6)).next_multiple_of(4);
     let len = full + 4 * indirect;
-    if len >= vertices.len() || base / 4 >= DISTANCES {
+    if len >= limit || base / 4 >= DISTANCES {
         return;
     }
     out.resize(len, [0; 6]);
@@ -146,7 +178,7 @@ fn pack_with(vertices: &[TerrainVertex], out: &mut Vec<[u32; 6]>, scratch: &mut 
 
 /// Corner `corner` of the `r`th record of a range, as terrain.wgsl's `record_corner` reads it.
 #[cfg(test)]
-fn vertex(layout: &[[u32; 6]], r: usize, corner: usize) -> TerrainVertex {
+pub(super) fn vertex(layout: &[[u32; 6]], r: usize, corner: usize) -> TerrainVertex {
     let words: &[u32] = bytemuck::cast_slice(layout);
     let [a, b] = [words[2 * r], words[2 * r + 1]];
     let slot = r / 3;
