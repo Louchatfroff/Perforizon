@@ -6,6 +6,9 @@ pub struct Line {
     pub text: String,
 }
 
+const MAX_LINES: usize = 2000;
+const MAX_CHARS: usize = 256;
+
 pub fn parse(lrc: &str) -> Vec<Line> {
     let mut lines = Vec::new();
     for row in lrc.lines() {
@@ -16,10 +19,10 @@ pub fn parse(lrc: &str) -> Vec<Line> {
             times.push(at);
             rest = after;
         }
-        for at in times {
+        for at in times.into_iter().take(MAX_LINES - lines.len()) {
             lines.push(Line {
                 at,
-                text: rest.trim().to_owned(),
+                text: rest.trim().chars().take(MAX_CHARS).collect(),
             });
         }
     }
@@ -68,5 +71,16 @@ mod tests {
         assert_eq!(at(12_499), Some("first and last"));
         assert_eq!(at(12_500), Some("second"));
         assert_eq!(at(600_000), Some("first and last"));
+    }
+
+    #[test]
+    fn a_hostile_file_stays_small() {
+        let lines = parse(&format!(
+            "{}{}",
+            "[00:01.00]".repeat(10_000),
+            "x".repeat(10_000)
+        ));
+        assert_eq!(lines.len(), MAX_LINES);
+        assert_eq!(lines[0].text.len(), MAX_CHARS);
     }
 }

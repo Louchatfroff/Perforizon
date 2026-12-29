@@ -4,6 +4,7 @@ use crate::lrc::{self, Line};
 
 const USER_AGENT: &str = "lyrics-client/1.0";
 const DEFAULT_BACKOFF: Duration = Duration::from_secs(60);
+const UNREADABLE_BACKOFF: Duration = Duration::from_secs(3600);
 
 pub enum Fetched {
     Lines(Vec<Line>),
@@ -41,9 +42,11 @@ pub fn fetch(title: &str, artist: &str, duration: Duration) -> Fetched {
 }
 
 fn backoff(retry_after: Option<&str>) -> Duration {
-    retry_after
-        .and_then(|v| v.trim().parse().ok())
-        .map_or(DEFAULT_BACKOFF, |s: u64| Duration::from_secs(s.min(86_400)))
+    retry_after.map_or(DEFAULT_BACKOFF, |v| {
+        v.trim().parse().map_or(UNREADABLE_BACKOFF, |s: u64| {
+            Duration::from_secs(s.clamp(5, 86_400))
+        })
+    })
 }
 
 fn synced(body: &str) -> Vec<Line> {
@@ -63,7 +66,11 @@ mod tests {
         assert!(synced(r#"{"syncedLyrics":null,"instrumental":true}"#).is_empty());
         assert!(synced("not json").is_empty());
         assert_eq!(backoff(Some("7")), Duration::from_secs(7));
-        assert_eq!(backoff(Some("soon")), DEFAULT_BACKOFF);
+        assert_eq!(backoff(Some("0")), Duration::from_secs(5));
+        assert_eq!(
+            backoff(Some("Wed, 21 Oct 2026 07:28:00 GMT")),
+            UNREADABLE_BACKOFF
+        );
         assert_eq!(backoff(None), DEFAULT_BACKOFF);
     }
 }

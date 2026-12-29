@@ -14,7 +14,7 @@ use horizon_platform::hooks::{self, Hooks};
 use horizon_platform::{mod_links, pack_browser, pages, settings};
 
 /// Every Horizon part in the game, in the order its hooks run.
-const PARTS: [&dyn Hooks; 7] = [
+const PARTS: [&dyn Hooks; 8] = [
     // The anonymous "I'm playing" ping.
     &horizon_heartbeat::HOOKS,
     // Play with Friends: `friend:` addresses join through its tunnel.
@@ -29,20 +29,23 @@ const PARTS: [&dyn Hooks; 7] = [
     &horizon_pregen::HOOKS,
     // Open and Share for saved performance captures.
     &horizon_perf_share::HOOKS,
+    &horizon_media::HOOKS,
 ];
 /// Their settings, in the player's settings files.
-const STORES: [&dyn settings::Store; 4] = [
+const STORES: [&dyn settings::Store; 5] = [
     &horizon_discord::SETTING,
     &horizon_name_tag::SETTING,
     &horizon_pregen::SETTING,
     &mod_audio::SETTING,
+    &horizon_media::SETTING,
 ];
 /// Their rows and pages in the options screens.
-const PAGES: [&dyn pages::Page; 4] = [
+const PAGES: [&dyn pages::Page; 5] = [
     &horizon_discord::SECTION,
     &horizon_name_tag::SECTION,
     &horizon_pregen::SECTION,
     &mod_audio::SECTION,
+    &horizon_media::SECTION,
 ];
 
 /// The product chooses the built-in Mods screen entries' outside links.
@@ -82,6 +85,10 @@ pub fn register() {
     let late = late.chain(std::iter::once(pack_browser::register(
         &horizon_pack_browser::PROVIDER,
     )));
+    let late = late.chain([
+        horizon_platform::hud::register(&horizon_media::HUD),
+        horizon_platform::lang::register(horizon_media::LANG),
+    ]);
     for result in late.chain(PAGES.into_iter().map(pages::register)) {
         if let Err(e) = result {
             // The executable registered after starting the game: a bug, not a player's problem.
