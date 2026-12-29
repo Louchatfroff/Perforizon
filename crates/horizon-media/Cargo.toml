@@ -9,6 +9,7 @@ description = "The track playing on this computer, its controls and synced lyric
 [dependencies]
 horizon-addresses = { path = "../horizon-addresses" }
 horizon-platform = { path = "../horizon-platform" }
+httpdate = "1"
 log = "0.4"
 serde_json = "1.0.151"
 ureq = { version = "2", default-features = false, features = ["tls"] }

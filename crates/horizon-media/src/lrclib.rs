@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::lrc::{self, Line};
 
@@ -16,6 +16,7 @@ pub fn fetch(title: &str, artist: &str, duration: Duration) -> Fetched {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(10))
         .user_agent(USER_AGENT)
+        .https_only(true)
         .build();
     let mut request = agent
         .get(&format!("{}/get", horizon_addresses::LRCLIB_API))
@@ -32,7 +33,7 @@ pub fn fetch(title: &str, artist: &str, duration: Duration) -> Fetched {
         },
         Err(ureq::Error::Status(404, _)) => Fetched::Lines(Vec::new()),
         Err(ureq::Error::Status(429 | 503, response)) => {
-            Fetched::RetryAfter(backoff(response.header("Retry-After")))
+            Fetched::RetryAfter(backoff(response.header("Retry-After"), SystemTime::now()))
         }
         Err(e) => {
             log::debug!("lyrics: {}", e.kind());
@@ -41,12 +42,18 @@ pub fn fetch(title: &str, artist: &str, duration: Duration) -> Fetched {
     }
 }
 
-fn backoff(retry_after: Option<&str>) -> Duration {
-    retry_after.map_or(DEFAULT_BACKOFF, |v| {
-        v.trim().parse().map_or(UNREADABLE_BACKOFF, |s: u64| {
-            Duration::from_secs(s.clamp(5, 86_400))
-        })
-    })
+fn backoff(retry_after: Option<&str>, now: SystemTime) -> Duration {
+    let Some(value) = retry_after.map(str::trim) else {
+        return DEFAULT_BACKOFF;
+    };
+    let wait = if let Ok(seconds) = value.parse() {
+        Duration::from_secs(seconds)
+    } else if let Ok(date) = httpdate::parse_http_date(value) {
+        date.duration_since(now).unwrap_or_default()
+    } else {
+        UNREADABLE_BACKOFF
+    };
+    wait.clamp(Duration::from_secs(5), Duration::from_secs(86_400))
 }
 
 fn synced(body: &str) -> Vec<Line> {
@@ -65,12 +72,14 @@ mod tests {
         assert_eq!(synced(r#"{"syncedLyrics":"[00:01.00] a"}"#).len(), 1);
         assert!(synced(r#"{"syncedLyrics":null,"instrumental":true}"#).is_empty());
         assert!(synced("not json").is_empty());
-        assert_eq!(backoff(Some("7")), Duration::from_secs(7));
-        assert_eq!(backoff(Some("0")), Duration::from_secs(5));
-        assert_eq!(
-            backoff(Some("Wed, 21 Oct 2026 07:28:00 GMT")),
-            UNREADABLE_BACKOFF
-        );
-        assert_eq!(backoff(None), DEFAULT_BACKOFF);
+        let date = "Wed, 21 Oct 2026 07:28:00 GMT";
+        let at = httpdate::parse_http_date(date).unwrap();
+        let secs = Duration::from_secs;
+        assert_eq!(backoff(Some("7"), at), secs(7));
+        assert_eq!(backoff(Some("0"), at), secs(5));
+        assert_eq!(backoff(Some(date), at - secs(7200)), secs(7200));
+        assert_eq!(backoff(Some(date), at + secs(7200)), secs(5));
+        assert_eq!(backoff(Some("soon"), at), UNREADABLE_BACKOFF);
+        assert_eq!(backoff(None, at), DEFAULT_BACKOFF);
     }
 }

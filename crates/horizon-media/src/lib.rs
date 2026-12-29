@@ -148,7 +148,7 @@ fn run(receiver: Receiver<Msg>) {
             Ok(Msg::Command(command)) if enabled() => player.command(command),
             Ok(Msg::Lyrics(song, fetched)) => {
                 if let Fetched::RetryAfter(wait) = fetched {
-                    not_before = Instant::now() + wait;
+                    not_before = not_before.max(Instant::now() + wait);
                 }
                 if let Some(l) = lyrics.as_mut().filter(|l| l.song == song) {
                     match fetched {
@@ -178,7 +178,11 @@ fn run(receiver: Receiver<Msg>) {
             }
             if let Some(l) = &mut lyrics {
                 let now = Instant::now();
-                if l.wanted && now >= not_before && now.duration_since(l.since) >= SETTLE {
+                if l.wanted
+                    && track.playing
+                    && now >= not_before
+                    && now.duration_since(l.since) >= SETTLE
+                {
                     l.wanted = false;
                     fetch(l.song.clone(), track.duration);
                 }
