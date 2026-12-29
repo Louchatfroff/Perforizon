@@ -27,6 +27,10 @@ if ($LASTEXITCODE -ne 0) { throw "xtask package failed (docs/perforizon-install.
 python tools\ci\fetch_dxc.py $Stage
 if ($LASTEXITCODE -ne 0) { throw "DXC download failed" }
 Copy-Item (Join-Path $Root "packaging\windows\PERFORIZON-README.txt") (Join-Path $Stage "README.txt")
+Copy-Item (Join-Path $Root "NOTICE") (Join-Path $Stage "NOTICE.txt")
+Copy-Item (Join-Path $Root "THIRD_PARTY_NOTICES.md") $Stage
+Copy-Item (Join-Path $Root "LICENSES") $Stage -Recurse
+Copy-Item (Join-Path $Root "LICENSE") (Join-Path $Stage "LICENSES\LGPL-3.0.txt")
 
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Lines = Get-ChildItem $Stage -File -Recurse | Sort-Object FullName | ForEach-Object {

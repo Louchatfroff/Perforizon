@@ -1,0 +1,14 @@
+Perforizon
+A fork of Horizon (https://github.com/horizon-rust/horizon)
+
+The programs and packages of Perforizon are distributed under the GNU General
+Public License, version 3 (LICENSES/GPL-3.0.txt), because they contain code
+under that licence. The source is at https://github.com/Louchatfroff/Perforizon.
+
+- Files that come from Horizon: GNU LGPL, version 3 or later (LICENSE). Code
+  merged before Horizon moved from MIT is also available under the MIT licence
+  (LICENSES/MIT.txt).
+- crates/horizon-bedrock, and each file whose header says
+  "SPDX-License-Identifier: GPL-3.0-only": GNU GPL, version 3 only.
+- Dependencies and adapted code keep their own licences
+  (THIRD_PARTY_NOTICES.md).

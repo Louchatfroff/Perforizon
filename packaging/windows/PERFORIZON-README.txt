@@ -20,4 +20,7 @@ Verify your download
   SHA256SUMS lists this folder's files; compare with:
     Get-FileHash horizon-client.exe -Algorithm SHA256
 
+Licence
+  GNU GPL, version 3. NOTICE.txt and the LICENSES folder have the details.
+
 Source and releases: https://github.com/Louchatfroff/Perforizon
