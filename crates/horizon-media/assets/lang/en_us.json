@@ -1,5 +1,5 @@
 {
   "horizon.media.header": "Media",
   "horizon.media.enabled": "Music and lyrics",
-  "horizon.media.enabled.tooltip": "Shows the track that plays on this computer and its synced lyrics. This sends the title and the artist of the track to lrclib.net. When this is off, the game reads nothing and sends nothing."
+  "horizon.media.enabled.tooltip": "Shows the track that plays on this computer and its synced lyrics. This sends the title, the artist and the length of the track to lrclib.net. This includes a video that plays in a web browser. When this is off, the game reads nothing and sends nothing."
 }

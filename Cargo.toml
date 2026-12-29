@@ -19,6 +19,7 @@ members = [
     "crates/horizon-pregen",
     "crates/horizon-pregen-runner",
     "crates/horizon-pvp-hud",
+    "crates/horizon-media",
 
     "crates/horizon-core",
     "crates/horizon-simd",

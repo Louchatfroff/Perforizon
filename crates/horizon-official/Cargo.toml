@@ -27,6 +27,7 @@ horizon-pack-browser = { path = "../horizon-pack-browser" }
 horizon-pregen = { path = "../horizon-pregen" }
 horizon-perf-share = { path = "../horizon-perf-share" }
 horizon-inventory = { path = "../../extras/mods/inventory" }
+horizon-media = { path = "../horizon-media" }
 log = "0.4"
 
 [build-dependencies]
