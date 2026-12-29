@@ -2,6 +2,8 @@
   "horizon.media.header": "Media",
   "horizon.media.enabled": "Music and lyrics",
   "horizon.media.enabled.tooltip": "Shows the track that plays on this computer and its synced lyrics. This sends the title, the artist and the length of the track to lrclib.net. This includes a video that plays in a web browser. When this is off, the game reads nothing and sends nothing.",
+  "horizon.media.captions": "YouTube captions",
+  "horizon.media.captions.tooltip": "Shows the captions that YouTube displays in your web browser, in place of the lyrics. This needs the Perforizon captions extension in the browser. Install the extension yourself: see the file youtube-captions.md. The text stays on this computer. When this is off, the game reads no captions.",
   "horizon.media.track": "Track",
   "horizon.media.nothing": "Nothing plays",
   "horizon.media.artist": "Artist",
