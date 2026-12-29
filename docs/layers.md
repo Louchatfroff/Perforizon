@@ -340,7 +340,7 @@ native mods runs the client SDK's fixed executable, which calls `horizon_officia
 links the official parts into it from the game library's own build (`tools/prebuilt_game.py`, `api_route`), and its
 start check fails a client executable without them or a server one with them. The dedicated server build
 (`horizon-engine`) is `horizon-perforizon` without default features: only the Bedrock friends addresses, no other Horizon part. horizon-client's own executable, the one
-`cargo run -p horizon-client`, the harnesses and horizon-plain build, has none either. The first part that moved this way is the
+`cargo run -p horizon-client`, the harnesses and horizon-plain build, has no Horizon part at all. The first part that moved this way is the
 "I'm playing" ping (`horizon-heartbeat`).
 
 ## Platform registries
