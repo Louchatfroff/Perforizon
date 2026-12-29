@@ -42,6 +42,15 @@ pub const MODRINTH_SITE: &str = "https://modrinth.com";
 
 pub const LRCLIB_API: &str = "https://lrclib.net/api";
 
+pub const GEYSER_VERSIONS: &str = "https://download.geysermc.org/v2/projects/geyser/versions";
+pub const GEYSER_SKINS: &str = "https://api.geysermc.org/v2/skin/";
+
+pub const NGROK_TOKEN: &str = "https://dashboard.ngrok.com/get-started/your-authtoken";
+pub const NGROK_DOWNLOAD: &str = "https://ngrok.com/download";
+
+pub const GITHUB: &str = "https://github.com";
+pub const GITHUB_API: &str = "https://api.github.com";
+
 /// Minecraft's product links, offered by the official build's Mods screen.
 pub const MINECRAFT_WEBSITE: &str = "https://minecraft.net";
 pub const MINECRAFT_ISSUES: &str = "https://bugs.mojang.com";

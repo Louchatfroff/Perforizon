@@ -14,15 +14,15 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub const MIN_JAVA_MAJOR: u32 = 21;
-pub const GEYSER_BUILD_URL: &str =
-    "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest";
 pub const GEYSER_STOP_COMMAND: &str = "geyser stop";
 pub const GEYSER_JAR_PREFIX: &str = "geyser-standalone-";
 
-pub fn geyser_download_url(version: &str, build: u64) -> String {
-    format!(
-        "https://download.geysermc.org/v2/projects/geyser/versions/{version}/builds/{build}/downloads/standalone"
-    )
+pub fn geyser_build_url(versions: &str) -> String {
+    format!("{versions}/latest/builds/latest")
+}
+
+pub fn geyser_download_url(versions: &str, version: &str, build: u64) -> String {
+    format!("{versions}/{version}/builds/{build}/downloads/standalone")
 }
 
 pub trait Env: Send + Sync {
@@ -450,8 +450,17 @@ fn offline_fallback(cache: &Path, prefix: &str, why: PrepError) -> Result<JarInf
 
 pub fn ensure_geyser_jar(dl: &dyn Downloader, cache: &Path) -> Result<JarInfo, PrepError> {
     std::fs::create_dir_all(cache).map_err(|e| PrepError::new(PrepErrorKind::Io, e.to_string()))?;
+    let Some(addresses) = crate::addresses() else {
+        let why = "this build has no Geyser download address".to_string();
+        return offline_fallback(
+            cache,
+            GEYSER_JAR_PREFIX,
+            PrepError::new(PrepErrorKind::Download, why),
+        );
+    };
+    let versions = addresses.geyser_versions;
     let meta = dl
-        .get_text(GEYSER_BUILD_URL)
+        .get_text(&geyser_build_url(versions))
         .map_err(|e| PrepError::new(PrepErrorKind::Download, e))
         .and_then(|t| {
             parse_geyser_build(&t).map_err(|e| PrepError::new(PrepErrorKind::Download, e))
@@ -464,7 +473,7 @@ pub fn ensure_geyser_jar(dl: &dyn Downloader, cache: &Path) -> Result<JarInfo, P
         "{GEYSER_JAR_PREFIX}{}-{}.jar",
         build.version, build.build
     ));
-    let url = geyser_download_url(&build.version, build.build);
+    let url = geyser_download_url(versions, &build.version, build.build);
     match fetch_verified(dl, &url, &dest, Some(&build.sha256)) {
         Ok(()) => Ok(JarInfo {
             path: dest,

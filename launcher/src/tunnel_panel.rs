@@ -4,8 +4,8 @@ use horizon_launcher::servers::{self, Status};
 use serde_json::Value;
 use std::path::PathBuf;
 
-const NGROK_TOKEN_URL: &str = "https://dashboard.ngrok.com/get-started/your-authtoken";
-const NGROK_DOWNLOAD_URL: &str = "https://ngrok.com/download";
+const NGROK_TOKEN_URL: &str = horizon_addresses::NGROK_TOKEN;
+const NGROK_DOWNLOAD_URL: &str = horizon_addresses::NGROK_DOWNLOAD;
 
 pub(super) enum Event {
     Token(PathBuf, bool),

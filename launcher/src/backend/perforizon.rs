@@ -11,7 +11,10 @@ pub(super) fn on() -> bool {
 }
 
 pub(super) fn catalog() -> Result<ReleaseCatalog, String> {
-    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
+    let url = format!(
+        "{}/repos/{REPO}/releases?per_page=100",
+        horizon_addresses::GITHUB_API
+    );
     Ok(ReleaseCatalog {
         builds: parse(&super::get_bytes(&url)?)?,
         source: ReleaseSource::Network,
@@ -56,7 +59,10 @@ fn parse(json: &[u8]) -> Result<Vec<Release>, String> {
 
 pub(super) fn pinned(tag: &str) -> Result<Pinned, String> {
     use horizon_release_sign::{SIGNATURE, SUMS};
-    let base = format!("https://github.com/{REPO}/releases/download/{{tag}}/{{file}}");
+    let base = format!(
+        "{}/{REPO}/releases/download/{{tag}}/{{file}}",
+        horizon_addresses::GITHUB
+    );
     let fetch = |file| super::get_bytes(&horizon_release_sign::dist::fill(&base, tag, file));
     let signature = fetch(SIGNATURE)?;
     let sha256 = signed_sha256(

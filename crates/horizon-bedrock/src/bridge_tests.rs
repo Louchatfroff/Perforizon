@@ -69,15 +69,16 @@ fn rig_with(cfg: Config, with_java: bool, with_broadcaster: bool) -> Rig {
     if with_broadcaster {
         env.with_broadcaster_next_to_game();
     }
+    crate::fakes::set_geyser_addresses();
     let dl = FakeDownloader::default();
     dl.with_text(
-        companion::GEYSER_BUILD_URL,
+        &companion::geyser_build_url(crate::fakes::GEYSER_VERSIONS),
         &format!(
             r#"{{"version":"2.12.1","build":1317,"downloads":{{"standalone":{{"sha256":"{GEYSER_SHA}"}}}}}}"#
         ),
     );
     dl.with_file(
-        &companion::geyser_download_url("2.12.1", 1317),
+        &companion::geyser_download_url(crate::fakes::GEYSER_VERSIONS, "2.12.1", 1317),
         b"geyser-jar-bytes",
     );
     let clock = Arc::new(ManualClock::new(1_000_000));

@@ -6,6 +6,15 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
+pub const GEYSER_VERSIONS: &str = "https://geyser.test/versions";
+
+pub fn set_geyser_addresses() {
+    crate::set_addresses(crate::Addresses {
+        geyser_versions: GEYSER_VERSIONS,
+        geyser_skins: "https://geyser.test/skin/",
+    });
+}
+
 pub const JAVA_21_OUTPUT: &str = "openjdk version \"21.0.13.1\" 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)\n";
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

@@ -1,5 +1,7 @@
 use super::*;
-use crate::fakes::{FakeDownloader, FakeEnv, FakeRun, FakeSpawner};
+use crate::fakes::{
+    FakeDownloader, FakeEnv, FakeRun, FakeSpawner, GEYSER_VERSIONS, set_geyser_addresses,
+};
 use crate::secret::{SecretStore, scratch_dir};
 use std::sync::Mutex;
 
@@ -12,10 +14,23 @@ fn geyser_meta(sha: &str) -> String {
 }
 
 fn geyser_dl(sha: &str, bytes: &[u8]) -> FakeDownloader {
+    set_geyser_addresses();
     let dl = FakeDownloader::default();
-    dl.with_text(GEYSER_BUILD_URL, &geyser_meta(sha));
-    dl.with_file(&geyser_download_url("2.12.1", 1317), bytes);
+    dl.with_text(&geyser_build_url(GEYSER_VERSIONS), &geyser_meta(sha));
+    dl.with_file(&geyser_download_url(GEYSER_VERSIONS, "2.12.1", 1317), bytes);
     dl
+}
+
+#[test]
+fn geyser_urls_follow_the_given_address() {
+    assert_eq!(
+        geyser_build_url("https://geyser.test/v"),
+        "https://geyser.test/v/latest/builds/latest"
+    );
+    assert_eq!(
+        geyser_download_url("https://geyser.test/v", "2.12.1", 1317),
+        "https://geyser.test/v/2.12.1/builds/1317/downloads/standalone"
+    );
 }
 
 #[test]

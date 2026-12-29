@@ -54,8 +54,6 @@ pub struct Login {
     bridge: Weak<Bridge>,
 }
 
-const SKIN_API: &str = "https://api.geysermc.org/v2/skin/";
-
 const SKIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
 fn parse_skin(body: &str) -> Option<login::Property> {
@@ -76,10 +74,11 @@ fn fetch_skin(xuid: &str) -> Option<login::Property> {
     if xuid.is_empty() || !xuid.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
+    let skins = horizon_bedrock::addresses()?.geyser_skins;
     let body = ureq::AgentBuilder::new()
         .timeout(SKIN_TIMEOUT)
         .build()
-        .get(&format!("{SKIN_API}{xuid}"))
+        .get(&format!("{skins}{xuid}"))
         .call()
         .ok()?
         .into_string()

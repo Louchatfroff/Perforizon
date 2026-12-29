@@ -72,6 +72,10 @@ pub fn register() {
     // without `horizon_game::main`.
     horizon_game::set_icon_png(horizon_theme::ICON_PNG);
     horizon_game::set_launcher_download(horizon_addresses::LAUNCHER_DOWNLOAD);
+    horizon_platform::bedrock::set_addresses(horizon_platform::bedrock::Addresses {
+        geyser_versions: horizon_addresses::GEYSER_VERSIONS,
+        geyser_skins: horizon_addresses::GEYSER_SKINS,
+    });
     horizon_game::give_menu_look();
     horizon_game::register_builtin_mod(horizon_game::BuiltinMod {
         built: horizon_inventory::BUILT,
@@ -94,5 +98,16 @@ pub fn register() {
             // The executable registered after starting the game: a bug, not a player's problem.
             log::warn!("Horizon: an in-game part did not register: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn register_gives_the_bedrock_addresses() {
+        super::register();
+        let given = horizon_platform::bedrock::addresses().unwrap();
+        assert_eq!(given.geyser_versions, horizon_addresses::GEYSER_VERSIONS);
+        assert_eq!(given.geyser_skins, horizon_addresses::GEYSER_SKINS);
     }
 }
