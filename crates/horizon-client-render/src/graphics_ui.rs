@@ -1913,6 +1913,24 @@ fn row(setting: Setting, s: &Settings, out: &EffectiveOutput) -> Row<Item> {
     }
     row
 }
+pub(crate) fn item_row<R>(id: R, item: Item, s: &Settings, out: &EffectiveOutput) -> Row<R> {
+    let (name, value) = value(item, s, out);
+    let groups = rows().into_iter().flat_map(|(_, groups)| groups);
+    let mut settings = groups.flat_map(|(_, settings)| settings);
+    let text = settings.find(|setting| setting.item == item);
+    let text = text.map_or("", |setting| setting.text);
+    Row::new(id, name, value)
+        .about(lang::get(description(item, s, out, text)))
+        .blocked(item.blocked(s, out).map(lang::get))
+}
+pub(crate) fn open_shader_packs(s: &mut Settings) -> Vec<Output> {
+    s.shader_options = None;
+    vec![
+        Output::Event(Event::ListShaderPacks),
+        Output::Event(Event::OpenShaderOptions),
+        Output::Push(OptionsPage::ShaderPacks),
+    ]
+}
 /// `item`'s name and its value, as its control shows it.
 fn value(item: Item, s: &Settings, out: &EffectiveOutput) -> (String, Value) {
     let (name, value) = parts(item, s, out);
@@ -2136,14 +2154,7 @@ impl Screen for GraphicsScreen {
             }
             Item::Horizon(H::HdrCalibrate) => vec![Output::Push(OptionsPage::HdrCalibration)],
             // The list of either kind, as the Shaders page opens it from anywhere.
-            Item::Horizon(H::ShaderPacks) => {
-                s.shader_options = None;
-                vec![
-                    Output::Event(Event::ListShaderPacks),
-                    Output::Event(Event::OpenShaderOptions),
-                    Output::Push(OptionsPage::ShaderPacks),
-                ]
-            }
+            Item::Horizon(H::ShaderPacks) => open_shader_packs(s),
             _ => {
                 item.cycle(s, back, self.framebuffer, &self.output);
                 vec![Output::Event(Event::Changed)]

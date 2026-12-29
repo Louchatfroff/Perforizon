@@ -77,7 +77,7 @@ pub(super) fn tooltip(page: usize, r: usize) -> Option<Text> {
 }
 
 /// What a button opening one of Horizon's pages says on hover.
-pub(super) fn horizon_page_tooltip(page: Page) -> Option<&'static str> {
+pub(crate) fn horizon_page_tooltip(page: Page) -> Option<&'static str> {
     Some(match page {
         Page::Horizon => "horizon.pages.settings.tooltip",
         Page::Graphics => "horizon.pages.graphics.tooltip",

@@ -1700,6 +1700,8 @@ impl Game<'_> {
                     "graphics-hdr" => Page::GraphicsHdr,
                     "extras" => Page::Extras,
                     "pvp" => Page::Pvp,
+                    "center" => Page::Center,
+                    "graphics-benchmark" => Page::GraphicsBenchmark,
                     "credits" => Page::Credits,
                     "horizon" => Page::Horizon,
                     "agent" => Page::Agent,

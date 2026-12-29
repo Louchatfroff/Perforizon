@@ -51,6 +51,7 @@ impl OptionsUi {
             let hosted: &mut dyn shell::Hosted = match page {
                 Page::Extras => &mut self.extras,
                 Page::Pvp => &mut self.pvp,
+                Page::Center => &mut self.center,
                 Page::Added(_) => &mut self.added,
                 page if Self::graphics_page(page).is_some() => &mut self.graphics,
                 Page::ControllerRadial => &mut self.radial,

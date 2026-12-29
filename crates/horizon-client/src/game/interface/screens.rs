@@ -645,6 +645,7 @@ impl Game<'_> {
                 }
             }
             30 => self.open_split_settings(),
+            31 => self.open_options_at(false, horizon_client::options_ui::Page::Center),
             id @ ADDED_PAGES.. => {
                 let page = usize::from(id - ADDED_PAGES);
                 self.open_options_at(false, horizon_client::options_ui::Page::Added(page));
@@ -668,6 +669,8 @@ impl Game<'_> {
     /// crates registered for the pause menu (`horizon_hooks::pages`), by their title.
     fn pause_rows(&self) -> impl Iterator<Item = (&'static str, u8)> {
         let split = self.options.split_guest || self.split_hud.menu;
+        let cards = self.settings.extras.cards();
+        let center = cards.then_some(("horizon.pages.center", 31));
         let pages = horizon_hooks::pages::engine::all().iter().enumerate();
         let added = pages
             .filter(|(i, page)| {
@@ -678,6 +681,7 @@ impl Game<'_> {
         split
             .then_some((SPLIT_SETTINGS, 30))
             .into_iter()
+            .chain(center)
             .chain(added)
     }
     pub(super) fn pause_click(&mut self) -> Result<()> {
@@ -1163,6 +1167,7 @@ fn pause_button_agent_id(key: &'static str, id: u8) -> Option<&'static str> {
         11 => Some("server-links"),
         14 => Some("custom-additions"),
         30 => Some("splitscreen-settings"),
+        31 => Some("control-center"),
         _ => None,
     }
 }

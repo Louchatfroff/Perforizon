@@ -21,7 +21,7 @@ const ZOOM: &str = "horizon.extras.zoom";
 const ZOOM_INSTALL: &str = "horizon.extras.zoom_mod_install";
 const MOD_SETTINGS: &str = "horizon.mods.settings";
 /// Its descriptions run long, as tooltips they were: most need more than two lines.
-const NOTE_LINES: usize = 5;
+pub(crate) const NOTE_LINES: usize = 5;
 /// The official native mod that took over from the Zoom extra (#8713).
 const ZOOM_ID: &str = "zoom";
 
@@ -41,7 +41,7 @@ pub(crate) enum ExtraRow {
 }
 
 /// The pages crates registered, all places.
-fn pages() -> &'static [&'static dyn added::Page] {
+pub(crate) fn pages() -> &'static [&'static dyn added::Page] {
     crate::options_ui::pages::registered()
 }
 
@@ -59,10 +59,10 @@ fn label_text(label: Label) -> String {
 }
 
 /// The page's group named `name`, made at the end if it has none.
-fn group_named<'a>(
-    groups: &'a mut Vec<Group<ExtraRow>>,
+pub(crate) fn group_named<'a, R>(
+    groups: &'a mut Vec<Group<R>>,
     name: &'static str,
-) -> &'a mut Group<ExtraRow> {
+) -> &'a mut Group<R> {
     let at = groups.iter().position(|group| group.name == name);
     let at = at.unwrap_or_else(|| {
         groups.push(Group {
@@ -75,15 +75,14 @@ fn group_named<'a>(
 }
 
 /// One registered row as a shell row; a heading is the caller's group change, not a row.
-fn added_shell_row(
-    page: usize,
+pub(crate) fn added_shell_row<R: Copy>(
+    id: R,
     r: usize,
     row: added::Row,
     s: &Settings,
     section: &dyn added::Page,
     glyphs: Glyphs,
-) -> Vec<Row<ExtraRow>> {
-    let id = ExtraRow::Added(page, r);
+) -> Vec<Row<R>> {
     let rows = match row {
         added::Row::Heading(_) => return Vec::new(),
         added::Row::Note(text) => vec![Row::new(id, text, Value::Note).live(false)],
@@ -172,15 +171,20 @@ fn add_sections(groups: &mut Vec<Group<ExtraRow>>, s: &Settings, glyphs: Glyphs)
                 name = key;
                 continue;
             }
-            group_named(groups, name)
-                .rows
-                .extend(added_shell_row(page, r, row, s, section, glyphs));
+            group_named(groups, name).rows.extend(added_shell_row(
+                ExtraRow::Added(page, r),
+                r,
+                row,
+                s,
+                section,
+                glyphs,
+            ));
         }
     }
 }
 
 /// Row `r` of registered page `page` was acted on: the options screen saves when it closes.
-fn act(page: usize, r: usize, act: Act) -> Vec<Output> {
+pub(crate) fn act(page: usize, r: usize, act: Act) -> Vec<Output> {
     let Some(section) = pages().get(page) else {
         return Vec::new();
     };
@@ -189,7 +193,7 @@ fn act(page: usize, r: usize, act: Act) -> Vec<Output> {
 }
 
 /// Whether row `r` of registered page `page` steps (a switch or a cycle).
-fn steps(page: usize, r: usize) -> bool {
+pub(crate) fn steps(page: usize, r: usize) -> bool {
     let mut rows = Vec::new();
     if let Some(section) = pages().get(page) {
         section.rows(&mut rows);
@@ -376,7 +380,7 @@ impl Screen for AddedScreen {
                 continue;
             }
             group_named(&mut groups, name).rows.extend(added_shell_row(
-                self.page,
+                ExtraRow::Added(self.page, r),
                 r,
                 row,
                 s,

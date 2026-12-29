@@ -19,6 +19,7 @@ impl OptionsUi {
         match self.page() {
             Page::Extras => Some(&self.extras),
             Page::Pvp => Some(&self.pvp),
+            Page::Center => Some(&self.center),
             Page::Added(_) => Some(&self.added),
             page if Self::graphics_page(page).is_some() => Some(&self.graphics),
             Page::ControllerRadial => Some(&self.radial),
@@ -35,9 +36,14 @@ impl OptionsUi {
         self.extras.screen.glyphs = self.pad_glyphs;
         self.added.screen.glyphs = self.pad_glyphs;
         self.pvp.screen.in_world = self.in_world;
+        self.center.screen.in_world = self.in_world;
+        self.center.screen.split_guest = self.split_guest;
+        self.center.screen.output = self.output;
+        self.center.screen.glyphs = self.pad_glyphs;
         match self.page() {
             Page::Extras => Some(&mut self.extras),
             Page::Pvp => Some(&mut self.pvp),
+            Page::Center => Some(&mut self.center),
             Page::Added(i) => {
                 self.added.screen.page = i;
                 Some(&mut self.added)
@@ -76,9 +82,10 @@ impl OptionsUi {
             return;
         }
         // Every shell: the click may have changed the page.
-        let shells: [&mut dyn shell::Hosted; 9] = [
+        let shells: [&mut dyn shell::Hosted; 10] = [
             &mut self.extras,
             &mut self.pvp,
+            &mut self.center,
             &mut self.added,
             &mut self.graphics,
             &mut self.controller,
@@ -101,6 +108,7 @@ impl OptionsUi {
     /// (`Opt::cycle`, which a fullscreen resolution needs): before each input that can press one.
     pub(super) fn shell_framebuffers(&mut self) {
         self.graphics.screen.framebuffer = self.framebuffer;
+        self.center.screen.framebuffer = self.framebuffer;
         self.controller.screen.framebuffer = self.framebuffer;
     }
     /// Who and what Controller Settings is about: the game sets it before each draw.

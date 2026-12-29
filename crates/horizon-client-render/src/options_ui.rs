@@ -1596,6 +1596,7 @@ pub enum Page {
     Graphics,
     GraphicsAdvanced,
     GraphicsHdr,
+    GraphicsBenchmark,
     /// HDR calibration, full screen (`calibration`).
     HdrCalibration,
     /// Horizon's controller settings and button binds.
@@ -1609,6 +1610,7 @@ pub enum Page {
     Extras,
     /// PvP & HUD (`pvp`): the extras a PvP player sets, on their own page.
     Pvp,
+    Center,
     /// CreditsAndAttributionScreen.
     Credits,
     /// Horizon Settings: every page Horizon adds, as a mod's settings
@@ -1961,6 +1963,7 @@ pub struct OptionsUi {
     /// Horizon Extras, on the settings shell.
     pub(crate) extras: shell::Shell<crate::extras_ui::ExtrasScreen>,
     pub(crate) pvp: shell::Shell<crate::pvp_ui::PvpScreen>,
+    pub(crate) center: shell::Shell<crate::center_ui::CenterScreen>,
     /// A registered page of its own, on the settings shell.
     pub(crate) added: shell::Shell<crate::extras_ui::AddedScreen>,
     /// The radial menu's pages, on the settings shell.
@@ -2077,6 +2080,7 @@ impl Default for OptionsUi {
             controller: Default::default(),
             extras: Default::default(),
             pvp: Default::default(),
+            center: Default::default(),
             added: Default::default(),
             radial: Default::default(),
             radial_pick: Default::default(),
@@ -2738,6 +2742,7 @@ impl OptionsUi {
             Page::Graphics => Some(crate::graphics_ui::Page::General),
             Page::GraphicsAdvanced => Some(crate::graphics_ui::Page::Advanced),
             Page::GraphicsHdr => Some(crate::graphics_ui::Page::Hdr),
+            Page::GraphicsBenchmark => Some(crate::graphics_ui::Page::Benchmark),
             _ => None,
         }
     }
@@ -2764,15 +2769,18 @@ impl OptionsUi {
             Page::ShaderPacks => "horizon.pages.shader_packs",
             Page::ShaderOptions => "horizon.pages.shader_options",
             Page::PackOptions => "horizon.pack.options.title",
-            Page::Graphics | Page::GraphicsAdvanced | Page::GraphicsHdr | Page::HdrCalibration => {
-                "options.videoTitle"
-            }
+            Page::Graphics
+            | Page::GraphicsAdvanced
+            | Page::GraphicsHdr
+            | Page::GraphicsBenchmark
+            | Page::HdrCalibration => "options.videoTitle",
             Page::Controller | Page::PadBinds => "horizon.pages.controller",
             Page::ControllerRadial => "horizon.pages.controller_radial",
             Page::ControllerRadialName => "horizon.radial.name_title",
             Page::ControllerRadialPick => "horizon.radial.pick_title",
             Page::Extras => "horizon.pages.extras",
             Page::Pvp => "horizon.pages.pvp",
+            Page::Center => "horizon.pages.center",
             Page::Credits => "credits_and_attribution.screen.title",
             Page::Horizon => "horizon.pages.settings",
             Page::Agent => "horizon.pages.agent",
@@ -6971,6 +6979,7 @@ mod tests {
             Page::ControllerRadial,
             Page::Extras,
             Page::Pvp,
+            Page::Center,
             Page::ShaderOptions,
             Page::PackOptions,
             Page::Mods,
@@ -9313,6 +9322,44 @@ mod tests {
                     graphics_rows.contains(&id),
                     "{id} is not on the graphics screen"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn option_cards_fit_do_not_overlap_and_keep_their_order() {
+        let mut ui = OptionsUi::default();
+        let mut s = Settings::default();
+        let buttons = |ui: &mut OptionsUi, s: &Settings, (w, h): (f32, f32)| {
+            let (widgets, _, _, _) = ui.layout(s, w, h);
+            let controls = widgets.into_iter().filter(|w| w.h == 20.0);
+            controls
+                .map(|w| [w.x, w.y, w.w, w.h])
+                .collect::<Vec<[f32; 4]>>()
+        };
+        let sizes = [
+            (320.0, 240.0),
+            (427.0, 240.0),
+            (480.0, 320.0),
+            (960.0, 523.0),
+        ];
+        for size in sizes {
+            s.extras.card_menus = false;
+            let plain = buttons(&mut ui, &s, size);
+            s.extras.card_menus = true;
+            let cards = buttons(&mut ui, &s, size);
+            assert_eq!(cards.len(), plain.len());
+            for (i, a) in cards.iter().enumerate() {
+                assert_eq!(a[1], plain[i][1], "a card keeps its row");
+                assert!(a[0] >= 0.0 && a[0] + a[2] <= size.0, "{size:?}: {a:?}");
+                assert!(a[1] >= 0.0 && a[1] + a[3] <= size.1, "{size:?}: {a:?}");
+                for b in &cards[i + 1..] {
+                    let apart = a[0] + a[2] <= b[0]
+                        || b[0] + b[2] <= a[0]
+                        || a[1] + a[3] <= b[1]
+                        || b[1] + b[3] <= a[1];
+                    assert!(apart, "{size:?}: {a:?} over {b:?}");
+                }
             }
         }
     }
