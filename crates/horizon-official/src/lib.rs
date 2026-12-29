@@ -40,12 +40,13 @@ const STORES: [&dyn settings::Store; 5] = [
     &horizon_media::SETTING,
 ];
 /// Their rows and pages in the options screens.
-const PAGES: [&dyn pages::Page; 5] = [
+const PAGES: [&dyn pages::Page; 6] = [
     &horizon_discord::SECTION,
     &horizon_name_tag::SECTION,
     &horizon_pregen::SECTION,
     &mod_audio::SECTION,
     &horizon_media::SECTION,
+    &horizon_media::CENTER,
 ];
 
 /// The product chooses the built-in Mods screen entries' outside links.

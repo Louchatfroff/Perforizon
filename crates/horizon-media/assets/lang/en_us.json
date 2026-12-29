@@ -1,5 +1,13 @@
 {
   "horizon.media.header": "Media",
   "horizon.media.enabled": "Music and lyrics",
-  "horizon.media.enabled.tooltip": "Shows the track that plays on this computer and its synced lyrics. This sends the title, the artist and the length of the track to lrclib.net. This includes a video that plays in a web browser. When this is off, the game reads nothing and sends nothing."
+  "horizon.media.enabled.tooltip": "Shows the track that plays on this computer and its synced lyrics. This sends the title, the artist and the length of the track to lrclib.net. This includes a video that plays in a web browser. When this is off, the game reads nothing and sends nothing.",
+  "horizon.media.track": "Track",
+  "horizon.media.nothing": "Nothing plays",
+  "horizon.media.artist": "Artist",
+  "horizon.media.play": "Play",
+  "horizon.media.pause": "Pause",
+  "horizon.media.next": "Next",
+  "horizon.media.position": "Position",
+  "horizon.media.lyrics": "Lyrics"
 }

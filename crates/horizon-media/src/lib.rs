@@ -293,6 +293,116 @@ impl Page for Section {
     }
 }
 
+pub static CENTER: Center = Center;
+pub struct Center;
+
+static SEEK: Mutex<Option<f32>> = Mutex::new(None);
+
+fn seek() -> std::sync::MutexGuard<'static, Option<f32>> {
+    SEEK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn clock(at: Duration) -> String {
+    format!("{}:{:02}", at.as_secs() / 60, at.as_secs() % 60)
+}
+
+fn track_rows(track: Option<&NowPlaying>, seek: Option<f32>, now: Instant, rows: &mut Vec<Row>) {
+    let playing = track.is_some_and(|t| t.playing);
+    let shown = |text: &str| Label::Value(text.to_owned());
+    rows.push(Row::read(
+        "horizon.media.track",
+        track.map_or(Label::Key("horizon.media.nothing"), |t| shown(&t.title)),
+    ));
+    rows.push(Row::read(
+        "horizon.media.artist",
+        shown(track.map_or("", |t| &t.artist)),
+    ));
+    let toggle = if playing {
+        "horizon.media.pause"
+    } else {
+        "horizon.media.play"
+    };
+    rows.push(Row::button(toggle).active(track.is_some()));
+    rows.push(Row::button("horizon.media.next").active(track.is_some()));
+    let Some(track) = track else {
+        return;
+    };
+    let position = Duration::from_secs(track.position_at(now).as_secs());
+    let label = "horizon.media.position";
+    if track.duration.is_zero() {
+        rows.push(Row::read(label, Label::Value(clock(position))));
+    } else {
+        let value = seek.unwrap_or(position.as_secs_f32() / track.duration.as_secs_f32());
+        let at = track.duration.mul_f32(value.clamp(0.0, 1.0));
+        rows.push(Row::Slider {
+            label,
+            value,
+            text: Label::Value(format!("{} / {}", clock(at), clock(track.duration))),
+        });
+    }
+    if let Some(line) = track.line_at(now).filter(|l| !l.is_empty()) {
+        rows.push(Row::read("horizon.media.lyrics", shown(line)));
+    }
+}
+
+fn command(row: usize, act: &Act, track: &NowPlaying, seek: Option<f32>) -> Option<Command> {
+    match (row, act) {
+        (3, Act::Press | Act::PressBack) if track.playing => Some(Command::Pause),
+        (3, Act::Press | Act::PressBack) => Some(Command::Play),
+        (4, Act::Press | Act::PressBack) => Some(Command::Next),
+        (5, Act::Submit) => {
+            seek.map(|at| Command::Seek(track.duration.mul_f32(at.clamp(0.0, 1.0))))
+        }
+        _ => None,
+    }
+}
+
+impl Page for Center {
+    fn id(&self) -> &'static str {
+        "horizon-media.center"
+    }
+    fn title(&self) -> &'static str {
+        "horizon.media.header"
+    }
+    fn place(&self) -> Place {
+        Place::Center
+    }
+    fn rows(&self, rows: &mut Vec<Row>) {
+        if !cfg!(windows) || !first_player() {
+            return;
+        }
+        SECTION.rows(rows);
+        if enabled() {
+            track_rows(now_playing().as_ref(), *seek(), Instant::now(), rows);
+        }
+    }
+    fn act(&self, row: usize, act: Act) {
+        if row == 0 {
+            return SECTION.act(row, act);
+        }
+        if let (5, Act::Slide(at)) = (row, &act) {
+            *seek() = Some(*at);
+            return;
+        }
+        let at = seek().take();
+        if let Some(command) = now_playing().and_then(|track| command(row, &act, &track, at)) {
+            send(command);
+        }
+    }
+    fn tooltip(&self, row: usize) -> Option<Label> {
+        let track = now_playing();
+        match row {
+            0 => SECTION.tooltip(row),
+            1 => track.map(|t| Label::Value(t.title)),
+            2 => track.map(|t| Label::Value(t.artist)),
+            6 => track?
+                .line_at(Instant::now())
+                .map(|line| Label::Value(line.to_owned())),
+            _ => None,
+        }
+    }
+}
+
 pub static HUD: Hud = Hud;
 pub struct Hud;
 
@@ -362,5 +472,44 @@ mod tests {
         track.rate = 1.0;
         track.playing = false;
         assert_eq!(track.position_at(at + secs(4)), secs(10));
+    }
+
+    #[test]
+    fn the_card_follows_the_track_and_seeks_once() {
+        let at = Instant::now();
+        let mut rows = Vec::new();
+        track_rows(None, None, at, &mut rows);
+        let idle = rows
+            .iter()
+            .filter(|r| matches!(r, Row::Button { active, .. } if !active));
+        assert_eq!(idle.count(), 2);
+        let track = NowPlaying {
+            title: "t".into(),
+            artist: "a".into(),
+            playing: true,
+            duration: Duration::from_secs(200),
+            position: Duration::from_secs(50),
+            at,
+            rate: 1.0,
+            lyrics: Arc::new(lrc::parse("[00:10.00]line")),
+        };
+        rows.clear();
+        track_rows(Some(&track), None, at, &mut rows);
+        assert_eq!(rows[2], Row::button("horizon.media.pause"));
+        let text = Label::Value("0:50 / 3:20".into());
+        assert!(
+            matches!(&rows[4], Row::Slider { value, text: t, .. } if *value == 0.25 && *t == text)
+        );
+        assert_eq!(
+            rows[5],
+            Row::read("horizon.media.lyrics", Label::Value("line".into()))
+        );
+        assert!(command(5, &Act::Slide(0.5), &track, Some(0.5)).is_none());
+        let seek = command(5, &Act::Submit, &track, Some(0.5));
+        assert!(matches!(seek, Some(Command::Seek(to)) if to == Duration::from_secs(100)));
+        assert!(matches!(
+            command(3, &Act::Press, &track, None),
+            Some(Command::Pause)
+        ));
     }
 }
