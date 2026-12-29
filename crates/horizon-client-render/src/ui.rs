@@ -228,6 +228,9 @@ pub fn nine_slice(
     h: f32,
     color: u32,
 ) {
+    if crate::graphics_style::card_sprite(batch, atlas, sprite, [x, y, w, h], color) {
+        return;
+    }
     if let Some(quad) = GuiQuad::packed(atlas, sprite) {
         match crate::hud::sprite_modifiers::draws(atlas, sprite, quad.native, [x, y, w, h], color) {
             Some(draws) => {

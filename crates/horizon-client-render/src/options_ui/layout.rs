@@ -124,11 +124,16 @@ impl OptionsUi {
                     list: false,
                     row: 0,
                 });
-                out.push(option_widget(s, Opt::Fov, cx - 154.0, 29.0, 150.0));
+                let column = if s.extras.cards() {
+                    ((w - 28.0) / 2.0).floor().clamp(150.0, 200.0)
+                } else {
+                    150.0
+                };
+                out.push(option_widget(s, Opt::Fov, cx - column - 4.0, 29.0, column));
                 out.push(button(
                     cx + 4.0,
                     29.0,
-                    150.0,
+                    column,
                     tr("options.online"),
                     Act::Push(Page::Online),
                 ));
@@ -175,9 +180,9 @@ impl OptionsUi {
                 let rows = entries.len().div_ceil(2) as f32;
                 let gy = (61.0 + 30.0f32).min(h - 33.0 - rows * 24.0);
                 for (i, (key, page)) in entries.iter().enumerate() {
-                    let x = cx - 158.0 + 4.0 + (i % 2) as f32 * 158.0;
+                    let x = cx - column - 4.0 + (i % 2) as f32 * (column + 8.0);
                     let y = gy + (i / 2) as f32 * 24.0;
-                    let b = button(x, y, 150.0, tr(key), page.map_or(Act::None, Act::Push));
+                    let b = button(x, y, column, tr(key), page.map_or(Act::None, Act::Push));
                     out.push(if page.is_some() { b } else { inactive(b) });
                 }
                 out.push(done(h - 27.0));

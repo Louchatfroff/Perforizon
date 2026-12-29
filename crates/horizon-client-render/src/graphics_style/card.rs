@@ -1,0 +1,166 @@
+use super::{accent, b, fill, hex, ring};
+use crate::hud::{HudAtlas, HudBatch};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub(super) const ALPHA: u8 = 235;
+
+static ON: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+thread_local! {
+    static PINNED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn set_cards(on: bool) {
+    ON.store(on, Ordering::Relaxed);
+}
+
+pub fn cards() -> bool {
+    #[cfg(test)]
+    if PINNED.get() {
+        return true;
+    }
+    ON.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub(crate) fn with_cards<R>(f: impl FnOnce() -> R) -> R {
+    let before = PINNED.replace(true);
+    let out = f();
+    PINNED.set(before);
+    out
+}
+
+fn faded(colour: u32, tint: u32) -> u32 {
+    let alpha = (colour >> 24) * (tint >> 24) / 255;
+    alpha << 24 | colour & 0xff_ffff
+}
+
+pub(crate) fn sprite(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    name: &str,
+    rect: [f32; 4],
+    tint: u32,
+) -> bool {
+    if !cards() {
+        return false;
+    }
+    let Some(widget) = name.strip_prefix("gui/sprites/widget/") else {
+        return false;
+    };
+    let quiet = hex(b().ink, 60);
+    let (page, light, edge) = match widget {
+        "button" | "slider" | "tab" => (b().page, 0, quiet),
+        "button_highlighted" | "slider_highlighted" | "tab_highlighted" => (b().page, 30, accent()),
+        "tab_selected" | "tab_selected_highlighted" => (b().page, 30, accent()),
+        "button_disabled" => (b().page, 0, hex(b().ink, 26)),
+        "slider_handle" => (b().page, 60, hex(b().ink_soft, 255)),
+        "slider_handle_highlighted" => (b().page, 60, accent()),
+        "text_field" => (b().outline, 0, quiet),
+        "text_field_highlighted" => (b().outline, 0, accent()),
+        "scroller_background" => (b().page, 0, 0),
+        "scroller" => (b().page, 90, 0),
+        _ => return false,
+    };
+    fill(batch, atlas, rect, faded(hex(page, ALPHA), tint));
+    if light > 0 {
+        fill(batch, atlas, rect, faded(hex(b().ink, light), tint));
+    }
+    if edge != 0 {
+        ring(batch, atlas, rect, faded(edge, tint));
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{menu_style, ui};
+
+    fn channels(colour: u32) -> [f32; 4] {
+        [0, 8, 16, 24].map(|shift| (colour >> shift & 0xff) as f32 / 255.0)
+    }
+
+    fn over(top: u32, under: [f32; 3]) -> [f32; 3] {
+        let [r, g, b, a] = channels(top);
+        let mix = |c: f32, u: f32| c * a + u * (1.0 - a);
+        [mix(r, under[0]), mix(g, under[1]), mix(b, under[2])]
+    }
+
+    fn luminance(c: [f32; 3]) -> f32 {
+        let l = c.map(|c| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+    }
+
+    fn contrast(text: u32, under: [f32; 3]) -> f32 {
+        let [r, g, b, _] = channels(text);
+        let (a, b) = (luminance([r, g, b]), luminance(under));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn card_text_is_readable_over_white_and_black() {
+        let neutral = menu_style::NEUTRAL.settings;
+        let blocks = horizon_theme::BLOCKS_DARK;
+        let grey = 0xa0a0a0;
+        for (page, ink, soft, muted) in [
+            (neutral.page, neutral.ink, neutral.ink_soft, neutral.muted),
+            (blocks.page, blocks.ink, blocks.ink_soft, blocks.muted),
+        ] {
+            for behind in [[0.0; 3], [1.0; 3]] {
+                let card = over(hex(page, ALPHA), behind);
+                let lit = over(hex(ink, 60), card);
+                for text in [0xffffff, soft, muted, grey] {
+                    let got = contrast(hex(text, 255), card);
+                    assert!(got >= 4.5, "{text:06x} on {page:06x}: {got}");
+                }
+                assert!(contrast(u32::MAX, lit) >= 4.5);
+            }
+        }
+    }
+
+    #[test]
+    fn widgets_draw_flat_only_while_cards_are_on() {
+        let source = crate::resource_source::ResourceSource::indexed(Default::default());
+        let atlas = HudAtlas::build(&source).unwrap();
+        let draw = |name: &str| {
+            let mut batch = HudBatch::scratch([320, 240]);
+            let drawn = sprite(
+                &mut batch,
+                &atlas,
+                name,
+                [10.0, 10.0, 200.0, 20.0],
+                u32::MAX,
+            );
+            (drawn, batch.vertices.len())
+        };
+        assert_eq!(draw("gui/sprites/widget/button"), (false, 0));
+        with_cards(|| {
+            assert!(draw("gui/sprites/widget/button").0);
+            assert_eq!(draw("gui/sprites/icon/language"), (false, 0));
+            let mut batch = HudBatch::scratch([320, 240]);
+            let rect = [10.0, 10.0, 200.0, 20.0];
+            ui::nine_slice(
+                &mut batch,
+                &atlas,
+                "gui/sprites/widget/button",
+                rect[0],
+                rect[1],
+                rect[2],
+                rect[3],
+                u32::MAX,
+            );
+            for v in &batch.vertices {
+                assert!((rect[0]..=rect[0] + rect[2]).contains(&v.pos[0]));
+                assert!((rect[1]..=rect[1] + rect[3]).contains(&v.pos[1]));
+            }
+        });
+    }
+}

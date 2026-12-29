@@ -17,10 +17,13 @@ use crate::{
 fn b() -> &'static SettingsColours {
     &menu_style::get().settings
 }
+mod card;
 /// The pages drawn on vanilla's own surfaces (`menu_style::Surfaces::Vanilla`).
 mod vanilla;
+pub(crate) use card::sprite as card_sprite;
+pub use card::{cards, set_cards};
 pub fn vanilla_surfaces() -> bool {
-    menu_style::surfaces() == menu_style::Surfaces::Vanilla
+    menu_style::surfaces() == menu_style::Surfaces::Vanilla && !cards()
 }
 thread_local! {
     /// Whether a world is behind the screen, as its backdrop was last drawn ([`veil_over`]): vanilla's
@@ -62,7 +65,7 @@ impl Cost {
 use menu_style::hud_colour as hex;
 /// The plate and the strip: the page's dark, see-through, so the world shows behind them.
 fn glass() -> u32 {
-    hex(b().page, 118)
+    hex(b().page, if cards() { card::ALPHA } else { 118 })
 }
 /// Their 1 px edge.
 pub fn edge() -> u32 {

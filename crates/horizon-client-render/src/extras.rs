@@ -228,6 +228,7 @@ pub struct Extras {
     /// Animate the resource and shader reload overlay (`reloadAnimation`).
     /// Off by default, keeping vanilla's calm static fade.
     pub reload_animation: bool,
+    pub card_menus: bool,
     /// The built-in music tracks the Music page turned off (sound ids): they
     /// leave every pool they play in (`musicOff`, empty by default: vanilla's
     /// random selection).
@@ -296,6 +297,7 @@ impl Default for Extras {
             wheel_cycles_settings: false,
             title_banner_mode: TitleBannerMode::Off,
             reload_animation: false,
+            card_menus: false,
             music_off: Vec::new(),
             music_page: false,
             three_d_skin_layers: false,
@@ -474,6 +476,7 @@ impl Extras {
                     }
                 }
                 "reloadAnimation" => e.reload_animation = flag(e.reload_animation),
+                "cardMenus" => e.card_menus = flag(e.card_menus),
                 "titleBannerParallax" => {
                     e.title_banner_mode = if flag(e.title_banner_mode.tilt()) {
                         TitleBannerMode::Tilt
@@ -564,12 +567,17 @@ impl Extras {
             "reloadAnimation:{}\n",
             bool_text(self.reload_animation)
         ));
+        text.push_str(&format!("cardMenus:{}\n", bool_text(self.card_menus)));
         text.push_str(&format!("{EMOTE_KEY}:{}\n", self.emote_key));
         text.push_str(&format!("{FULLBRIGHT_KEY}:{}\n", self.fullbright_key));
         text.push_str(&format!("shaderPackKey:{}\n", self.shader_pack_key));
         text.push_str(&format!("lastShaderPack:{}\n", self.last_shader_pack));
         self.pvp.serialize(&mut text);
         text
+    }
+    pub fn cards(&self) -> bool {
+        self.card_menus
+            && crate::options_ui::HORIZON_EXTRAS.load(std::sync::atomic::Ordering::Relaxed)
     }
     /// Adopts the settings `options.txt` held before they moved here, while
     /// this file (`own`) has no line of its own: 3D skin layers and the emote key were
@@ -785,6 +793,7 @@ pub enum Item {
     TitleBannerMode,
     /// Animate the resource and shader reload overlay (`reloadAnimation`).
     ReloadAnimation,
+    CardMenus,
     /// On the PvP & HUD page (`pvp::rows`).
     Pvp(crate::pvp::Opt),
 }
@@ -825,6 +834,7 @@ pub(crate) fn rows_for(pack_browser_available: bool) -> Vec<Result<Item, &'stati
     }
     out.push(Ok(TitleBannerMode));
     out.push(Ok(ReloadAnimation));
+    out.push(Ok(CardMenus));
     out
 }
 impl Item {
@@ -850,6 +860,7 @@ impl Item {
             Item::PackBrowser => "horizon.extras.pack_browser",
             Item::TitleBannerMode => "horizon.extras.title_banner_mode",
             Item::ReloadAnimation => "horizon.extras.reload_animation",
+            Item::CardMenus => "horizon.extras.card_menus",
             Item::Pvp(o) => o.caption_key(),
         }
     }
@@ -875,6 +886,7 @@ impl Item {
             Item::PackBrowser => "horizon.extras.pack_browser.tooltip",
             Item::TitleBannerMode => "horizon.extras.title_banner_mode.tooltip",
             Item::ReloadAnimation => "horizon.extras.reload_animation.tooltip",
+            Item::CardMenus => "horizon.extras.card_menus.tooltip",
             Item::Pvp(o) => o.description_key(),
         }
     }
@@ -909,6 +921,7 @@ impl Item {
             Item::PackBrowser => "Resource pack browser",
             Item::TitleBannerMode => "3D title banner",
             Item::ReloadAnimation => "Reload animation",
+            Item::CardMenus => "Card menus",
             Item::Pvp(o) => o.caption(),
         }
     }
@@ -922,7 +935,7 @@ impl Item {
             Fullbright | DynamicLights | HideBlockParticles | ShaderPackKey | AutoReconnect
             | NoAi | AgentControl | ReproKeys | Splitscreen | ChatAnimation
             | WheelCyclesSettings | MusicPage | PackBrowser | TitleBannerMode | ReloadAnimation
-            | SpyglassPolarLook | LodZoomDetail => {
+            | CardMenus | SpyglassPolarLook | LodZoomDetail => {
                 return None;
             }
         })
@@ -984,6 +997,9 @@ impl Item {
             Item::ReloadAnimation => {
                 "Animate the resource and shader reload screen instead of a static fade. Off keeps vanilla's calm fade."
             }
+            Item::CardMenus => {
+                "Draw the menus as flat cards and add a control center to the title and pause screens. Off keeps the normal menus."
+            }
         }
     }
     /// The frame-time cost the main switch of an extra shows.
@@ -1003,7 +1019,8 @@ impl Item {
             | Item::SpyglassPolarLook
             | Item::PackBrowser
             | Item::TitleBannerMode
-            | Item::ReloadAnimation => Some(Cost::None),
+            | Item::ReloadAnimation
+            | Item::CardMenus => Some(Cost::None),
             _ => None,
         }
     }
@@ -1027,6 +1044,7 @@ impl Item {
             Item::WheelCyclesSettings => e.wheel_cycles_settings,
             Item::PackBrowser => e.pack_browser,
             Item::ReloadAnimation => e.reload_animation,
+            Item::CardMenus => e.card_menus,
             Item::Pvp(o) => return o.switch(&e.pvp),
             Item::ShaderPackKey | Item::TitleBannerMode => return None,
         })
@@ -1065,6 +1083,7 @@ impl Item {
             Item::PackBrowser => e.pack_browser = !e.pack_browser,
             Item::TitleBannerMode => e.title_banner_mode = e.title_banner_mode.step(back),
             Item::ReloadAnimation => e.reload_animation = !e.reload_animation,
+            Item::CardMenus => e.card_menus = !e.card_menus,
             Item::Pvp(o) => o.cycle(&mut e.pvp, back),
             Item::ShaderPackKey => {}
         }
@@ -1247,6 +1266,16 @@ mod tests {
         assert!(!e.reload_animation);
         e.macos_shift_hotbar_scroll_fix = true;
         assert_eq!(Extras::parse(&e.serialize()), e);
+    }
+
+    #[test]
+    fn card_menus_start_off_and_are_kept() {
+        let mut e = Extras::default();
+        assert!(!e.card_menus && !e.cards());
+        assert!(!Extras::parse("fullbright:true\n").card_menus);
+        Item::CardMenus.cycle(&mut e, false);
+        assert!(e.cards());
+        assert!(Extras::parse(&e.serialize()).card_menus);
     }
 
     #[test]

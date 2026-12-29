@@ -2233,7 +2233,7 @@ impl<S: Screen> Shell<S> {
         list: &PageList<S::Page>,
         clock: crate::hud_kit::motion::Clock,
     ) -> Option<[f32; 4]> {
-        if style::vanilla_surfaces() || list.strip.is_some() {
+        if style::vanilla_surfaces() || style::cards() || list.strip.is_some() {
             self.tab_slide = None;
             self.lit_tab = None;
             return None;
