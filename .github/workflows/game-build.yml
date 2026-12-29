@@ -645,8 +645,8 @@ jobs:
             rm -f target/release/horizon-prepare target/release/horizon-server
             cargo build --release --locked -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server
           fi
-          # The dedicated executable belongs to horizon-game, not the gameplay library.
-          cargo build --release --locked -p horizon-game --no-default-features --bin horizon-client
+          cargo build --release --locked -p horizon-perforizon --no-default-features --bin horizon-perforizon
+          cp -f target/release/horizon-perforizon target/release/horizon-client
           cargo run --locked -p xtask -- package-server target/release/horizon-client "dist/${{ matrix.server_dir }}"
           folder="dist/${{ matrix.server_dir }}"
           python3 tools/check_imports.py --server "$folder/horizon-engine" "$folder/horizon-server" "$folder/horizon-prepare"

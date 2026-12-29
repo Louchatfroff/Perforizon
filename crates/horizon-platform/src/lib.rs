@@ -13,7 +13,9 @@ pub use horizon_system as system;
 
 #[cfg(feature = "bedrock")]
 pub mod bedrock {
-    pub use horizon_bedrock::{Addresses, addresses, ngrok, secret, set_addresses};
+    pub use horizon_bedrock::{
+        Addresses, GEYSER_SKINS_VAR, GEYSER_VERSIONS_VAR, addresses, ngrok, secret, set_addresses,
+    };
 }
 
 /// The benchmark report format and its hardware probes (`horizon-bench`).

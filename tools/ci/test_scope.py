@@ -100,6 +100,7 @@ READERS = {
     ],
     "horizon-official": ["packaging/windows/exe.rs"],
     "horizon-perf": ["crates/horizon-perf-format/tests/fixtures", "tests/fixtures/pacing_slow_frames.hzperf"],
+    "horizon-perforizon": ["packaging/windows/exe.rs"],
     "horizon-port-pack": ["docs/modpacks/atm10-mods.csv"],
     "horizon-prepare": [
         "crates/horizon-client/src/game/runtime/launch_api.rs", "mods/horizon/src/test/java", "research-lock.json",

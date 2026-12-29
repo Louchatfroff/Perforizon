@@ -13,7 +13,7 @@ pub mod ngrok;
 pub mod secret;
 pub mod session;
 
-pub use addresses::{Addresses, addresses, set_addresses};
+pub use addresses::{Addresses, GEYSER_SKINS_VAR, GEYSER_VERSIONS_VAR, addresses, set_addresses};
 pub use bridge::{Bridge, BridgeError, BridgeServices, HostCallbacks, NoCallbacks, SignInError};
 pub use config::{AuthMode, Config, ConfigIssue, GameMode, Transport};
 pub use diagnose::{DiagCode, Diagnosis};

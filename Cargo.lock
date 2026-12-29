@@ -3411,6 +3411,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-perforizon"
+version = "0.1.0"
+dependencies = [
+ "horizon-addresses",
+ "horizon-game",
+ "horizon-platform",
+ "winresource",
+]
+
+[[package]]
 name = "horizon-platform"
 version = "0.1.0"
 dependencies = [

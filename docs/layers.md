@@ -293,6 +293,7 @@ The seam's points 1-3 above, as they work today (layer plan M5).
 | `horizon-platform` | platform | `horizon_platform::hooks`: `Hooks`, `Started`, `register`, without the dispatch |
 | `horizon-game` | platform | The game for an executable to start: `horizon_game::main()`, the allocator, the mod API mark. The platform's own parts register here as they leave the engine (M6) |
 | `horizon-official` | Horizon | The official executable: `register()` adds the Horizon crates' hooks, then it runs `horizon_game::main()` |
+| `horizon-perforizon` | Horizon | The executable that the Windows package and the server archive ship as the game: it gives the Bedrock friends addresses and runs `horizon_game::main()`, without the official parts |
 
 A Horizon crate that runs in the game:
 
@@ -338,7 +339,7 @@ build `horizon-official` and ship it as `horizon-client`, the name the launcher 
 native mods runs the client SDK's fixed executable, which calls `horizon_official::register()` too: the SDK build
 links the official parts into it from the game library's own build (`tools/prebuilt_game.py`, `api_route`), and its
 start check fails a client executable without them or a server one with them. The dedicated server build
-(`horizon-engine`) stays horizon-client's, with no Horizon part. horizon-client's own executable, the one
+(`horizon-engine`) is `horizon-perforizon` without default features: only the Bedrock friends addresses, no other Horizon part. horizon-client's own executable, the one
 `cargo run -p horizon-client`, the harnesses and horizon-plain build, has none either. The first part that moved this way is the
 "I'm playing" ping (`horizon-heartbeat`).
 
@@ -765,7 +766,7 @@ Horizon's own and third-party addresses (Horizon layer):
 | `github.com`, `raw.githubusercontent.com`, `gitlab.com`, `maven.neoforged.net` | modpack porting's sources | `horizon-port-pack` |
 | `playhorizon.dev` | the download link shown with no resources | `no_resources.rs` |
 | `playhorizon.dev/download` | the newest launcher, named when the game refuses a folder its launcher never registered | `horizon-addresses`, given by `horizon-official` |
-| `download.geysermc.org`, `api.geysermc.org` | Bedrock friends: the Geyser download and the skin lookup by XUID | `horizon-addresses`, given by `horizon-official` |
+| `download.geysermc.org`, `api.geysermc.org` | Bedrock friends: the Geyser download and the skin lookup by XUID | `horizon-addresses`, given by `horizon-official`, `horizon-perforizon` and, to the game it supervises, `horizon-server` |
 | `dl.playhorizon.dev`, `discord.com` | hosting: updates, Discord webhooks | `horizon-server` |
 | `api.github.com`, `uploads.github.com`, `playhorizon.dev` | the registry's submission service | `horizon-mod-registry` |
 | Modrinth, CurseForge, Fabric, Quilt, Forge, NeoForge, GitHub, Microsoft and Xbox sign-in, Tailscale, `discord.gg`, `mclo.gs`, Sculk Hosting, `static.rust-lang.org`, GitHub Sponsors | the launcher's browsers, loaders, sign-in, logs, hosting, partner and sponsor pages | `launcher/src/`, `launcher/links.json` |

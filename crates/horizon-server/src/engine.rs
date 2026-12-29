@@ -348,6 +348,14 @@ fn command(
         program, resources, dir, low_memory, transfers,
     )?;
     command.env("HORIZON_SUPERVISED", "1");
+    command.env(
+        horizon_platform::bedrock::GEYSER_VERSIONS_VAR,
+        horizon_addresses::GEYSER_VERSIONS,
+    );
+    command.env(
+        horizon_platform::bedrock::GEYSER_SKINS_VAR,
+        horizon_addresses::GEYSER_SKINS,
+    );
     // `[engine] parallel_tick`: the game's switch, for a host that cannot set its environment. Off leaves
     // the variable alone, so one the operator set still works; Auto hands the decision to the game's own
     // machine, which then shares only the heavy ticks.
@@ -647,6 +655,35 @@ mod tests {
             env(Entities::default(), "HORIZON_MAX_ENTITY_COLLISIONS"),
             None
         );
+    }
+
+    #[test]
+    fn the_game_gets_the_bedrock_addresses() {
+        let dir = std::env::temp_dir();
+        let command = command(
+            Path::new("horizon-client"),
+            &dir,
+            &dir,
+            false,
+            ParallelTick::Off,
+            &Entities::default(),
+            &Regions::default(),
+            None,
+        )
+        .unwrap();
+        for (name, value) in [
+            (
+                "HORIZON_GEYSER_VERSIONS",
+                horizon_addresses::GEYSER_VERSIONS,
+            ),
+            ("HORIZON_GEYSER_SKINS", horizon_addresses::GEYSER_SKINS),
+        ] {
+            assert!(
+                command
+                    .get_envs()
+                    .any(|(k, v)| k == name && v == Some(value.as_ref()))
+            );
+        }
     }
 
     #[test]

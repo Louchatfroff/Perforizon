@@ -10,8 +10,9 @@ $Asset = "Perforizon-windows-x64.zip"
 
 if (-not $SkipBuild) {
     if ($StaticCrt) { $env:RUSTFLAGS = "-C target-feature=+crt-static" }
-    cargo build --profile $Profile --locked -p horizon-game --bin horizon-client -p horizon-ctl --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server
+    cargo build --profile $Profile --locked -p horizon-perforizon --bin horizon-perforizon -p horizon-ctl --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+    Copy-Item -Force "target\$Profile\horizon-perforizon.exe" "target\$Profile\horizon-client.exe"
 }
 
 $Out = Join-Path $Root "target\$Profile"
