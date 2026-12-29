@@ -259,6 +259,9 @@ impl<'a> Split<'a> {
         );
         let seat = self.guests.get(i.wrapping_sub(1)).map_or(1, |g| g.seat);
         horizon_hooks::engine::set_seat(seat - 1);
+        if let Some(game) = self.game(i) {
+            horizon_client::graphics_style::set_cards(game.settings.extras.cards());
+        }
         self.turn = i;
     }
 

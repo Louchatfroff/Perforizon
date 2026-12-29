@@ -994,6 +994,7 @@
   "horizon.center.latency.tooltip": "Shows the input latency of the game on the F3 screen.",
   "horizon.center.visual": "Visual",
   "horizon.center.visual.tooltip": "Graphics settings, shader packs and the automatic benchmark.",
+  "horizon.center.benchmark.in_world": "Go back to the title screen first.",
   "horizon.center.network": "Network",
   "horizon.center.network.tooltip": "Let friends join the world that you have open.",
   "horizon.center.bedrock.tooltip": "Lets Bedrock friends join this world. It starts when the world is open to LAN.",

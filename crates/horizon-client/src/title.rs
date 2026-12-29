@@ -607,6 +607,7 @@ pub struct Title {
     /// Gates idle 3D title banner tilt/oxidation via the off-by-default `titleBannerMode` Extra.
     title_banner_mode: Cell<crate::extras::TitleBannerMode>,
     cards: Cell<bool>,
+    guest: Cell<bool>,
     edition_3d: RefCell<Edition3d>,
     /// `Minecraft.allowsMultiplayer()` once the account's attributes are known.
     pub allows_multiplayer: bool,
@@ -1354,6 +1355,7 @@ impl Title {
             credits_button: Cell::new([0.0; 4]),
             title_banner_mode: Cell::new(crate::extras::TitleBannerMode::Off),
             cards: Cell::new(false),
+            guest: Cell::new(false),
             edition_3d: RefCell::new(Edition3d::default()),
             allows_multiplayer: true,
             multiplayer_disabled: "title.multiplayer.disabled",
@@ -1397,8 +1399,9 @@ impl Title {
     pub fn set_title_banner_mode(&self, mode: crate::extras::TitleBannerMode) {
         self.title_banner_mode.set(mode);
     }
-    pub fn set_cards(&self, on: bool) {
+    pub fn set_cards(&self, on: bool, guest: bool) {
         self.cards.set(on);
+        self.guest.set(guest);
     }
 
     pub(super) fn pause_edition_timer(&self) {

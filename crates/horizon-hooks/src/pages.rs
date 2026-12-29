@@ -24,8 +24,6 @@ pub enum Place {
     /// its own, as Join a Friend is drawn ([`Row::Field`]). It shows heading, note, text, space,
     /// field and button rows; the others belong in the options shell.
     Title,
-    /// A tab of the control center, shown while card menus are on and the page has rows. A slider
-    /// there sends [`Act::Submit`] once it is let go.
     Center,
 }
 
@@ -229,7 +227,7 @@ pub enum Act {
     Bind(String),
     /// A field's text changed: all of it.
     Edit(String),
-    /// Enter in a field, or a [`Place::Center`] slider let go.
+    /// Enter in a field.
     Submit,
 }
 

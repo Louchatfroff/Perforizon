@@ -4174,7 +4174,7 @@ fn title_cards_fit_do_not_overlap_and_keep_every_button() {
     f.world("World", "World");
     f.title.set_mode(Mode::Main);
     assert_eq!(ids(&f, 320.0, 240.0), plain);
-    f.title.set_cards(true);
+    f.title.set_cards(true, false);
     let windows = [
         [854, 480],
         [960, 720],
@@ -4219,6 +4219,9 @@ fn title_cards_fit_do_not_overlap_and_keep_every_button() {
     };
     let page = crate::options_ui::Page::Center;
     assert_eq!(press(&mut f, super::CENTER), Action::Open(page));
+    f.title.set_cards(true, true);
+    assert_eq!(press(&mut f, super::PACKS), Action::None);
+    f.title.set_cards(true, false);
     let played = press(&mut f, super::RESUME);
     assert!(matches!(played, Action::Play { folder } if folder == "World"));
 }

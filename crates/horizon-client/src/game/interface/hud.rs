@@ -273,7 +273,7 @@ impl Game<'_> {
                         &mut decorate as &mut horizon_client::multiplayer::DecorateServerRow<'_>,
                     );
                 title.set_title_banner_mode(self.settings.extras.title_banner_mode);
-                title.set_cards(self.settings.extras.cards());
+                title.set_cards(self.settings.extras.cards(), self.options.split_guest);
                 title.draw_with_items(
                     &self.gui.atlas,
                     Some(&self.pack.item_renderer),

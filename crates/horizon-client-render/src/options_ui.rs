@@ -4334,6 +4334,9 @@ impl OptionsUi {
         self.language_search.focused = false;
         self.can_change_value = false;
         match page {
+            Page::Center => {
+                shell::Screen::slider_released(&mut self.center.screen);
+            }
             Page::PackOptions => {
                 let screen = std::mem::take(&mut self.pack_options.screen);
                 events.extend(screen.finished());

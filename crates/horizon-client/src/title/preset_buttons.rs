@@ -31,7 +31,7 @@ impl Title {
             w: 0.0,
             label,
             label_key: Some(key),
-            enabled: true,
+            enabled: id != PACKS || !self.guest.get(),
             id,
             agent_id: Some(agent_id),
             icon: None,

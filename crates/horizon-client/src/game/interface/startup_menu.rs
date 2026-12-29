@@ -1609,7 +1609,7 @@ impl Loading {
                 _ => None,
             };
             title.set_title_banner_mode(self.settings.extras.title_banner_mode);
-            title.set_cards(self.settings.extras.cards());
+            title.set_cards(self.settings.extras.cards(), false);
             title.draw_with_items(
                 &gui.atlas,
                 items,

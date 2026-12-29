@@ -127,7 +127,11 @@ impl Screen for CenterScreen {
         let visual = vec![
             open(Page::Graphics, "options.video"),
             open(Page::GraphicsBenchmark, graphics_ui::Page::Benchmark.name())
-                .about(lang::get(graphics_ui::Page::Benchmark.about())),
+                .about(lang::get(graphics_ui::Page::Benchmark.about()))
+                .blocked(
+                    self.in_world
+                        .then(|| lang::get("horizon.center.benchmark.in_world")),
+                ),
             open(Page::ShaderPacks, "horizon.pages.shader_packs"),
         ];
         let press =
@@ -319,6 +323,18 @@ mod tests {
     }
 
     #[test]
+    fn the_benchmark_opens_from_the_title_only() {
+        let mut s = Settings::default();
+        let mut shell = Shell::<CenterScreen>::default();
+        shell.show(Tab::Visual);
+        let row = CenterRow::Open(Page::GraphicsBenchmark);
+        let opened = click(&mut shell, &mut s, SIZES[0], row);
+        assert!(opened.contains(&Output::Push(Page::GraphicsBenchmark)));
+        shell.screen.in_world = true;
+        assert!(click(&mut shell, &mut s, SIZES[0], row).is_empty());
+    }
+
+    #[test]
     fn network_rows_need_an_own_world_and_ask_the_game_to_switch() {
         for size in SIZES {
             let mut s = Settings::default();
@@ -386,8 +402,21 @@ mod tests {
         screen.slide(&mut s, row, 0.5);
         screen.slider_released();
         screen.slider_released();
+        let mut ui = crate::options_ui::OptionsUi::default();
+        ui.open_at(true, Page::Center);
+        ui.center.screen.slide(&mut s, row, 0.75);
+        ui.back(&mut s);
         crate::options_ui::pages::set_test_pages(None);
         let acts = std::mem::take(&mut *ACTS.lock().unwrap());
-        assert_eq!(acts, [Act::Slide(0.25), Act::Slide(0.5), Act::Submit]);
+        assert_eq!(
+            acts,
+            [
+                Act::Slide(0.25),
+                Act::Slide(0.5),
+                Act::Submit,
+                Act::Slide(0.75),
+                Act::Submit
+            ]
+        );
     }
 }
