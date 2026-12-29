@@ -24,7 +24,7 @@ const CPU_BOUND: f32 = 1.3;
 /// reducing render thread load benefits the frame even when GPU times are comparable.
 const CPU_BOUND_INTEGRATED: f32 = 0.9;
 /// Below this CPU time, in milliseconds, a frame is fast enough that neither matters.
-const WORTH_TRYING_MS: f32 = 1.5;
+const WORTH_TRYING_MS: f32 = 1.0;
 /// A trial is kept when the frame's busier side dropped under this share of what it was.
 const KEEP_BELOW: f32 = 0.97;
 /// A trial is kept only when the whole frame stayed within this share of what it was: a busier
@@ -335,7 +335,7 @@ mod tests {
     fn a_frame_under_the_floor_is_not_tried() {
         let mut auto = GpuCullingAuto::new();
         for _ in 0..10 {
-            assert_eq!(window(&mut auto, 1.2, 0.2), None);
+            assert_eq!(window(&mut auto, 0.9, 0.2), None);
         }
         assert!(!auto.on());
     }

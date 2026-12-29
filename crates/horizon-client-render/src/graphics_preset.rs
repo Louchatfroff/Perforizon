@@ -156,7 +156,7 @@ pub fn apply_preset(preset: Preset, s: &mut Settings) {
 pub enum HardwareTier {
     /// OpenGL 3.3 / software rasterizer / legacy Intel HD (2000–4000) / <= 4 GiB RAM.
     UltraLowLegacyGl,
-    /// Integrated GPU or <= 8 GiB RAM.
+    /// Integrated GPU, or <= 8 GiB RAM without a discrete GPU.
     Low,
     /// Discrete GPU with <= 16 GiB RAM.
     Medium,
@@ -195,7 +195,9 @@ pub fn detect_hardware_tier(info: &wgpu::AdapterInfo, ram_bytes: Option<u64>) ->
         return HardwareTier::UltraLowLegacyGl;
     }
 
-    if info.device_type == wgpu::DeviceType::IntegratedGpu || low_ram_8 {
+    if info.device_type == wgpu::DeviceType::IntegratedGpu
+        || (low_ram_8 && info.device_type != wgpu::DeviceType::DiscreteGpu)
+    {
         return HardwareTier::Low;
     }
 
@@ -285,6 +287,13 @@ mod tier_tests {
             wgpu::DeviceType::DiscreteGpu,
             wgpu::Backend::Vulkan,
         );
+        for (gib, tier) in [
+            (4, HardwareTier::UltraLowLegacyGl),
+            (8, HardwareTier::Medium),
+            (16, HardwareTier::Medium),
+        ] {
+            assert_eq!(detect_hardware_tier(&dgpu, Some(gib << 30)), tier);
+        }
         let high = detect_hardware_tier(&dgpu, Some(32 << 30));
         assert_eq!(high, HardwareTier::High);
 
