@@ -1,0 +1,2 @@
+# The TNT countdown's line of sight reads block shapes from the prepared resources.
+horizon-client game::pvp_assist::tests::a_wall_hides_the_tnt_countdown lib daily resources
