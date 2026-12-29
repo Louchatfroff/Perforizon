@@ -361,6 +361,12 @@ impl Game<'_> {
         if self.ui.options.controller_open() {
             self.ui.options.set_controller_context(context);
         }
+        if self.ui.options.center_open() {
+            let own_world =
+                self.ui.options.in_world && (self.integrated.is_some() || self.remote.is_none());
+            let links = own_world.then(|| [self.bedrock.link(), self.ngrok.link()]);
+            self.ui.options.set_links(links);
+        }
         let pack = (self.renderer.as_ref()).and_then(|r| r.native_pack_name());
         if self.settings.running_pack.as_deref() != pack {
             self.settings.running_pack = pack.map(str::to_owned);
@@ -383,6 +389,14 @@ impl Game<'_> {
         self.ui
             .options
             .draw_contents(&self.settings, batch, &self.gui.atlas, cursor);
+        let size = (batch.width, batch.height);
+        if let Some(rect) = self.ui.options.skin_preview(&self.settings, size) {
+            let [x, y, w, h] = rect;
+            horizon_client::graphics_style::panel(batch, &self.gui.atlas, rect);
+            let ahead = (x + w / 2.0, y + h / 2.0);
+            let scale = (w / 1.63).min(h / 2.33);
+            self.draw_player_looking(batch, rect, scale, 0.0625, ahead);
+        }
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Foreground);
         self.ui
             .options
@@ -744,6 +758,8 @@ impl Game<'_> {
                 Event::NativeSetting(i, j) => self.native_setting_event(i, j),
                 Event::Credits => self.open_win_screen(false, super::win::Finish::Options),
                 Event::HudEditor => self.open_hud_editor(true),
+                Event::BedrockToggle => self.bedrock_toggle(),
+                Event::NgrokToggle => self.ngrok_toggle(),
                 // AccessibilityOptionsScreen's link button: ConfirmLinkScreen
                 // back to the options screen.
                 Event::AccessibilityHelp => {

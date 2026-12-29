@@ -4,7 +4,7 @@ use crate::{
     extras::Item,
     extras_ui::{self, act, added_shell_row, group_named, item_row, pages, steps},
     graphics_ui, lang,
-    options_ui::{Event, Page},
+    options_ui::{Event, Link, Page},
     pad_glyph::Glyphs,
     pvp::{self, Opt},
     settings::Settings,
@@ -20,6 +20,7 @@ pub(crate) enum Tab {
     Quick,
     Visual,
     Pvp,
+    Network,
     Interface,
     Added(usize),
 }
@@ -31,6 +32,8 @@ pub(crate) enum CenterRow {
     Latency,
     HudEditor,
     PvpPreset,
+    Bedrock,
+    Ngrok,
     Open(Page),
     Added(usize, usize),
 }
@@ -42,6 +45,7 @@ pub(crate) struct CenterScreen {
     pub(crate) framebuffer: [i32; 2],
     pub(crate) output: crate::gfx::EffectiveOutput,
     pub(crate) glyphs: Glyphs,
+    pub(crate) links: Option<[Link; 2]>,
     sliding: Option<(usize, usize)>,
 }
 
@@ -54,6 +58,26 @@ fn open(page: Page, key: &'static str) -> Row<CenterRow> {
     let about = crate::options_ui::pages::horizon_page_tooltip(page);
     Row::new(CenterRow::Open(page), lang::get(key), Value::Press)
         .about(about.map(lang::get).unwrap_or_default())
+}
+
+fn link(id: CenterRow, name: &str, about: &str, state: Option<Link>) -> Row<CenterRow> {
+    let shown = match state.unwrap_or(Link::Off) {
+        Link::Off => "horizon.center.link.off",
+        Link::Waiting => "horizon.center.link.waiting",
+        Link::Starting => "horizon.center.link.starting",
+        Link::On => "horizon.center.link.on",
+        Link::Problem => "horizon.center.link.problem",
+    };
+    let about = match state {
+        Some(Link::Problem) => "horizon.center.link.problem.tooltip",
+        _ => about,
+    };
+    let why = state
+        .is_none()
+        .then(|| lang::get("horizon.center.link.no_world"));
+    Row::new(id, lang::get(name), Value::Choice(lang::get(shown)))
+        .about(lang::get(about))
+        .blocked(why)
 }
 
 fn item(item: Item, s: &Settings) -> Row<CenterRow> {
@@ -77,6 +101,7 @@ impl Screen for CenterScreen {
         shell::stamp_of(&(
             (&s.extras, &s.horizon, &s.controller, s.fullbright_held),
             (self.in_world, self.split_guest, self.output, self.glyphs),
+            self.links,
             rows,
         ))
     }
@@ -122,6 +147,20 @@ impl Screen for CenterScreen {
         ];
         hud.extend(HUD.map(|opt| item(Item::Pvp(opt), s)));
         hud.push(open(Page::Pvp, "horizon.pages.open.pvp"));
+        let network = vec![
+            link(
+                CenterRow::Bedrock,
+                "horizon.bedrock.button",
+                "horizon.center.bedrock.tooltip",
+                self.links.map(|l| l[0]),
+            ),
+            link(
+                CenterRow::Ngrok,
+                "horizon.ngrok.button",
+                "horizon.center.ngrok.tooltip",
+                self.links.map(|l| l[1]),
+            ),
+        ];
         let mut interface = vec![item(Item::CardMenus, s)];
         if !self.split_guest {
             interface.push(open(Page::Packs, "options.resourcepack"));
@@ -149,6 +188,12 @@ impl Screen for CenterScreen {
                 "horizon.pages.pvp",
                 "horizon.pages.pvp.tooltip",
                 hud,
+            ),
+            sheet(
+                Tab::Network,
+                "horizon.center.network",
+                "horizon.center.network.tooltip",
+                network,
             ),
         ];
         for (at, page) in sections() {
@@ -185,6 +230,8 @@ impl Screen for CenterScreen {
             CenterRow::Latency => s.horizon.latency_hud = !s.horizon.latency_hud,
             CenterRow::PvpPreset => pvp::apply_preset(s),
             CenterRow::HudEditor => return vec![Output::Event(Event::HudEditor)],
+            CenterRow::Bedrock => return vec![Output::Event(Event::BedrockToggle)],
+            CenterRow::Ngrok => return vec![Output::Event(Event::NgrokToggle)],
             CenterRow::Open(Page::ShaderPacks) => return graphics_ui::open_shader_packs(s),
             CenterRow::Open(page) => return vec![Output::Push(page)],
             CenterRow::Added(page, r) => {
@@ -269,6 +316,25 @@ mod tests {
         shell.screen.in_world = true;
         let editor = click(&mut shell, &mut s, SIZES[0], CenterRow::HudEditor);
         assert!(editor.contains(&Output::Event(Event::HudEditor)));
+    }
+
+    #[test]
+    fn network_rows_need_an_own_world_and_ask_the_game_to_switch() {
+        for size in SIZES {
+            let mut s = Settings::default();
+            let mut shell = Shell::<CenterScreen>::default();
+            shell.show(Tab::Network);
+            for (row, event) in [
+                (CenterRow::Bedrock, Event::BedrockToggle),
+                (CenterRow::Ngrok, Event::NgrokToggle),
+            ] {
+                shell.screen.links = None;
+                assert!(click(&mut shell, &mut s, size, row).is_empty());
+                shell.screen.links = Some([Link::Off, Link::Problem]);
+                let outputs = click(&mut shell, &mut s, size, row);
+                assert!(outputs.contains(&Output::Event(event)));
+            }
+        }
     }
 
     #[test]

@@ -1765,6 +1765,14 @@ fn matches_focus(id: &FocusId, i: usize, wd: &Widget) -> bool {
         _ => false,
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Link {
+    Off,
+    Waiting,
+    Starting,
+    On,
+    Problem,
+}
 /// What the game must do after an interaction.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -1838,6 +1846,8 @@ pub enum Event {
     Credits,
     /// PvP & HUD's Edit HUD: open the HUD editor over the game.
     HudEditor,
+    BedrockToggle,
+    NgrokToggle,
     /// Copy how an agent connects (the AI Agent page).
     CopyAgentDetails,
     /// The AI Agent page's recording button: start or stop.
@@ -2788,6 +2798,20 @@ impl OptionsUi {
             Page::SplitSetup => "horizon.pages.split_setup",
             Page::Music => "horizon.pages.music",
         }
+    }
+    pub fn skin_preview(&self, s: &Settings, (w, h): (f32, f32)) -> Option<[f32; 4]> {
+        if self.page() != Page::Skin || !self.in_world || !s.extras.cards() {
+            return None;
+        }
+        let x = self.scrollbar_x(w) + 12.0;
+        let width = (w - 8.0 - x).min(120.0);
+        (width >= 49.0 && h >= 160.0).then_some([x, 41.0, width, h - 82.0])
+    }
+    pub fn center_open(&self) -> bool {
+        self.page() == Page::Center
+    }
+    pub fn set_links(&mut self, links: Option<[Link; 2]>) {
+        self.center.screen.links = links;
     }
     fn scrollbar_x(&self, width: f32) -> f32 {
         (width / 2.0).floor()
@@ -9324,6 +9348,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_skin_preview_needs_cards_a_world_and_room_beside_the_list() {
+        let mut ui = OptionsUi::default();
+        let mut s = Settings::default();
+        let wide = (480.0, 270.0);
+        ui.open_at(true, Page::Skin);
+        assert_eq!(ui.skin_preview(&s, wide), None);
+        s.extras.card_menus = true;
+        for (w, h) in [wide, (640.0, 360.0), (960.0, 523.0)] {
+            let [x, y, pw, ph] = ui.skin_preview(&s, (w, h)).unwrap();
+            let (widgets, _, bottom, _) = ui.layout(&s, w, h);
+            let list = widgets.iter().filter(|wd| wd.list);
+            assert!(list.map(|wd| wd.x + wd.w).fold(0.0, f32::max) < x);
+            assert!(x + pw <= w && y + ph <= bottom);
+        }
+        for small in [(320.0, 240.0), (427.0, 240.0)] {
+            assert_eq!(ui.skin_preview(&s, small), None);
+        }
+        ui.open_at(false, Page::Skin);
+        assert_eq!(ui.skin_preview(&s, wide), None);
     }
 
     #[test]

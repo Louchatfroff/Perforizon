@@ -2,7 +2,7 @@ use super::Game;
 use horizon_bedrock::{
     Bridge, Config, HostCallbacks, LogEntry, Player, SessionState, events::LogLevel,
 };
-use horizon_client::{Result, lan::bedrock_login, text::Text};
+use horizon_client::{Result, lan::bedrock_login, options_ui::Link, text::Text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -232,6 +232,16 @@ impl State {
                     .next()
                     .map_or(reason, |d| diag_text(&d, "title")),
             ),
+        }
+    }
+
+    pub(super) fn link(&self) -> Link {
+        match self.summary() {
+            Summary::Off => Link::Off,
+            Summary::Waiting => Link::Waiting,
+            Summary::Starting => Link::Starting,
+            Summary::Running(_) => Link::On,
+            Summary::Degraded(_) | Summary::Failed(_) => Link::Problem,
         }
     }
 

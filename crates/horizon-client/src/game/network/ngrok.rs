@@ -3,7 +3,7 @@ use horizon_bedrock::{
     ngrok::{self, Phase, Tunnel},
     secret::{self, SecretStore},
 };
-use horizon_client::{Result, clipboard::Clipboard, text::Text};
+use horizon_client::{Result, clipboard::Clipboard, options_ui::Link, text::Text};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -108,6 +108,16 @@ impl State {
             Some(Phase::Starting) => Summary::Starting,
             Some(Phase::Online(address)) => Summary::Online(address),
             Some(Phase::Failed(why)) => Summary::Failed(why),
+        }
+    }
+
+    pub(super) fn link(&self) -> Link {
+        match self.summary() {
+            Summary::Off => Link::Off,
+            Summary::Waiting => Link::Waiting,
+            Summary::Starting => Link::Starting,
+            Summary::Online(_) => Link::On,
+            Summary::Failed(_) => Link::Problem,
         }
     }
 }

@@ -1134,7 +1134,18 @@ impl Game<'_> {
         size: f32,
         offset_y: f32,
     ) {
-        let cursor = self.cursor.pixel();
+        let rect = [x0, y0, x1 - x0, y1 - y0];
+        self.draw_player_looking(batch, rect, size, offset_y, self.cursor.pixel());
+    }
+    pub(super) fn draw_player_looking(
+        &self,
+        batch: &mut HudBatch,
+        [x0, y0, w, h]: [f32; 4],
+        size: f32,
+        offset_y: f32,
+        cursor: (f32, f32),
+    ) {
+        let (x1, y1) = (x0 + w, y0 + h);
         let Some(m) = self.player_model.as_ref() else {
             return;
         };
