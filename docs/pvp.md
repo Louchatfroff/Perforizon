@@ -5,18 +5,25 @@ off by default: a fresh install looks exactly like vanilla 26.4.1, and turning o
 
 ## Fair play
 
-Nothing here tells the player more than vanilla does or plays for them, so the game stays fine on servers
-that ban unfair clients. That rules out, on purpose: entities on the minimap, freelook, auto-clicking or any
-other automatic action, seeing through walls, and hitboxes beyond vanilla's F3+B. The HUD widgets read only
-what this client already has: they send no packet and ask the server nothing, so an anticheat sees nothing new.
+Apart from **Combat help and effects** (below), nothing here plays for the player. This page leaves out, on
+purpose: entities on the minimap, freelook, and auto-clicking or any other automatic action. The HUD widgets read
+only what this client already has: they send no packet and ask the server nothing, so an anticheat sees nothing new.
 The reach widget measures your own last hit and never changes reach.
 Three options do see further than vanilla would at that moment, and some strict servers ban fog or light
 changes: clear water and clear lava (below), and a fixed time of day, whose sky light brightens a night.
 They are off by default; check a server's rules before turning them on there.
 Each feature is built from what it visibly does, never from another client's or mod's code.
 
-The **Combat help and effects** options below go further than these limits: through-wall hitboxes and the
-optimizers change what you see before the server agrees. All are off by default. Check a server's rules.
+The **Combat help and effects** options go further than these limits. All are off by default. Some can get you
+**banned**, so check a server's rules before you turn them on:
+
+- **Hitboxes through walls** show players and mobs behind blocks. Servers treat this as ESP, a cheat. Do not use
+  it on a server that does not allow it in writing.
+- **Crystal optimizer** and **Anchor optimizer** remove the crystal or the anchor before the server answers, so you
+  can aim and place sooner. Some servers ban them.
+- **Hitboxes** (without walls) mark the aimed box in red, which F3+B does not do. Some servers ban hitbox mods.
+- **Elytra optimizer**, **Hit prediction** and **Projectile trails** are a smaller risk, but strict servers can
+  refuse them.
 
 ## Where it lives
 
@@ -90,6 +97,17 @@ box's quads. With nothing changing, a frame allocates nothing.
   landed (the pick's distance to its box), "Reach: 2.87". It reads the pick the attack already used.
 - **Speed** (`hudSpeed`, top left): your speed across the ground in blocks per second, over the last quarter
   second; a teleport reads 0.
+- **Saturation** (`hudSaturation`, bottom right): the hidden food reserve, "Saturation: 5.2", from the health packet
+  vanilla receives too. Hidden in Creative.
+- **Item cooldowns** (`hudCooldowns`, bottom right): the seconds left, to a tenth, on each item you carry that is
+  cooling down (the shade vanilla draws on its slot). One line per cooldown group.
+- **Session time** (`hudSession`, top right): how long the game has been open.
+- **Stopwatch** (`hudStopwatch`, top right): the **Stopwatch key** (`hudStopwatchKey`, unbound at first) starts it,
+  stops it, then sets it back to zero. The key does nothing while the widget is off.
+- **Compass** (`hudCompass`, top left): the eight directions on a band, the one you face in the middle. Hidden
+  when F3 is reduced, as the coordinates are.
+- **Resource packs** (`hudPacks`, top left): the packs you turned on, topmost first. A server's own pack is not
+  listed.
 
 Each `hud…` option has a `hud…Corner` beside it. With every widget off, a frame costs one test of the options.
 
@@ -131,6 +149,7 @@ so it costs nothing. Resource packs' core shaders and OptiFine CIT glints keep t
 | Clear water | `clearWater` | Water fog as vanilla's after 30 seconds under water (water vision 1), from the first tick. |
 | Clear lava | `clearLava` | Lava fog as vanilla's with Fire Resistance (0 to 5 blocks), without the effect. |
 | Snap camera on sneak | `sneakSnap` | Sneaking moves the eye height down at once instead of easing halfway each tick (`Camera.tick_with_eye_height`), as 1.8.9 did. |
+| Critical and enchanted hit particles | `hitParticles` (1-4) | Shows a critical or enchanted hit's particles that many times. 1 is vanilla's. |
 | 1.8 crouch pose | `legacyCrouchPose` | In third person, a crouching humanoid bends as 1.8.9's `ModelBiped` did: the legs rise 3 and the head drops 1 (`crouch_offsets`), instead of vanilla sinking the body, arms and head. |
 
 Both fog options stop at the clearest view vanilla itself gives, but they give it at once: 96 blocks of water
@@ -209,7 +228,7 @@ Code: `game/entities/pvp_assist.rs`, `horizon-client-render/src/pvp/assist.rs`.
 | Anchor optimizer | `anchorOptimizer` | A charged respawn anchor you set off where anchors explode is removed at once. |
 | Elytra optimizer | `elytraOptimizer` | Gliding ends at once when no glider is worn. |
 | Damage flash | `damageFlash` | A red flash of 0.35 s when you are hurt. |
-| TNT countdown | `explosionCountdown` | Seconds left above lit TNT, first person, within 64 blocks. |
+| TNT countdown | `explosionCountdown` | Seconds left above lit TNT, first person, within 64 blocks. Not shown when blocks hide the TNT: a ray from the eyes to its middle or its top must meet no block that stops movement, so glass hides it too. Blocks without collision do not (powder snow, for example). |
 | Hitboxes | `hitboxes`, `hitboxBehindWalls` | White boxes on mobs, players and projectiles, red on the aimed one, optionally through walls. |
 | Projectile trails | `projectileTrails` | Two seconds of path behind arrows, pearls and potions. |
 | Particle filter | `hideExplosionParticles`, `hideSmokeParticles`, `hidePotionParticles` | Those particles are not added. |
@@ -217,6 +236,18 @@ Code: `game/entities/pvp_assist.rs`, `horizon-client-render/src/pvp/assist.rs`.
 
 Two HUD widgets come with them: **PvP item counter** (`hudItems`: totems, pearls, crystals, red below two) and
 **Sprint and sneak status** (`hudToggles`).
+
+## Screen texts (each default off)
+
+Set in `pvp/assist.rs`, read by the engine from `Look::overlays`.
+
+| Option | Key | What it does |
+|---|---|---|
+| Hide scoreboard | `hideScoreboard` | The sidebar is not drawn. |
+| Hide scoreboard numbers | `hideScoreboardNumbers` | The sidebar's plain numbers are left out and the box narrows. A text the server puts in their place stays. |
+| Hide titles, Small titles | `hideTitles`, `smallTitles` | Titles and subtitles are not drawn, or are at half size. The action bar does not change. |
+| Hide boss bars, Small boss bars | `hideBossBars`, `smallBossBars` | Boss bars are not drawn, or are at half size. |
+| Ping numbers in the player list | `tabPing` | The latency in milliseconds in place of the bars: green below 150, yellow below 300, then red. The bars stay where the number does not fit. A mod that draws the column itself comes first. |
 
 ## PvP preset
 

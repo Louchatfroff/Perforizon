@@ -19,6 +19,13 @@ pub(in crate::game) struct PvpState {
     pub(in crate::game) assist: crate::game::pvp_assist::AssistState,
     items: Widget<[u32; 3]>,
     toggles: Widget<[Option<&'static str>; 2]>,
+    saturation: Widget<Option<u32>>,
+    cooldowns: Widget<Vec<(usize, Arc<str>, u32)>>,
+    session: Widget<u64>,
+    pub(in crate::game) stopwatch: pvp_hud::Stopwatch,
+    stopwatch_shown: Widget<u32>,
+    compass: Widget<u8>,
+    packs: Widget<Vec<String>>,
     crosshair: CrosshairCache,
     /// Each armour slot's item, damage and maximum damage, and whether durability is in percent.
     armour: Widget<([Option<(Arc<str>, u32, u32)>; 4], bool)>,
@@ -189,6 +196,7 @@ impl Game<'_> {
         horizon_client::enchant::set_numeric_levels(tweaks.numeric_enchants);
         self.set_look(|look| self.settings.extras.pvp.apply(look));
         let a = self.settings.extras.pvp.assist;
+        self.particles.hit_copies = tweaks.hit_particles;
         self.particles.hidden = [a.hide_explosions, a.hide_smoke, a.hide_potions];
     }
     /// Whether this window may draw PvP & HUD's own time and weather: only a client of a server
@@ -386,6 +394,16 @@ impl Game<'_> {
         }
         let carried = hud.items.then(|| self.pvp_carried());
         let status = hud.toggles.then(|| self.pvp_status_lines());
+        let saturation = self
+            .player
+            .as_ref()
+            .filter(|_| !self.creative)
+            .map(|p| (p.health.food.saturation * 10.0).round() as u32);
+        let cooldowns = if hud.cooldowns {
+            self.pvp_cooldowns()
+        } else {
+            Vec::new()
+        };
         let bedrock = if hud.ping {
             self.bedrock_ping_lines()
         } else {
@@ -611,6 +629,68 @@ impl Game<'_> {
         } else {
             state.toggles.clear();
         }
+        if hud.saturation {
+            state.saturation.next = saturation;
+            state.saturation.refresh(|n, lines| {
+                if let Some(n) = n {
+                    lines.push(text("horizon.pvp.hud.saturation", &[&pvp_hud::tenths(*n)]));
+                }
+            });
+        } else {
+            state.saturation.clear();
+        }
+        if hud.cooldowns {
+            state.cooldowns.next = cooldowns;
+            state.cooldowns.refresh(|left, lines| {
+                lines.extend(
+                    left.iter().map(|(slot, _, n)| {
+                        Line::new(Icon::Slot(*slot), pvp_hud::tenths(*n), &width)
+                    }),
+                );
+            });
+        } else {
+            state.cooldowns.clear();
+        }
+        if hud.session {
+            state.session.next = now as u64;
+            state.session.refresh(|s, lines| {
+                let time = pvp_hud::duration(*s as f64);
+                lines.push(text("horizon.pvp.hud.session", &[&time]));
+            });
+        } else {
+            state.session.clear();
+        }
+        if hud.stopwatch {
+            state.stopwatch_shown.next = (state.stopwatch.seconds(now) * 10.0) as u32;
+            state.stopwatch_shown.refresh(|n, lines| {
+                let time = format!("{}.{}", pvp_hud::duration(f64::from(n / 10)), n % 10);
+                lines.push(text("horizon.pvp.hud.stopwatch", &[&time]));
+            });
+        } else {
+            state.stopwatch_shown.clear();
+        }
+        if hud.compass {
+            state.compass.refresh(|_, lines| {
+                lines.extend(
+                    pvp_hud::COMPASS_POINTS
+                        .map(|point| text(&format!("horizon.pvp.hud.compass.{point}"), &[])),
+                );
+            });
+        } else {
+            state.compass.clear();
+        }
+        if hud.packs {
+            state.packs.next.clone_from(&self.settings.resource_packs);
+            state.packs.refresh(|packs, lines| {
+                lines.extend(packs.iter().rev().map(|id| {
+                    let name = id.strip_prefix("file/").unwrap_or(id);
+                    let name = name.strip_suffix(".zip").unwrap_or(name);
+                    Line::new(Icon::None, name.to_owned(), &width)
+                }));
+            });
+        } else {
+            state.packs.clear();
+        }
         let style = Style {
             background: hud.background.then(|| hud.background_argb()),
             text: hud.text.argb(),
@@ -709,6 +789,41 @@ impl Game<'_> {
                 &p.toggles.lines,
                 p.toggles.size,
             ),
+            (
+                W::Saturation,
+                hud.saturation,
+                hud.saturation_corner,
+                &p.saturation.lines,
+                p.saturation.size,
+            ),
+            (
+                W::Cooldowns,
+                hud.cooldowns,
+                hud.cooldowns_corner,
+                &p.cooldowns.lines,
+                p.cooldowns.size,
+            ),
+            (
+                W::Session,
+                hud.session,
+                hud.session_corner,
+                &p.session.lines,
+                p.session.size,
+            ),
+            (
+                W::Stopwatch,
+                hud.stopwatch,
+                hud.stopwatch_corner,
+                &p.stopwatch_shown.lines,
+                p.stopwatch_shown.size,
+            ),
+            (
+                W::Packs,
+                hud.packs,
+                hud.packs_corner,
+                &p.packs.lines,
+                p.packs.size,
+            ),
         ];
         // The editor shows a widget with nothing to show yet by its name.
         let editing = self.hud_editing();
@@ -740,6 +855,14 @@ impl Game<'_> {
             if let Some(rect) = self.widget_rect(corners, place, hud.keys_corner, size, screen) {
                 self.paint_keys(batch, rect, &style);
                 boxes.push((W::Keys, rect));
+            }
+        }
+        if hud.compass && !self.reduced_debug_info() {
+            let place = layout.get(W::Compass);
+            let size = pvp_hud::COMPASS;
+            if let Some(rect) = self.widget_rect(corners, place, hud.compass_corner, size, screen) {
+                self.paint_compass(batch, rect, &style);
+                boxes.push((W::Compass, rect));
             }
         }
         self.pvp.boxes = boxes;
@@ -835,6 +958,53 @@ impl Game<'_> {
         if scale != 1.0 {
             batch.scale_since(start, x, y, scale, scale);
         }
+    }
+    fn paint_compass(&self, batch: &mut HudBatch, [x, y, sw, _]: [f32; 4], style: &Style) {
+        let start = batch.vertices.len();
+        let atlas = &self.gui.atlas;
+        let (w, h) = pvp_hud::COMPASS;
+        let colour = |c: u32| {
+            let [a, r, g, b] = c.to_be_bytes();
+            rgba(r, g, b, a)
+        };
+        if let Some(background) = style.background {
+            batch.fill(atlas, x, y, w, h, colour(background));
+        }
+        let text = colour(style.text);
+        batch.fill(atlas, x + w / 2.0 - 0.5, y + 1.0, 1.0, 3.0, text);
+        for (i, at) in pvp_hud::compass_marks(self.yaw) {
+            if let Some(line) = self.pvp.compass.lines.get(i) {
+                let left = x + at - line.text_width / 2.0;
+                batch.text_styled(atlas, &line.text, left, y + 6.0, text, style.shadow);
+            }
+        }
+        if sw != w {
+            batch.scale_since(start, x, y, sw / w, sw / w);
+        }
+    }
+    fn pvp_cooldowns(&self) -> Vec<(usize, Arc<str>, u32)> {
+        let mut out: Vec<(usize, Arc<str>, u32)> = Vec::new();
+        if self.cooldowns.is_empty() {
+            return out;
+        }
+        let rate = self.clock.rate();
+        let slots = self.inventory.iter().map(Option::as_ref).enumerate();
+        let offhand = std::iter::once((crate::game::shield::OFFHAND_SLOT, self.offhand.as_ref()));
+        for (slot, stack) in slots.chain(offhand) {
+            let Some(stack) = stack else {
+                continue;
+            };
+            let info = self.items().get(&stack.item);
+            let group =
+                horizon_client::cooldowns::group(stack, info.and_then(|i| i.use_cooldown.as_ref()));
+            if out.iter().any(|(_, seen, _)| *seen == group) {
+                continue;
+            }
+            if let Some((_, ticks)) = self.cooldowns.remaining().find(|(g, _)| **g == group) {
+                out.push((slot, group, (ticks as f32 * 10.0 / rate).ceil() as u32));
+            }
+        }
+        out
     }
     /// The held item count: the first slot holding what is counted, its item, and the total in
     /// the inventory and off hand (arrows for a bow or crossbow). None for a single item.

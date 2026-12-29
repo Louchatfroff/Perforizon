@@ -821,6 +821,14 @@ pub fn sidebar(
     sidebar_draws(w, h, contents, font, background, header)
 }
 
+pub fn drop_numbers(lines: &mut [SidebarLine]) {
+    for line in lines {
+        if line.score.plain() == line.value.to_string() {
+            line.score = Text::literal("");
+        }
+    }
+}
+
 /// [`sidebar`] with the title and lines already taken from [`sidebar_contents`].
 pub fn sidebar_draws(
     w: i32,
@@ -1691,6 +1699,18 @@ mod effect_order_tests;
 mod sidebar_entry_tests {
     use super::*;
     use crate::scoreboard::{RenderType, Scoreboard};
+
+    #[test]
+    fn dropping_the_numbers_keeps_a_servers_own_text() {
+        let line = |score: &str| SidebarLine {
+            name: Text::literal("Kills"),
+            score: Text::literal(score),
+            value: 7,
+        };
+        let mut lines = [line("7"), line("7 kills"), line("")];
+        drop_numbers(&mut lines);
+        assert_eq!(lines, [line(""), line("7 kills"), line("")]);
+    }
 
     #[test]
     fn sidebar_keeps_only_the_top_fifteen_in_vanillas_order() {

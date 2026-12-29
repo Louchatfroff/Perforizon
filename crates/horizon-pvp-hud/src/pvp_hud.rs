@@ -303,6 +303,41 @@ pub fn clock(hour: u8, minute: u8) -> String {
     format!("{hour:02}:{minute:02}")
 }
 
+pub fn duration(seconds: f64) -> String {
+    let s = seconds.max(0.0) as u64;
+    match s / 3600 {
+        0 => format!("{:02}:{:02}", s / 60, s % 60),
+        h => format!("{h}:{:02}:{:02}", s / 60 % 60, s % 60),
+    }
+}
+
+#[derive(Default)]
+pub struct Stopwatch {
+    since: Option<f64>,
+    held: f64,
+}
+impl Stopwatch {
+    pub fn press(&mut self, now: f64) {
+        match self.since.take() {
+            Some(at) => self.held = now - at,
+            None if self.held > 0.0 => self.held = 0.0,
+            None => self.since = Some(now),
+        }
+    }
+    pub fn seconds(&self, now: f64) -> f64 {
+        self.since.map_or(self.held, |at| now - at)
+    }
+}
+
+pub const COMPASS: (f32, f32) = (120.0, 16.0);
+pub const COMPASS_POINTS: [&str; 8] = ["s", "sw", "w", "nw", "n", "ne", "e", "se"];
+pub fn compass_marks(yaw: f32) -> impl Iterator<Item = (usize, f32)> {
+    (0..COMPASS_POINTS.len()).filter_map(move |i| {
+        let off = (i as f32 * 45.0 - yaw + 180.0).rem_euclid(360.0) - 180.0;
+        (off.abs() <= 80.0).then_some((i, COMPASS.0 / 2.0 * (1.0 + off / 90.0)))
+    })
+}
+
 /// The keystrokes widget's keys, in drawing order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -382,9 +417,15 @@ pub enum WidgetId {
     Speed,
     Items,
     Toggles,
+    Saturation,
+    Cooldowns,
+    Session,
+    Stopwatch,
+    Compass,
+    Packs,
 }
 impl WidgetId {
-    pub const ALL: [WidgetId; 15] = [
+    pub const ALL: [WidgetId; 21] = [
         WidgetId::Armour,
         WidgetId::Effects,
         WidgetId::Held,
@@ -400,6 +441,12 @@ impl WidgetId {
         WidgetId::Speed,
         WidgetId::Items,
         WidgetId::Toggles,
+        WidgetId::Saturation,
+        WidgetId::Cooldowns,
+        WidgetId::Session,
+        WidgetId::Stopwatch,
+        WidgetId::Compass,
+        WidgetId::Packs,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -418,6 +465,12 @@ impl WidgetId {
             WidgetId::Speed => "speed",
             WidgetId::Items => "items",
             WidgetId::Toggles => "toggles",
+            WidgetId::Saturation => "saturation",
+            WidgetId::Cooldowns => "cooldowns",
+            WidgetId::Session => "session",
+            WidgetId::Stopwatch => "stopwatch",
+            WidgetId::Compass => "compass",
+            WidgetId::Packs => "packs",
         }
     }
     pub fn index(self) -> usize {
@@ -445,7 +498,7 @@ impl Default for Place {
 pub const SCALES: (u8, u8) = (50, 200);
 /// Every widget's place.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Layout(pub [Place; 15]);
+pub struct Layout(pub [Place; 21]);
 impl Layout {
     pub fn get(&self, id: WidgetId) -> Place {
         self.0[id.index()]
@@ -717,6 +770,34 @@ mod tests {
     fn the_clock_reads_hours_and_minutes() {
         assert_eq!(clock(14, 5), "14:05");
         assert_eq!(clock(0, 0), "00:00");
+    }
+
+    #[test]
+    fn the_stopwatch_starts_stops_and_resets() {
+        let mut s = Stopwatch::default();
+        assert_eq!(s.seconds(5.0), 0.0);
+        s.press(10.0);
+        assert_eq!(s.seconds(12.5), 2.5);
+        s.press(13.0);
+        assert_eq!(s.seconds(99.0), 3.0);
+        s.press(100.0);
+        assert_eq!(s.seconds(101.0), 0.0);
+        s.press(200.0);
+        assert_eq!(s.seconds(201.0), 1.0);
+        assert_eq!(duration(59.9), "00:59");
+        assert_eq!(duration(3725.0), "1:02:05");
+    }
+
+    #[test]
+    fn the_compass_puts_the_direction_faced_in_the_middle() {
+        let shown = |yaw| {
+            compass_marks(yaw)
+                .map(|(i, x)| (COMPASS_POINTS[i], x))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(shown(0.0), [("s", 60.0), ("sw", 90.0), ("se", 30.0)]);
+        assert_eq!(shown(-540.0), [("nw", 30.0), ("n", 60.0), ("ne", 90.0)]);
+        assert!(shown(-90.0).contains(&("e", 60.0)));
     }
 
     #[test]

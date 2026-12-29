@@ -3,7 +3,7 @@
 //! (`game/entities/pvp.rs`, whose `pvp_*` methods, the mod points mods know, read through these).
 use super::Game;
 use horizon_client::particles::ParticleType;
-use horizon_hooks::look::{Chat, Frame, Look, engine};
+use horizon_hooks::look::{Chat, Frame, Look, Overlays, engine};
 
 /// Whether `look` leaves out a particle of kind `ty`: with the attack particles hidden, the
 /// sweep and the damage hearts, which 1.9 added to a hit (1.8.9's show crits only).
@@ -79,6 +79,9 @@ impl Game<'_> {
     /// Whether vanilla's status effect icons are left out (`Hud.extractEffects`).
     pub(super) fn effect_icons_hidden(&self) -> bool {
         self.look().hide_effect_icons
+    }
+    pub(super) fn overlay_look(&self) -> Overlays {
+        self.look().overlays
     }
     /// The day time the look shows while the world's is `world` (`Look::day_time`).
     pub(super) fn look_day_time(&self, world: i64) -> i64 {

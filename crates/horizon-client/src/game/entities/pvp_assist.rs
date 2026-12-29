@@ -5,6 +5,7 @@ use horizon_client::{
     projectiles::ProjectileKind,
     pvp::{TrailKind, Trails, View, toggle_status},
 };
+use horizon_core::geometry::Vec3;
 use std::time::{Duration, Instant};
 
 const DUPLICATE_WINDOW: Duration = Duration::from_millis(700);
@@ -273,6 +274,19 @@ impl Game<'_> {
         })
     }
 
+    fn pvp_sees(&self, eye: [f64; 3], to: [f64; 3]) -> bool {
+        let from = Vec3::new(eye[0], eye[1], eye[2]);
+        let ray = Vec3::new(to[0] - eye[0], to[1] - eye[1], to[2] - eye[2]);
+        horizon_client::arrows::clip_block_hit(
+            &self.world,
+            self.res.facts(),
+            self.collision,
+            from,
+            ray,
+        )
+        .is_none()
+    }
+
     pub(super) fn draw_pvp_overlays(&self, batch: &mut HudBatch) {
         let assist = self.settings.extras.pvp.assist;
         if self.screen != Screen::Playing {
@@ -318,6 +332,12 @@ impl Game<'_> {
             let Some((x, y)) = view.project(rel) else {
                 continue;
             };
+            let shown = [0.49, 0.9]
+                .iter()
+                .any(|up| self.pvp_sees(eye, [at[0], at[1] - 1.4 + up, at[2]]));
+            if !shown {
+                continue;
+            }
             let fuse = (tnt.fuse as f32 - partial + 1.0).max(0.0);
             let text = format!("{:.1}", fuse / 20.0);
             let colour = if fuse <= 20.0 {
@@ -335,5 +355,35 @@ impl Game<'_> {
                 true,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::game::native_entity_refs::tests::with_game;
+    use horizon_client::chunk::Chunk;
+    use std::sync::Arc;
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_wall_hides_the_tnt_countdown() {
+        with_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let (eye, tnt) = ([0.5, 101.6, 0.5], [8.5, 100.49, 0.5]);
+            assert!(game.pvp_sees(eye, tnt));
+            let stone = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:stone")
+                .unwrap();
+            for y in 99..103 {
+                game.world.set(4, y, 0, stone).unwrap();
+            }
+            assert!(!game.pvp_sees(eye, tnt));
+            assert!(game.pvp_sees(eye, [3.5, 100.49, 0.5]));
+        });
     }
 }

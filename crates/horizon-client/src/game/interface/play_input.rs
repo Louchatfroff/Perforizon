@@ -328,6 +328,7 @@ impl Game<'_> {
             self.pressed_in_play(Played::KeyboardMouse);
             if let Some(name) = horizon_client::keybinds::key_name(key) {
                 self.shader_pack_key_press(name);
+                self.stopwatch_key_press(name);
             }
         }
         for mapped in self.settings.keys.translate_all(key) {

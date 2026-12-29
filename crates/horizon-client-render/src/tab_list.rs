@@ -369,6 +369,7 @@ pub struct TabTexts {
 
 /// The vanilla width allotted to the ping icon, including padding.
 pub const LATENCY_WIDTH: i32 = 13;
+pub const PING_NUMBER_WIDTH: i32 = 28;
 /// Largest latency column a mod may request, in GUI pixels.
 pub const MAX_LATENCY_WIDTH: i32 = 128;
 
