@@ -626,6 +626,7 @@ impl Extras {
         match name {
             SHADER_PACK_KEY => self.shader_pack_key = value,
             crate::pvp::HUD_EDITOR_KEY => self.pvp.editor_key = value,
+            crate::pvp::STOPWATCH_KEY => self.pvp.stopwatch_key = value,
             _ => return false,
         }
         true
@@ -1073,6 +1074,7 @@ impl Item {
         match self {
             Item::ShaderPackKey => Some(SHADER_PACK_KEY),
             Item::Pvp(crate::pvp::Opt::HudEditorKey) => Some(crate::pvp::HUD_EDITOR_KEY),
+            Item::Pvp(crate::pvp::Opt::HudStopwatchKey) => Some(crate::pvp::STOPWATCH_KEY),
             _ => None,
         }
     }

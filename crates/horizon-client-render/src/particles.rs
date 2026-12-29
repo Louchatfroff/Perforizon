@@ -1184,6 +1184,7 @@ pub struct ParticleEngine {
     /// The Particles option (`ParticleStatus`): 0 all, 1 decreased, 2 minimal.
     pub particle_level: u8,
     pub hidden: [bool; 3],
+    pub hit_copies: u8,
     /// The most live particles (`len`) this engine keeps: a new one past it is not
     /// added. None, the level's engine, has only each group's own limit; a mod screen's
     /// scene sets its own.
@@ -1412,6 +1413,7 @@ impl ParticleEngine {
             camera: [0.0; 3],
             particle_level: 0,
             hidden: [false; 3],
+            hit_copies: 1,
             sounds: Vec::new(),
             made_counts: [0; ParticleType::ALL.len()],
             item_sprites: HashMap::new(),
@@ -1861,6 +1863,10 @@ impl ParticleEngine {
         target: TrackingTarget,
         body: TrackingBody,
     ) {
+        let hit = matches!(options.ty, ParticleType::Crit | ParticleType::EnchantedHit);
+        for _ in 1..if hit { self.hit_copies } else { 1 } {
+            self.tracking_emitter_for(options.clone(), target, body, 3);
+        }
         self.tracking_emitter_for(options, target, body, 3);
     }
     /// `createTrackingEmitter(entity, type, lifetime)`.

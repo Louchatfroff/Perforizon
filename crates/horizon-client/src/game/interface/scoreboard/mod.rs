@@ -1087,11 +1087,18 @@ impl Game<'_> {
 
     /// `Hud.extractScoreboardSidebar` / `displayScoreboardSidebar`.
     pub(super) fn draw_scoreboard(&self, batch: &mut HudBatch) {
+        let look = self.overlay_look();
+        if look.hide_scoreboard {
+            return;
+        }
         let board = &self.score.board;
         let Some(objective) = self.sidebar_objective() else {
             return;
         };
         let mut contents = hud_overlays::sidebar_contents(board, objective);
+        if look.hide_scores {
+            hud_overlays::drop_numbers(&mut contents.1);
+        }
         if mod_api::__private::listened(mod_api::HookId::DrawnText) {
             use mod_api::DrawnTextKind as Kind;
             self.drawn_text(Kind::SidebarTitle, &mut contents.0);
@@ -1212,7 +1219,12 @@ impl Game<'_> {
         }
         let mut latency_width = tab_list::LATENCY_WIDTH;
         self.native_tab_list_latency_width(&mut latency_width);
-        let draw_latency = mod_api::__private::listened(mod_api::HookId::TabListLatencyDraw);
+        let numbers = self.overlay_look().tab_ping;
+        if numbers {
+            latency_width = latency_width.max(tab_list::PING_NUMBER_WIDTH);
+        }
+        let draw_latency =
+            numbers || mod_api::__private::listened(mod_api::HookId::TabListLatencyDraw);
         let board = &self.score.board;
         let objective = board.display_objective(sb::SLOT_LIST);
         let up = |id: u128| upside_down.contains(&id);
@@ -1283,6 +1295,15 @@ impl Game<'_> {
             if batch.vertices.len() != mark {
                 let [x0, y0, x1, y1] = slot.bounds.map(|n| n as f32);
                 batch.clip_since(mark, x0, y0, x1, y1);
+            }
+            if numbers && !canceled && slot.player.latency >= 0 {
+                let ms = slot.player.latency.to_string();
+                let [a, r, g, b] =
+                    horizon_client::pvp::ping_colour(slot.player.latency).to_be_bytes();
+                let x = slot.bounds[2] as f32 - HudBatch::text_width(atlas, &ms);
+                let colour = horizon_client::hud::rgba(r, g, b, a);
+                batch.text(atlas, &ms, x, slot.bounds[1] as f32, colour, true);
+                canceled = true;
             }
             start = at + usize::from(canceled);
         }

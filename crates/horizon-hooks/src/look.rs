@@ -36,6 +36,7 @@ pub struct Look {
     pub chat: Chat,
     /// The status effect icons at the top right are left out (a crate shows the effects itself).
     pub hide_effect_icons: bool,
+    pub overlays: Overlays,
     /// The time of day this player sees, as `/time set` takes it (0 to 23999); `None` for the
     /// world's. Only what is drawn follows it, never what plays by the world's time.
     pub time_of_day: Option<i64>,
@@ -57,6 +58,7 @@ impl Default for Look {
             clear_water: false,
             chat: Chat::default(),
             hide_effect_icons: false,
+            overlays: Overlays::default(),
             time_of_day: None,
             weather: None,
         }
@@ -103,6 +105,18 @@ pub struct Chat {
     pub copy: bool,
     /// Ctrl+F in the chat searches its messages.
     pub search: bool,
+}
+
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Overlays {
+    pub hide_scoreboard: bool,
+    pub hide_scores: bool,
+    pub hide_titles: bool,
+    pub small_titles: bool,
+    pub hide_boss_bars: bool,
+    pub small_boss_bars: bool,
+    pub tab_ping: bool,
 }
 
 /// Each seat's look; a seat that never set one has vanilla's.
@@ -180,6 +194,27 @@ pub fn update(change: impl FnOnce(&mut Look)) {
     }
     if next.hide_effect_icons != before.hide_effect_icons {
         cur.hide_effect_icons = next.hide_effect_icons;
+    }
+    if next.overlays.hide_scoreboard != before.overlays.hide_scoreboard {
+        cur.overlays.hide_scoreboard = next.overlays.hide_scoreboard;
+    }
+    if next.overlays.hide_scores != before.overlays.hide_scores {
+        cur.overlays.hide_scores = next.overlays.hide_scores;
+    }
+    if next.overlays.hide_titles != before.overlays.hide_titles {
+        cur.overlays.hide_titles = next.overlays.hide_titles;
+    }
+    if next.overlays.small_titles != before.overlays.small_titles {
+        cur.overlays.small_titles = next.overlays.small_titles;
+    }
+    if next.overlays.hide_boss_bars != before.overlays.hide_boss_bars {
+        cur.overlays.hide_boss_bars = next.overlays.hide_boss_bars;
+    }
+    if next.overlays.small_boss_bars != before.overlays.small_boss_bars {
+        cur.overlays.small_boss_bars = next.overlays.small_boss_bars;
+    }
+    if next.overlays.tab_ping != before.overlays.tab_ping {
+        cur.overlays.tab_ping = next.overlays.tab_ping;
     }
     if next.time_of_day != before.time_of_day {
         cur.time_of_day = next.time_of_day;

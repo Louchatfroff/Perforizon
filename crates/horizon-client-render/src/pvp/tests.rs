@@ -138,6 +138,7 @@ fn options_round_trip_and_cycle_both_ways() {
         (t.time, t.weather),
         (Some(ViewTime::Morning), Some(ViewWeather::Clear))
     );
+    assert_eq!(t.hit_particles, 2);
     let c = p.chat;
     assert!(c.timestamps && c.compact && c.copy && c.search);
     let mut text = String::new();
@@ -371,4 +372,10 @@ fn shield_chat_fluids_and_frame_colours_reach_the_look() {
     assert_eq!(look.frame.hurt_texel, u32::from_le_bytes([r, g, b, a]));
     assert!(look.chat.timestamps && look.chat.compact && look.chat.copy && look.chat.search);
     assert!(look.hide_effect_icons);
+    let overlays = Pvp::default().look().overlays;
+    assert_eq!(overlays, horizon_hooks::look::Overlays::default());
+    pvp.assist.hide_scores = true;
+    pvp.assist.small_titles = true;
+    let overlays = pvp.look().overlays;
+    assert!(overlays.hide_scores && overlays.small_titles && !overlays.hide_scoreboard);
 }

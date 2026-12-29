@@ -39,6 +39,11 @@ impl Game<'_> {
     }
     /// `Hud.extractTitle`.
     pub(super) fn draw_title(&self, batch: &mut HudBatch) {
+        let look = self.overlay_look();
+        if look.hide_titles {
+            return;
+        }
+        let start = batch.vertices.len();
         let (w, h) = (batch.width as i32, batch.height as i32);
         let partial = self.clock.fraction() as f32;
         let background = self.settings.text_background(0.0);
@@ -47,6 +52,9 @@ impl Game<'_> {
         let titles = replaced.as_ref().unwrap_or(&self.titles);
         let draws = titles.title(w, h, partial, font, background);
         hud_layout::paint(batch, &self.gui.atlas, &draws);
+        if look.small_titles {
+            batch.scale_since(start, (w / 2) as f32, (h / 2) as f32, 0.5, 0.5);
+        }
     }
     /// The action bar as `drawn_text` listeners have it drawn, while it shows and one listens.
     fn replaced_overlay_message(&self) -> Option<Titles> {

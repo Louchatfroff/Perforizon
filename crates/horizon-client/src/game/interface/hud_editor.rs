@@ -90,10 +90,16 @@ impl Game<'_> {
     }
     /// The editor key, from the game.
     pub(super) fn hud_editor_key_press(&mut self, name: &str) -> bool {
-        if self.screen != Screen::Playing
-            || self.settings.extras.pvp.editor_key != name
-            || name == "key.keyboard.unknown"
-        {
+        if self.screen != Screen::Playing || name == "key.keyboard.unknown" {
+            return false;
+        }
+        let pvp = &self.settings.extras.pvp;
+        if pvp.hud.stopwatch && pvp.stopwatch_key == name {
+            let now = self.started.elapsed().as_secs_f64();
+            self.pvp.stopwatch.press(now);
+            return true;
+        }
+        if pvp.editor_key != name {
             return false;
         }
         self.open_hud_editor(false);

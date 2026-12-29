@@ -16,9 +16,16 @@ pub struct Assist {
     pub hide_smoke: bool,
     pub hide_potions: bool,
     pub hide_totem: bool,
+    pub hide_scoreboard: bool,
+    pub hide_scores: bool,
+    pub hide_titles: bool,
+    pub small_titles: bool,
+    pub hide_boss_bars: bool,
+    pub small_boss_bars: bool,
+    pub tab_ping: bool,
 }
 
-pub(super) const KEYS: [(Opt, &str); 14] = [
+pub(super) const KEYS: [(Opt, &str); 21] = [
     (Opt::HitPrediction, "hitPrediction"),
     (Opt::PredictionSound, "hitPredictionSound"),
     (Opt::CrystalOptimizer, "crystalOptimizer"),
@@ -33,6 +40,13 @@ pub(super) const KEYS: [(Opt, &str); 14] = [
     (Opt::HideSmoke, "hideSmokeParticles"),
     (Opt::HidePotions, "hidePotionParticles"),
     (Opt::HideTotem, "hideTotem"),
+    (Opt::HideScoreboard, "hideScoreboard"),
+    (Opt::HideScores, "hideScoreboardNumbers"),
+    (Opt::HideTitles, "hideTitles"),
+    (Opt::SmallTitles, "smallTitles"),
+    (Opt::HideBossBars, "hideBossBars"),
+    (Opt::SmallBossBars, "smallBossBars"),
+    (Opt::TabPing, "tabPing"),
 ];
 
 impl Assist {
@@ -52,12 +66,27 @@ impl Assist {
             Opt::HideSmoke => &mut self.hide_smoke,
             Opt::HidePotions => &mut self.hide_potions,
             Opt::HideTotem => &mut self.hide_totem,
+            Opt::HideScoreboard => &mut self.hide_scoreboard,
+            Opt::HideScores => &mut self.hide_scores,
+            Opt::HideTitles => &mut self.hide_titles,
+            Opt::SmallTitles => &mut self.small_titles,
+            Opt::HideBossBars => &mut self.hide_boss_bars,
+            Opt::SmallBossBars => &mut self.small_boss_bars,
+            Opt::TabPing => &mut self.tab_ping,
             _ => return None,
         })
     }
 
     pub fn get(mut self, opt: Opt) -> Option<bool> {
         self.get_mut(opt).map(|v| *v)
+    }
+}
+
+pub fn ping_colour(ms: i32) -> u32 {
+    match ms {
+        ..150 => 0xFF55_FF55,
+        150..300 => 0xFFFF_FF55,
+        _ => 0xFFFF_5555,
     }
 }
 

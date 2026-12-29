@@ -9,7 +9,7 @@ pub use horizon_hooks::look::Frame;
 use horizon_hooks::look::Look;
 
 mod assist;
-pub use assist::{Assist, Trail, TrailKind, Trails, View, toggle_status};
+pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
@@ -551,6 +551,13 @@ impl Pvp {
         look.chat.copy = self.chat.copy;
         look.chat.search = self.chat.search;
         look.hide_effect_icons = self.hud.effects;
+        look.overlays.hide_scoreboard = self.assist.hide_scoreboard;
+        look.overlays.hide_scores = self.assist.hide_scores;
+        look.overlays.hide_titles = self.assist.hide_titles;
+        look.overlays.small_titles = self.assist.small_titles;
+        look.overlays.hide_boss_bars = self.assist.hide_boss_bars;
+        look.overlays.small_boss_bars = self.assist.small_boss_bars;
+        look.overlays.tab_ping = self.assist.tab_ping;
         look.time_of_day = t.time.map(ViewTime::day_time);
         look.weather = t.weather.map(ViewWeather::levels);
     }
@@ -610,6 +617,18 @@ pub struct Hud {
     pub items_corner: Corner,
     pub toggles: bool,
     pub toggles_corner: Corner,
+    pub saturation: bool,
+    pub saturation_corner: Corner,
+    pub cooldowns: bool,
+    pub cooldowns_corner: Corner,
+    pub session: bool,
+    pub session_corner: Corner,
+    pub stopwatch: bool,
+    pub stopwatch_corner: Corner,
+    pub compass: bool,
+    pub compass_corner: Corner,
+    pub packs: bool,
+    pub packs_corner: Corner,
     /// A dark box behind each widget.
     pub background: bool,
     /// The boxes' opacity, in percent.
@@ -638,6 +657,12 @@ impl Hud {
             self.speed,
             self.items,
             self.toggles,
+            self.saturation,
+            self.cooldowns,
+            self.session,
+            self.stopwatch,
+            self.compass,
+            self.packs,
         ]
         .contains(&true)
     }
@@ -676,6 +701,18 @@ impl Default for Hud {
             items_corner: Corner::BottomRight,
             toggles: false,
             toggles_corner: Corner::TopLeft,
+            saturation: false,
+            saturation_corner: Corner::BottomRight,
+            cooldowns: false,
+            cooldowns_corner: Corner::BottomRight,
+            session: false,
+            session_corner: Corner::TopRight,
+            stopwatch: false,
+            stopwatch_corner: Corner::TopRight,
+            compass: false,
+            compass_corner: Corner::TopLeft,
+            packs: false,
+            packs_corner: Corner::TopLeft,
             background: true,
             opacity: HUD_OPACITY,
             text: Colour::White,
@@ -712,6 +749,7 @@ pub struct Tweaks {
     pub shield_size: u8,
     /// The totem animation's size, in percent (100: vanilla).
     pub totem_size: u8,
+    pub hit_particles: u8,
     /// The enchantment glint's colour; `None` is vanilla's purple.
     pub glint: Option<Colour>,
     /// Water fog as after 30 seconds under water (vanilla's clearest), from the first moment.
@@ -735,6 +773,7 @@ impl Default for Tweaks {
             fire_lower: 0,
             shield_size: 100,
             totem_size: 100,
+            hit_particles: 1,
             glint: None,
             clear_water: false,
             clear_lava: false,
@@ -748,6 +787,7 @@ impl Default for Tweaks {
 pub const FIRE_LOWER: (u8, u8) = (0, 80);
 pub const SHIELD_SIZES: (u8, u8) = (50, 100);
 pub const TOTEM_SIZES: (u8, u8) = (25, 100);
+pub const HIT_PARTICLES: (u8, u8) = (1, 4);
 impl Tweaks {
     /// `colour` as the glint shaders read it: `0` for vanilla's, else `0xFF` alpha over RGB in
     /// little-endian bytes (`unpack4x8unorm`'s order).
@@ -800,11 +840,13 @@ pub struct Pvp {
     pub layout: crate::pvp_hud::Layout,
     /// The key that opens the HUD editor from the game (unbound at first).
     pub editor_key: String,
+    pub stopwatch_key: String,
     pub combat: Combat,
     pub assist: Assist,
 }
 /// The HUD editor key's name for the controls (`Extras::set_key`).
 pub const HUD_EDITOR_KEY: &str = "horizon.hud_editor";
+pub const STOPWATCH_KEY: &str = "horizon.stopwatch";
 impl Default for Pvp {
     fn default() -> Self {
         Self {
@@ -816,6 +858,7 @@ impl Default for Pvp {
             chat: ChatOptions::default(),
             layout: crate::pvp_hud::Layout::default(),
             editor_key: "key.keyboard.unknown".into(),
+            stopwatch_key: "key.keyboard.unknown".into(),
             combat: Combat::default(),
             assist: Assist::default(),
         }
@@ -848,6 +891,22 @@ impl Pvp {
             "hudItemsCorner" => u.items_corner = Corner::parse(value, u.items_corner),
             "hudToggles" => u.toggles = flag(value, u.toggles),
             "hudTogglesCorner" => u.toggles_corner = Corner::parse(value, u.toggles_corner),
+            "hudSaturation" => u.saturation = flag(value, u.saturation),
+            "hudSaturationCorner" => {
+                u.saturation_corner = Corner::parse(value, u.saturation_corner)
+            }
+            "hudCooldowns" => u.cooldowns = flag(value, u.cooldowns),
+            "hudCooldownsCorner" => u.cooldowns_corner = Corner::parse(value, u.cooldowns_corner),
+            "hudSession" => u.session = flag(value, u.session),
+            "hudSessionCorner" => u.session_corner = Corner::parse(value, u.session_corner),
+            "hudStopwatch" => u.stopwatch = flag(value, u.stopwatch),
+            "hudStopwatchCorner" => u.stopwatch_corner = Corner::parse(value, u.stopwatch_corner),
+            "hudCompass" => u.compass = flag(value, u.compass),
+            "hudCompassCorner" => u.compass_corner = Corner::parse(value, u.compass_corner),
+            "hudPacks" => u.packs = flag(value, u.packs),
+            "hudPacksCorner" => u.packs_corner = Corner::parse(value, u.packs_corner),
+            "hudStopwatchKey" if value.starts_with("key.") => self.stopwatch_key = value.to_owned(),
+            "hitParticles" => t.hit_particles = num(value, HIT_PARTICLES, t.hit_particles),
             "crosshair" => c.custom = flag(value, c.custom),
             "crosshairShape" => c.shape = Shape::parse(value).unwrap_or(c.shape),
             "crosshairSize" => c.size = num(value, SIZES, c.size),
@@ -1044,12 +1103,24 @@ impl Pvp {
             u.toggles,
             u.toggles_corner.name(),
         );
+        for (name, on, corner) in [
+            ("Saturation", u.saturation, u.saturation_corner),
+            ("Cooldowns", u.cooldowns, u.cooldowns_corner),
+            ("Session", u.session, u.session_corner),
+            ("Stopwatch", u.stopwatch, u.stopwatch_corner),
+            ("Compass", u.compass, u.compass_corner),
+            ("Packs", u.packs, u.packs_corner),
+        ] {
+            let _ = write!(out, "hud{name}:{on}\nhud{name}Corner:{}\n", corner.name());
+        }
         for (opt, key) in assist::KEYS {
             let _ = writeln!(out, "{key}:{}", self.assist.get(opt) == Some(true));
         }
         self.layout.serialize(out);
         let _ = writeln!(out, "hudEditorKey:{}", self.editor_key);
+        let _ = writeln!(out, "hudStopwatchKey:{}", self.stopwatch_key);
         let t = &self.tweaks;
+        let _ = writeln!(out, "hitParticles:{}", t.hit_particles);
         let _ = write!(
             out,
             "numericEnchants:{}\nlowFire:{}\nshieldSize:{}\ntotemSize:{}\nglintColour:{}\nclearWater:{}\nclearLava:{}\nsneakSnap:{}\nlegacyCrouchPose:{}\n",
@@ -1259,6 +1330,48 @@ opts! {
     HideSmoke, "hide_smoke", "Hide smoke particles", "No smoke.";
     HidePotions, "hide_potions", "Hide potion particles", "No effect swirls or splashes.";
     HideTotem, "hide_totem", "Hide totem animation", "The totem that saves you doesn't fill the screen.";
+    HudSaturation, "hud_saturation", "Saturation",
+        "The hidden food reserve that heals you, as the server sends it. Not in Creative.";
+    HudSaturationCorner, "hud_saturation_corner", "Saturation corner",
+        "Where the saturation shows.";
+    HudCooldowns, "hud_cooldowns", "Item cooldowns",
+        "The seconds left before you can use each item you carry again, such as ender pearls.";
+    HudCooldownsCorner, "hud_cooldowns_corner", "Cooldowns corner",
+        "Where the cooldowns show.";
+    HudSession, "hud_session", "Session time",
+        "How long the game has been open.";
+    HudSessionCorner, "hud_session_corner", "Session corner",
+        "Where the session time shows.";
+    HudStopwatch, "hud_stopwatch", "Stopwatch",
+        "A stopwatch. Its key starts it, stops it, then sets it back to zero.";
+    HudStopwatchCorner, "hud_stopwatch_corner", "Stopwatch corner",
+        "Where the stopwatch shows.";
+    HudCompass, "hud_compass", "Compass",
+        "A band with the directions around the one you face. Hidden when the world or server reduces F3.";
+    HudCompassCorner, "hud_compass_corner", "Compass corner",
+        "Where the compass shows.";
+    HudPacks, "hud_packs", "Resource packs",
+        "The resource packs you turned on, the topmost first.";
+    HudPacksCorner, "hud_packs_corner", "Packs corner",
+        "Where the resource packs show.";
+    HudStopwatchKey, "hud_stopwatch_key", "Stopwatch key",
+        "Starts, stops, then clears the stopwatch. Click, then press a key; Escape unbinds it.";
+    HitParticles, "hit_particles", "Critical and enchanted hit particles",
+        "How many times more particles a critical or enchanted hit shows. 1x is vanilla's.";
+    HideScoreboard, "hide_scoreboard", "Hide scoreboard",
+        "The scoreboard at the right of the screen is not drawn.";
+    HideScores, "hide_scores", "Hide scoreboard numbers",
+        "Leaves out the red numbers at the right of the scoreboard. Other texts a server puts there stay.";
+    HideTitles, "hide_titles", "Hide titles",
+        "The big titles and subtitles in the middle of the screen are not drawn. The action bar stays.";
+    SmallTitles, "small_titles", "Small titles",
+        "Titles and subtitles at half size.";
+    HideBossBars, "hide_boss_bars", "Hide boss bars",
+        "The boss bars at the top of the screen are not drawn.";
+    SmallBossBars, "small_boss_bars", "Small boss bars",
+        "Boss bars at half size.";
+    TabPing, "tab_ping", "Ping numbers in the player list",
+        "The player list shows each latency in milliseconds instead of bars.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {
@@ -1325,6 +1438,19 @@ pub fn rows() -> Vec<Result<Opt, &'static str>> {
             HudItemsCorner,
             HudToggles,
             HudTogglesCorner,
+            HudSaturation,
+            HudSaturationCorner,
+            HudCooldowns,
+            HudCooldownsCorner,
+            HudSession,
+            HudSessionCorner,
+            HudStopwatch,
+            HudStopwatchCorner,
+            HudStopwatchKey,
+            HudCompass,
+            HudCompassCorner,
+            HudPacks,
+            HudPacksCorner,
             HudBackground,
             HudOpacity,
             HudTextColour,
@@ -1346,6 +1472,7 @@ pub fn rows() -> Vec<Result<Opt, &'static str>> {
             ClearLava,
             SneakSnap,
             LegacyCrouchPose,
+            HitParticles,
         ]
         .map(Ok),
     );
@@ -1356,7 +1483,10 @@ pub fn rows() -> Vec<Result<Opt, &'static str>> {
     rows.push(Err("horizon.pvp.header.combat"));
     rows.extend([CombatFeel, CombatIndicator, CombatSounds, CombatRules].map(Ok));
     rows.push(Err("horizon.pvp.header.assist"));
-    rows.extend(assist::KEYS.map(|(opt, _)| Ok(opt)));
+    let (assists, screen) = assist::KEYS.split_at(14);
+    rows.extend(assists.iter().map(|&(opt, _)| Ok(opt)));
+    rows.push(Err("horizon.pvp.header.screen"));
+    rows.extend(screen.iter().map(|&(opt, _)| Ok(opt)));
     rows
 }
 impl Opt {
@@ -1375,6 +1505,14 @@ impl Opt {
             HudItems | HudToggles => None,
             HudItemsCorner => Some(HudItems),
             HudTogglesCorner => Some(HudToggles),
+            HudSaturation | HudCooldowns | HudSession | HudStopwatch | HudCompass | HudPacks
+            | HitParticles => None,
+            HudSaturationCorner => Some(HudSaturation),
+            HudCooldownsCorner => Some(HudCooldowns),
+            HudSessionCorner => Some(HudSession),
+            HudStopwatchCorner | HudStopwatchKey => Some(HudStopwatch),
+            HudCompassCorner => Some(HudCompass),
+            HudPacksCorner => Some(HudPacks),
             OutlineColour | OutlineOpacity | OutlineThickness | OutlineFill => Some(Outline),
             HitColour | HitOpacity => Some(Hit),
             HudArmour | HudEffects | HudHeld | HudPing | HudCoords | HudServer | HudCombo
@@ -1410,6 +1548,12 @@ impl Opt {
         Some(match self {
             Opt::HudItems => p.hud.items,
             Opt::HudToggles => p.hud.toggles,
+            Opt::HudSaturation => p.hud.saturation,
+            Opt::HudCooldowns => p.hud.cooldowns,
+            Opt::HudSession => p.hud.session,
+            Opt::HudStopwatch => p.hud.stopwatch,
+            Opt::HudCompass => p.hud.compass,
+            Opt::HudPacks => p.hud.packs,
             Opt::Crosshair => c.custom,
             Opt::CrosshairOutline => c.outline,
             Opt::CrosshairDot => c.dot,
@@ -1483,6 +1627,14 @@ impl Opt {
             Opt::HudSpeedCorner => corner_label(p.hud.speed_corner),
             Opt::HudItemsCorner => corner_label(p.hud.items_corner),
             Opt::HudTogglesCorner => corner_label(p.hud.toggles_corner),
+            Opt::HudSaturationCorner => corner_label(p.hud.saturation_corner),
+            Opt::HudCooldownsCorner => corner_label(p.hud.cooldowns_corner),
+            Opt::HudSessionCorner => corner_label(p.hud.session_corner),
+            Opt::HudStopwatchCorner => corner_label(p.hud.stopwatch_corner),
+            Opt::HudCompassCorner => corner_label(p.hud.compass_corner),
+            Opt::HudPacksCorner => corner_label(p.hud.packs_corner),
+            Opt::HudStopwatchKey => crate::keybinds::display_name(&p.stopwatch_key).plain(),
+            Opt::HitParticles => format!("{}x", p.tweaks.hit_particles),
             Opt::HudOpacity => format!("{}%", p.hud.opacity),
             Opt::HudTextColour => p.hud.text.label(),
             Opt::HudEditorKey => crate::keybinds::display_name(&p.editor_key).plain(),
@@ -1565,7 +1717,8 @@ impl Opt {
             Opt::HudTextColour => u.text = u.text.step_solid(back),
             Opt::HudShadow => u.shadow = !u.shadow,
             // Bound through the controls' key capture (`Item::key_name`).
-            Opt::HudEditorKey => {}
+            Opt::HudEditorKey | Opt::HudStopwatchKey => {}
+            Opt::HitParticles => t.hit_particles = step_by(t.hit_particles, HIT_PARTICLES, 1, back),
             Opt::HudPing => u.ping = !u.ping,
             Opt::HudPingCorner => u.ping_corner = corner(u.ping_corner),
             Opt::HudCoords => u.coords = !u.coords,
@@ -1590,6 +1743,18 @@ impl Opt {
             Opt::HudItemsCorner => u.items_corner = corner(u.items_corner),
             Opt::HudToggles => u.toggles = !u.toggles,
             Opt::HudTogglesCorner => u.toggles_corner = corner(u.toggles_corner),
+            Opt::HudSaturation => u.saturation = !u.saturation,
+            Opt::HudSaturationCorner => u.saturation_corner = corner(u.saturation_corner),
+            Opt::HudCooldowns => u.cooldowns = !u.cooldowns,
+            Opt::HudCooldownsCorner => u.cooldowns_corner = corner(u.cooldowns_corner),
+            Opt::HudSession => u.session = !u.session,
+            Opt::HudSessionCorner => u.session_corner = corner(u.session_corner),
+            Opt::HudStopwatch => u.stopwatch = !u.stopwatch,
+            Opt::HudStopwatchCorner => u.stopwatch_corner = corner(u.stopwatch_corner),
+            Opt::HudCompass => u.compass = !u.compass,
+            Opt::HudCompassCorner => u.compass_corner = corner(u.compass_corner),
+            Opt::HudPacks => u.packs = !u.packs,
+            Opt::HudPacksCorner => u.packs_corner = corner(u.packs_corner),
             Opt::NumericEnchants => p.tweaks.numeric_enchants = !p.tweaks.numeric_enchants,
             Opt::FireLower => t.fire_lower = step_by(t.fire_lower, FIRE_LOWER, 10, back),
             Opt::ShieldSize => t.shield_size = step_by(t.shield_size, SHIELD_SIZES, 10, back),
@@ -1632,7 +1797,14 @@ impl Opt {
             | Opt::HideExplosions
             | Opt::HideSmoke
             | Opt::HidePotions
-            | Opt::HideTotem => {}
+            | Opt::HideTotem
+            | Opt::HideScoreboard
+            | Opt::HideScores
+            | Opt::HideTitles
+            | Opt::SmallTitles
+            | Opt::HideBossBars
+            | Opt::SmallBossBars
+            | Opt::TabPing => {}
         }
     }
 }
