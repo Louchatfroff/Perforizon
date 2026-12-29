@@ -148,16 +148,19 @@ impl Culler {
         mut opaque: impl FnMut([i32; 3]) -> bool,
     ) -> bool {
         let mut remaining = self.remaining.get();
-        let hidden = Self::occluded_with_budget(self.camera, &mut remaining, min, max, &mut opaque);
+        let hidden =
+            Self::occluded_with_budget(self.camera, 0.0, &mut remaining, min, max, &mut opaque);
         self.remaining.set(remaining);
         hidden
     }
 
     /// The worker-facing form of [`Self::occluded`]. Keeping the budget in a
     /// local integer avoids `Cell` loads and stores for every projected plane
-    /// while preserving the same conservative lookup accounting.
+    /// while preserving the same conservative lookup accounting. The bounds are
+    /// hidden from every camera position within `reach` blocks on each axis.
     pub fn occluded_with_budget(
         camera: [f64; 3],
+        reach: f64,
         remaining: &mut usize,
         min: [f64; 3],
         max: [f64; 3],
@@ -195,17 +198,12 @@ impl Culler {
             cell = next;
         }
         // These two reciprocals are invariant for every plane along the ray.
-        let denominator_min = (min[axis] - camera[axis]) * sign;
-        let denominator_max = (max[axis] - camera[axis]) * sign;
-        if !denominator_min.is_finite()
-            || !denominator_max.is_finite()
-            || denominator_min.abs() <= EPSILON
-            || denominator_max.abs() <= EPSILON
-        {
+        let far = gap + (max[axis] - min[axis]);
+        if !far.is_finite() || far - reach <= EPSILON {
             return false;
         }
-        let reciprocal_min = 1.0 / denominator_min;
-        let reciprocal_max = 1.0 / denominator_max;
+        let reciprocal_near = 1.0 / (gap + reach);
+        let reciprocal_far = 1.0 / (far - reach);
         let transverse_min = [
             min[across[0]] - camera[across[0]],
             min[across[1]] - camera[across[1]],
@@ -219,15 +217,23 @@ impl Culler {
             if depth >= gap - EPSILON || *remaining == 0 {
                 return false;
             }
-            let t_min = depth * reciprocal_min;
-            let t_max = depth * reciprocal_max;
+            if depth - reach <= EPSILON {
+                let Some(next) = cell.checked_add(step) else {
+                    return false;
+                };
+                cell = next;
+                continue;
+            }
+            let t_near = (depth + reach) * reciprocal_near;
+            let t_far = (depth - reach) * reciprocal_far;
             let mut lo = [f64::INFINITY; 2];
             let mut hi = [f64::NEG_INFINITY; 2];
             for i in 0..2 {
                 let camera_axis = camera[across[i]];
-                for t in [t_min, t_max] {
-                    let p_min = camera_axis + t * transverse_min[i];
-                    let p_max = camera_axis + t * transverse_max[i];
+                for t in [t_near, t_far] {
+                    let shift = (1.0 - t) * reach;
+                    let p_min = camera_axis + t * transverse_min[i] - shift;
+                    let p_max = camera_axis + t * transverse_max[i] + shift;
                     if !p_min.is_finite() || !p_max.is_finite() {
                         return false;
                     }

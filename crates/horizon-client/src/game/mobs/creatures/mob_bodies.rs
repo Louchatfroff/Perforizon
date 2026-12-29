@@ -168,7 +168,7 @@ impl Game<'_> {
             {
                 // In sections the cave-culling graph cannot reach: no terrain is drawn there, so
                 // no model needs building. Works while the camera moves and with mods loaded
-                // (the occlusion queries below need a still camera and no mods).
+                // (the occlusion queries above need no mods).
                 EntityCullDecision::Hidden
             } else {
                 EntityCullDecision::CheckVertices

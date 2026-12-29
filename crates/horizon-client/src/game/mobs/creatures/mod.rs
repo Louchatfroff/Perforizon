@@ -10124,10 +10124,7 @@ impl Game<'_> {
         // The coarse mob bounds pay off only in dense async scenes; otherwise,
         // keep the existing exact mesh-culling path.
         let precheck = self.entity_culling_mode() == EntityCullingMode::Asynchronous
-            && self
-                .occlusion
-                .asynchronous()
-                .is_some_and(|culler| culler.camera_is_stationary())
+            && self.occlusion.asynchronous().is_some()
             && self.settings.horizon.entity_culling_precheck != 0
             && self.mobs.len() >= self.settings.horizon.entity_culling_precheck as usize
             && !self.occlusion.shadow_casters.0

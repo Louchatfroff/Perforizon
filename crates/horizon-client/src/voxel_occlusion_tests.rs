@@ -181,3 +181,68 @@ fn camera_inside_invalid_and_target_crossing_wall_stay_visible() {
     assert!(!Culler::new([f64::INFINITY; 3], 1_000).occluded([8.0; 3], [10.0; 3], |_| panic!()));
     assert!(!Culler::new([f64::MAX; 3], 1_000).occluded([-f64::MAX; 3], [-1.0; 3], |_| panic!()));
 }
+
+#[test]
+fn bounds_hidden_within_reach_stay_hidden_from_every_camera_in_it() {
+    const REACH: f64 = 0.375;
+    let mut seed = 0x9e37_79b9_u64;
+    let mut random = |lo: f64, hi: f64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        lo + (hi - lo) * ((seed >> 33) as f64 / f64::from(1_u32 << 31))
+    };
+    let (mut proven, mut only_from_here) = (0, 0);
+    for round in 0..4_000 {
+        let axis = round % 3;
+        let sign = if round % 2 == 0 { 1.0 } else { -1.0 };
+        let layer = if sign > 0.0 { 2 } else { -3 };
+        let edge = std::array::from_fn::<_, 4, _>(|_| random(1.0, 4.0) as i32);
+        let hole = [random(-4.0, 4.0) as i32, random(-4.0, 4.0) as i32];
+        let across = [(axis + 1) % 3, (axis + 2) % 3];
+        let solid = |p: [i32; 3]| {
+            let [u, v] = across.map(|a| p[a]);
+            p[axis] == layer
+                && (-edge[0]..edge[1]).contains(&u)
+                && (-edge[2]..edge[3]).contains(&v)
+                && [u, v] != hole
+        };
+        let camera = [0; 3].map(|_| random(-1.0, 1.0));
+        let center: [f64; 3] = std::array::from_fn(|a| {
+            if a == axis {
+                sign * random(6.0, 40.0)
+            } else {
+                random(-8.0, 8.0)
+            }
+        });
+        let half = [0; 3].map(|_| random(0.1, 1.5));
+        let min = std::array::from_fn(|a| center[a] - half[a]);
+        let max = std::array::from_fn(|a| center[a] + half[a]);
+        let mut budget = 8_192;
+        if !Culler::occluded_with_budget(camera, REACH, &mut budget, min, max, solid) {
+            only_from_here += usize::from(Culler::new(camera, 8_192).occluded(min, max, solid));
+            continue;
+        }
+        proven += 1;
+        for eye in 0..27 {
+            let from: [f64; 3] = std::array::from_fn(|a| {
+                camera[a] + REACH * f64::from(eye / 3_i32.pow(a as u32) % 3 - 1)
+            });
+            for corner in 0..8 {
+                let to: [f64; 3] =
+                    std::array::from_fn(|a| if corner >> a & 1 == 0 { min[a] } else { max[a] });
+                let t = (f64::from(layer) + 0.5 - from[axis]) / (to[axis] - from[axis]);
+                let mut hit = [0; 3];
+                hit[axis] = layer;
+                for a in across {
+                    hit[a] = (from[a] + t * (to[a] - from[a])).floor() as i32;
+                }
+                assert!(solid(hit), "round {round}: {from:?} sees {to:?}");
+            }
+        }
+    }
+    assert!(
+        proven > 100 && only_from_here > 100,
+        "{proven} {only_from_here}"
+    );
+}

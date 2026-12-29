@@ -34,6 +34,8 @@ const OPACITY_GRID_SIZE: usize = 1_024;
 const MAX_OCCLUSION_RAY_STEPS: usize = 512;
 const CAMERA_SUBCELL_SCALE: f64 = 4.0;
 const QUERY_BOUNDS_SCALE: f64 = 4.0;
+const CAMERA_REACH: f64 = 0.25;
+const MAX_BOB: f64 = 0.125;
 const TIMING_SAMPLE_CAPACITY: usize = 256;
 const PROOF_VALIDATION_TIMING_SAMPLE_STRIDE: u64 = 16;
 
@@ -705,7 +707,8 @@ impl PlaneWorkerScratch {
 }
 
 /// Non-blocking world occlusion for entity rendering.
-/// Hidden proofs require the exact camera and quantized bounds, and their
+/// Hidden proofs hold for every camera position within `CAMERA_REACH` of the
+/// tested one, view bobbing included, and for the exact quantized bounds; their
 /// chunks and rendered sections are revalidated. Fail-open visible results
 /// survive camera movement because they can only reduce culling.
 pub struct AsyncOcclusionCuller {
@@ -895,8 +898,6 @@ impl AsyncOcclusionCuller {
             .is_some_and(|stamp| !stamp.same_layout(self.stamp));
         if layout_changed {
             // Invalidate in-flight work in O(1) when the world layout changes.
-            // Hidden proofs are tied to the exact camera position; stale-camera
-            // results below are retained only as fail-open visibility.
             self.job_generation.fetch_add(1, Ordering::Relaxed);
         }
         self.query_cache_stamp = Some(self.stamp);
@@ -1049,15 +1050,13 @@ impl AsyncOcclusionCuller {
             .ok()
             .map(|index| &self.query_results[index]);
         let result = entry.and_then(|entry| {
-            // A hidden proof is only valid for the viewpoint that produced it.
-            // Bounds quantization does not compensate for camera parallax at an
-            // occluder, even when both camera positions share a sub-cell.
-            let camera_matches = entry.key.camera == key.camera;
-            let exact = camera_matches
-                && query_bounds_key(&entry.key) == query_bounds_key(key)
-                && entry.stamp.same_layout(self.stamp)
-                && (entry.proof.is_some()
-                    || entry.stamp.world_revision == self.stamp.world_revision);
+            let exact = entry.stamp.same_layout(self.stamp)
+                && if entry.proof.is_some() {
+                    cameras_within(CAMERA_REACH, entry.key.camera, key.camera)
+                } else {
+                    entry.key.camera == key.camera
+                        && entry.stamp.world_revision == self.stamp.world_revision
+                };
             let reusable_visible = entry.proof.is_none()
                 && entry.stamp == self.stamp
                 && self
@@ -1068,6 +1067,13 @@ impl AsyncOcclusionCuller {
                 (entry.proof.is_some(), entry.proof.as_ref())
             })
         });
+        if entry.is_some_and(|entry| {
+            result.is_some()
+                && entry.proof.is_some()
+                && !cameras_within(CAMERA_REACH * 0.5, entry.key.camera, key.camera)
+        }) {
+            self.queue(*key);
+        }
         let miss_reason = result.is_none().then(|| {
             cache_miss_reason(
                 entry,
@@ -1218,15 +1224,18 @@ impl AsyncOcclusionCuller {
 
     #[inline]
     fn cache_results_for_camera(&mut self, results: &mut CullResults, camera: [u64; 3]) {
-        if results.camera == camera {
-            self.cache_query_results(results);
-        } else {
-            // Even visible answers suppress a fresh query while their cache
-            // entry is live. Drop stale batches instead of sorting and merging
-            // results that cannot help this viewpoint.
+        // Even visible answers suppress a fresh query while their cache
+        // entry is live. Drop stale batches instead of sorting and merging
+        // results that cannot help this viewpoint.
+        if camera_cell(results.camera.map(f64::from_bits))
+            != camera_cell(camera.map(f64::from_bits))
+        {
             results.visible.clear();
+        }
+        if !cameras_within(CAMERA_REACH, results.camera, camera) {
             results.hidden.clear();
         }
+        self.cache_query_results(results);
     }
 
     fn cache_results(
@@ -1654,6 +1663,10 @@ fn query_priority(key: &CullKey) -> f64 {
     }
 }
 
+fn cameras_within(reach: f64, a: [u64; 3], b: [u64; 3]) -> bool {
+    (0..3).all(|axis| (f64::from_bits(a[axis]) - f64::from_bits(b[axis])).abs() <= reach)
+}
+
 fn camera_cell(camera: [f64; 3]) -> Option<[i32; 3]> {
     let [Some(x), Some(y), Some(z)] = camera.map(|value| {
         let cell = (value * CAMERA_SUBCELL_SCALE).floor();
@@ -1773,8 +1786,13 @@ fn cull_job_over<const GHOSTS: bool>(
             continue;
         }
         let remaining_before = remaining;
-        let is_hidden =
-            OcclusionCuller::occluded_with_budget(camera, &mut remaining, min, max, |pos| {
+        let is_hidden = OcclusionCuller::occluded_with_budget(
+            camera,
+            CAMERA_REACH + MAX_BOB,
+            &mut remaining,
+            min,
+            max,
+            |pos| {
                 let opaque = scratch.opacity_grid.opaque::<GHOSTS>(
                     &job.snapshot,
                     pos,
@@ -1784,7 +1802,8 @@ fn cull_job_over<const GHOSTS: bool>(
                     scratch.covered.push(pos);
                 }
                 opaque
-            });
+            },
+        );
         if !is_hidden && remaining_before != 0 && remaining == 0 {
             deferred_entities += 1;
             continue;

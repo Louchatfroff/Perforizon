@@ -41,7 +41,7 @@ fn ray_wall() -> (Arc<OcclusionSnapshot>, Vec<Arc<Chunk>>) {
 }
 
 #[test]
-fn hidden_cache_entries_require_the_same_camera_and_bounds() {
+fn hidden_cache_entries_require_a_near_camera_and_the_same_bounds() {
     let mut culler = AsyncOcclusionCuller::new().unwrap();
     culler.query_cache_camera_cell = Some([0; 3]);
     let bounds = Aabb::new(Vec3::new(8.0, -1.0, -1.0), Vec3::new(10.0, 1.0, 1.0));
@@ -70,12 +70,19 @@ fn hidden_cache_entries_require_the_same_camera_and_bounds() {
             .is_none()
     );
     culler.camera[0] = 0.01;
-    let same_subcell_camera = culler.query_entity_bounds(bounds).unwrap();
-    assert!(
-        culler
-            .query_result(&same_subcell_camera, QuerySource::EntityAabb)
-            .is_none()
-    );
+    let near_camera = culler.query_entity_bounds(bounds).unwrap();
+    assert!(matches!(
+        culler.query_result(&near_camera, QuerySource::EntityAabb),
+        Some((true, _))
+    ));
+    assert!(culler.queries.borrow().is_empty());
+    culler.camera[0] = 0.2;
+    let drifted_camera = culler.query_entity_bounds(bounds).unwrap();
+    assert!(matches!(
+        culler.query_result(&drifted_camera, QuerySource::EntityAabb),
+        Some((true, _))
+    ));
+    assert_eq!(*culler.queries.borrow(), [drifted_camera]);
     culler.camera[0] = 0.26;
     culler.query_cache_camera_cell = camera_cell(culler.camera);
     let moved_camera = culler.query_entity_bounds(bounds).unwrap();
@@ -84,6 +91,49 @@ fn hidden_cache_entries_require_the_same_camera_and_bounds() {
             .query_result(&moved_camera, QuerySource::EntityAabb)
             .is_none()
     );
+}
+
+#[test]
+fn a_far_entity_a_step_past_a_near_wall_edge_reveals_is_never_hidden() {
+    let hidden = |z: f64| {
+        let (snapshot, live) = snapshot::wall(None);
+        let camera = [3.2, 0.0, z];
+        let min = [40.0, -0.5, -0.5];
+        let max = [41.0, 0.5, 0.5];
+        let results = cull_job(
+            CullJob {
+                stamp: SnapshotKey {
+                    bottom_y: ColumnLayout::VANILLA.min_y(),
+                    ..Default::default()
+                },
+                snapshot_epoch: 0,
+                generation: 0,
+                snapshot: Arc::new(OcclusionSnapshot {
+                    chunks: snapshot,
+                    ghosts: Default::default(),
+                    opaque_states: Arc::from([false, true]),
+                }),
+                queries: vec![CullKey {
+                    camera: camera.map(f64::to_bits),
+                    min: min.map(f64::to_bits),
+                    max: max.map(f64::to_bits),
+                }],
+                clear_visible: Vec::new(),
+                hidden: Vec::new(),
+                rays_filtered: false,
+            },
+            &AtomicU64::new(0),
+            &mut PlaneWorkerScratch::default(),
+        );
+        drop(live);
+        let from_here = OcclusionCuller::new(camera, 8_192).occluded(min, max, |p| {
+            p[0] == 4 && (-1..=0).contains(&p[1]) && (-1..=0).contains(&p[2])
+        });
+        (from_here, results.hidden.len())
+    };
+    assert_eq!(hidden(0.0), (true, 1));
+    assert_eq!(hidden(0.9), (true, 0));
+    assert_eq!(hidden(1.15), (false, 0));
 }
 
 #[test]

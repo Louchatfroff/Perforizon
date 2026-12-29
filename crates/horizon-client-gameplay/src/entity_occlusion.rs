@@ -271,9 +271,6 @@ impl EntityOcclusion {
                         EntityCullDecision::CheckVertices
                     };
                 };
-                if !culler.camera_is_stationary() {
-                    return EntityCullDecision::CheckVertices;
-                }
                 let Some(query) = culler.query_entity_bounds(bounds) else {
                     return EntityCullDecision::CheckVertices;
                 };
@@ -332,7 +329,7 @@ impl EntityOcclusion {
             EntityCullingMode::Synchronous => host.entity_hidden_sync(vertices, start, bounds),
             EntityCullingMode::Asynchronous => {
                 if let Some(culler) = &self.asynchronous {
-                    if !culler.camera_is_stationary() {
+                    if bounds.is_none() && !culler.camera_is_stationary() {
                         return false;
                     }
                     let Some(query) = (match bounds {
