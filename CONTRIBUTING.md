@@ -110,9 +110,8 @@ LGPL adds permissions to the GNU GPL version 3, whose text is in [LICENSES/GPL-3
 you contribute is under the same licence. Code merged before the move from MIT stays available under the MIT licence
 ([LICENSES/MIT.txt](LICENSES/MIT.txt)).
 
-Perforizon adds code under the GNU GPL version 3: `crates/horizon-bedrock` and each file whose header says
-`SPDX-License-Identifier: GPL-3.0-only`. Its programs and packages are therefore distributed under the GPL version 3
-([NOTICE](NOTICE)). Do not send these files to Horizon.
+One crate is an exception: `crates/horizon-bedrock` is under the Functional Source License
+([FSL-1.1-MIT](crates/horizon-bedrock/LICENSE.md)).
 
 Code taken from another project must be under a licence the LGPL-3.0 accepts, such as MIT, BSD, ISC, zlib,
 Apache-2.0, MPL-2.0, LGPL-3.0 or LGPL-2.1-or-later. It keeps its copyright line and licence notice, and gets an entry
