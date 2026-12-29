@@ -361,11 +361,16 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use crate::game::native_entity_refs::tests::with_game;
+    use horizon_client::chunk::Chunk;
+    use std::sync::Arc;
 
     #[test]
     #[ignore = "daily"]
     fn a_wall_hides_the_tnt_countdown() {
         with_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
             let (eye, tnt) = ([0.5, 101.6, 0.5], [8.5, 100.49, 0.5]);
             assert!(game.pvp_sees(eye, tnt));
             let stone = game

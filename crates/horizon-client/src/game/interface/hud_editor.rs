@@ -88,18 +88,28 @@ impl Game<'_> {
             self.capture(true);
         }
     }
+    pub(super) fn stopwatch_key_press(&mut self, name: &str) -> bool {
+        let pvp = &self.settings.extras.pvp;
+        if self.screen != Screen::Playing
+            || name == "key.keyboard.unknown"
+            || !pvp.hud.stopwatch
+            || pvp.stopwatch_key != name
+        {
+            return false;
+        }
+        let now = self.started.elapsed().as_secs_f64();
+        self.pvp.stopwatch.press(now);
+        true
+    }
     /// The editor key, from the game.
     pub(super) fn hud_editor_key_press(&mut self, name: &str) -> bool {
         if self.screen != Screen::Playing || name == "key.keyboard.unknown" {
             return false;
         }
-        let pvp = &self.settings.extras.pvp;
-        if pvp.hud.stopwatch && pvp.stopwatch_key == name {
-            let now = self.started.elapsed().as_secs_f64();
-            self.pvp.stopwatch.press(now);
+        if name.starts_with("key.mouse") && self.stopwatch_key_press(name) {
             return true;
         }
-        if pvp.editor_key != name {
+        if self.settings.extras.pvp.editor_key != name {
             return false;
         }
         self.open_hud_editor(false);

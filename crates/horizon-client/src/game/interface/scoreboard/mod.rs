@@ -1296,11 +1296,11 @@ impl Game<'_> {
                 let [x0, y0, x1, y1] = slot.bounds.map(|n| n as f32);
                 batch.clip_since(mark, x0, y0, x1, y1);
             }
-            if numbers && !canceled && slot.player.latency >= 0 {
-                let ms = slot.player.latency.to_string();
+            let ms = slot.player.latency.to_string();
+            let x = slot.bounds[2] as f32 - HudBatch::text_width(atlas, &ms);
+            if numbers && !canceled && slot.player.latency >= 0 && x >= slot.bounds[0] as f32 {
                 let [a, r, g, b] =
                     horizon_client::pvp::ping_colour(slot.player.latency).to_be_bytes();
-                let x = slot.bounds[2] as f32 - HudBatch::text_width(atlas, &ms);
                 let colour = horizon_client::hud::rgba(r, g, b, a);
                 batch.text(atlas, &ms, x, slot.bounds[1] as f32, colour, true);
                 canceled = true;

@@ -247,7 +247,7 @@ Set in `pvp/assist.rs`, read by the engine from `Look::overlays`.
 | Hide scoreboard numbers | `hideScoreboardNumbers` | The sidebar's plain numbers are left out and the box narrows. A text the server puts in their place stays. |
 | Hide titles, Small titles | `hideTitles`, `smallTitles` | Titles and subtitles are not drawn, or are at half size. The action bar does not change. |
 | Hide boss bars, Small boss bars | `hideBossBars`, `smallBossBars` | Boss bars are not drawn, or are at half size. |
-| Ping numbers in the player list | `tabPing` | The latency in milliseconds in place of the bars: green below 150, yellow below 300, then red. A mod that draws the column itself comes first. |
+| Ping numbers in the player list | `tabPing` | The latency in milliseconds in place of the bars: green below 150, yellow below 300, then red. The bars stay where the number does not fit. A mod that draws the column itself comes first. |
 
 ## PvP preset
 
