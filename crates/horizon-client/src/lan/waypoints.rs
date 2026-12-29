@@ -46,7 +46,7 @@ impl Sent {
             Self::Packet(p) => match p.try_encode() {
                 Ok(body) => Some(body.into()),
                 Err(error) => {
-                    eprintln!("[lan] send refused: {error}");
+                    log::warn!("[lan] send refused: {error}");
                     None
                 }
             },

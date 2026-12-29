@@ -14,7 +14,7 @@ impl Game<'_> {
         if let Err(error) = horizon_client::crash::contain(|| {
             self.native_on_block_exploded(pos, state, block_entity, explosion);
         }) {
-            eprintln!("on_block_exploded callback failed: {error}");
+            log::warn!("on_block_exploded callback failed: {error}");
         }
     }
 }

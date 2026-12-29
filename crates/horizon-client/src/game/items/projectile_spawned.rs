@@ -163,7 +163,7 @@ impl Game<'_> {
                 if !requirements_supported(&conditional["requirements"])
                     || !valid_ranges(&conditional["effect"])
                 {
-                    eprintln!(
+                    log::warn!(
                         "projectile_spawned refused enchantment {enchantment}: unsupported requirement context or invalid level-value range"
                     );
                     continue;

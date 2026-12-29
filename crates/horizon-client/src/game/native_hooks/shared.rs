@@ -2285,9 +2285,9 @@ pub(super) const BLOCK_CONTACT_HOOKS: horizon_client::block_contact::Hooks =
             }));
             if let Err(payload) = fired {
                 if let Some(text) = payload.downcast_ref::<&str>() {
-                    eprintln!("an entity_inside part panicked at {text:?}");
+                    log::warn!("an entity_inside part panicked at {text:?}");
                 } else if let Some(text) = payload.downcast_ref::<String>() {
-                    eprintln!("an entity_inside part panicked at {text:?}");
+                    log::warn!("an entity_inside part panicked at {text:?}");
                 }
             }
         },
