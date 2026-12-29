@@ -2140,7 +2140,12 @@ impl Game<'_> {
                 "present_mode": format!("{:?}", r.config.present_mode),
                 "input_latency_ms": horizon_client::latency::summary()
                     .filter(|_| self.settings.horizon.latency_hud)
-                    .map(|(average, worst)| json!({ "average": average, "worst": worst })),
+                    .map(latency_json),
+                "screen_latency_ms": horizon_client::latency::screen_summary()
+                    .filter(|_| self.settings.horizon.latency_hud)
+                    .map(latency_json),
+                "low_latency": self.settings.horizon.low_latency.name(),
+                "low_latency_paced": r.latency_paced(),
                 "msaa_requested": r.msaa_requested(),
                 "msaa_samples": r.msaa_samples(),
                 "drawn_sections": r.drawn_sections,
@@ -2330,6 +2335,12 @@ impl Game<'_> {
         status
     }
 }
+
+fn latency_json(s: horizon_client::latency::Summary) -> Value {
+    json!({ "average": s.average, "worst": s.worst, "median": s.median, "p99": s.p99 })
+}
+
+
 
 /// PCI vendor IDs of the GPU makers players have (Apple's is wgpu's Metal value).
 fn vendor_name(id: u32) -> String {
