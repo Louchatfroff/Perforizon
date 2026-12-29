@@ -31,6 +31,8 @@ pub mod process_memory;
 pub mod profile;
 #[cfg(target_os = "linux")]
 pub mod sampler;
+#[cfg(windows)]
+pub mod raw_mouse;
 pub mod server_core;
 pub mod sizing;
 pub mod stack_dump;

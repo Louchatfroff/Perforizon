@@ -3,9 +3,36 @@
 //! without it a compositor may clip or tone-map everything above 1.0 (80 nits)
 //! of an scRGB swapchain.
 
+#[cfg(not(target_vendor = "apple"))]
+pub mod low_latency;
 pub mod vulkan_interop;
 #[cfg(target_os = "linux")]
 pub mod wayland;
+
+#[cfg(target_vendor = "apple")]
+pub mod low_latency {
+    use std::time::Instant;
+
+    pub fn forget(_: &wgpu::Device) {}
+    pub fn configure(
+        device: &wgpu::Device,
+        surface: &wgpu::Surface<'_>,
+        config: &wgpu::SurfaceConfiguration,
+    ) {
+        surface.configure(device, config);
+    }
+    pub fn sleep(_: &wgpu::Device, _: Option<bool>) -> bool {
+        false
+    }
+    pub fn drawing(_: &wgpu::Device) {}
+    pub fn presenting(
+        _: &wgpu::Device,
+        _: &wgpu::Surface<'_>,
+        _: Option<(Instant, fn(Instant))>,
+    ) {
+    }
+    pub fn presented(_: &wgpu::Device) {}
+}
 
 /// Opens a Vulkan device with `VK_EXT_hdr_metadata` too, when the GPU offers
 /// it, so [`set_metadata`] can tell the compositor the real peak brightness.

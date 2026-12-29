@@ -831,6 +831,8 @@ impl ApplicationHandler for Split<'_> {
         if self.host.window.is_none() {
             return self.host.about_to_wait(event_loop);
         }
+        #[cfg(windows)]
+        super::window_handler::deliver_raw_motion(self, event_loop);
         let on = self.host.settings.extras.splitscreen || self.forced;
         // Only splitscreen places windows on monitors. Listing them is a round trip to the
         // window server (macOS: 0.1-0.3 ms, more on a busy machine), so not every frame.

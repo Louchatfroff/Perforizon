@@ -348,6 +348,10 @@ impl Game<'_> {
             self.captured = false;
             self.capture_mode = None;
         }
+        #[cfg(windows)]
+        if was_grabbed != self.captured {
+            let _ = horizon_threads::raw_mouse::take();
+        }
         // MouseHandler.grabMouse and releaseMouse: the mouse position is
         // the window's centre whenever the pointer's grab state changes, so
         // a screen opened from gameplay starts with the cursor in the middle

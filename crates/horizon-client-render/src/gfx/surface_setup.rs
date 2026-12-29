@@ -280,8 +280,11 @@ pub(super) async fn open_adapter(
     #[cfg(not(target_vendor = "apple"))]
     let opened = match info.backend {
         wgpu::Backend::Vulkan => {
-            let extra = crate::render_slots::vulkan_device::collect_once().device_extensions();
-            horizon_hdr::vulkan_interop::open_vulkan_device_with_extensions(adapter, &desc, extra)
+            let mut extra = crate::render_slots::vulkan_device::collect_once()
+                .device_extensions()
+                .to_vec();
+            extra.extend(crate::latency::device_extensions(adapter));
+            horizon_hdr::vulkan_interop::open_vulkan_device_with_extensions(adapter, &desc, &extra)
         }
         _ => None,
     };

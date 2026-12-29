@@ -526,7 +526,7 @@ pub(super) fn argument_type(node: &Value, arguments: &CommandArguments) -> ArgTy
                 let Ok(results) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     suggest.suggest(sender.as_ref(), prefix)
                 })) else {
-                    eprintln!("mod command argument completer panicked");
+                    log::warn!("mod command argument completer panicked");
                     return Vec::new();
                 };
                 // Suggestions use STRING_UTF8 (Java UTF-16 length). Tooltips are
@@ -544,7 +544,7 @@ pub(super) fn argument_type(node: &Value, arguments: &CommandArguments) -> ArgTy
                                 > 65535
                         })
                 }) {
-                    eprintln!("mod command argument completion exceeds the protocol string limit");
+                    log::warn!("mod command argument completion exceeds the protocol string limit");
                     return Vec::new();
                 }
                 results
@@ -554,7 +554,7 @@ pub(super) fn argument_type(node: &Value, arguments: &CommandArguments) -> ArgTy
                         // player's text cannot hold is refused by name instead of panicking where
                         // the chat applies the range.
                         if let Some(refusal) = suggestion_refusal(&kind_id, prefix, &suggestion) {
-                            eprintln!("{refusal}");
+                            log::warn!("{refusal}");
                             return None;
                         }
                         Some(horizon_client::command::CustomSuggestion {

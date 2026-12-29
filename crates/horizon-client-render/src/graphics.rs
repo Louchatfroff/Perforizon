@@ -326,6 +326,41 @@ impl GraphicsApi {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum LowLatencyMode {
+    #[default]
+    Off,
+    Queue,
+    On,
+    Boost,
+}
+impl LowLatencyMode {
+    pub const ALL: [Self; 4] = [Self::Off, Self::Queue, Self::On, Self::Boost];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Queue => "queue",
+            Self::On => "on",
+            Self::Boost => "boost",
+        }
+    }
+    fn parse(s: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|m| m.name() == s)
+            .unwrap_or_default()
+    }
+    pub fn paced(self) -> Option<bool> {
+        match self {
+            Self::Off | Self::Queue => None,
+            Self::On => Some(false),
+            Self::Boost => Some(true),
+        }
+    }
+}
+
+
+
 /// What the frame limiter does in the last half millisecond before a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Pacing {
@@ -1081,6 +1116,8 @@ pub struct Graphics {
     /// and no preset sets it.
     pub parallel_tick: ParallelTickMode,
     pub latency_hud: bool,
+    pub low_latency: LowLatencyMode,
+    pub buffered_raw_input: bool,
     pub overlay: Overlay,
     /// World resolution as a percentage of the window's (50..=200).
     pub resolution_scale: u32,
@@ -1180,6 +1217,8 @@ impl Default for Graphics {
             cave_culling: true,
             gpu_culling: GpuCullingMode::Off,
             latency_hud: false,
+            low_latency: LowLatencyMode::Off,
+            buffered_raw_input: false,
             entity_culling: EntityCullingMode::Off,
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
@@ -1372,6 +1411,8 @@ impl Graphics {
                 "weather" => g.weather = flag(g.weather),
                 "animatedTextures" => g.animated_textures = flag(g.animated_textures),
                 "latencyHud" => g.latency_hud = flag(g.latency_hud),
+                "lowLatency" => g.low_latency = LowLatencyMode::parse(value),
+                "bufferedRawInput" => g.buffered_raw_input = flag(g.buffered_raw_input),
                 "ditherCutoutMips" => g.dither_cutout_mips = flag(g.dither_cutout_mips),
                 "simpleDistantChunks" => {
                     let chunks = number(g.simple_distant_chunks);
@@ -1590,6 +1631,11 @@ impl Graphics {
         }
         text += &format!("msaa4x:{}\n", bool_text(self.msaa4x));
         text += &format!("latencyHud:{}\n", bool_text(self.latency_hud));
+        text += &format!("lowLatency:{}\n", self.low_latency.name());
+        text += &format!(
+            "bufferedRawInput:{}\n",
+            bool_text(self.buffered_raw_input)
+        );
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
         text
     }
@@ -1945,6 +1991,8 @@ mod tests {
             cave_culling: false,
             gpu_culling: GpuCullingMode::On,
             latency_hud: true,
+            low_latency: LowLatencyMode::Boost,
+            buffered_raw_input: true,
             entity_culling: EntityCullingMode::Synchronous,
             entity_culling_precheck: 128,
             particle_culling: ParticleCullingMode::Asynchronous,

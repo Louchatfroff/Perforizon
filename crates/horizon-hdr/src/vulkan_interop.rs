@@ -313,10 +313,16 @@ pub fn open_vulkan_device_with_extensions(
     // Vulkan requires the feature wherever the extension is offered.
     let mut addresses =
         ash::vk::PhysicalDeviceBufferDeviceAddressFeatures::default().buffer_device_address(true);
+    let mut present_id = ash::vk::PhysicalDevicePresentIdFeaturesKHR::default().present_id(true);
+    let mut present_wait =
+        ash::vk::PhysicalDevicePresentWaitFeaturesKHR::default().present_wait(true);
     let open = {
         let mut addresses = Some(&mut addresses);
         // Safety: only read and opened from here; dropped before wgpu takes ownership.
         let hal = unsafe { adapter.as_hal::<Vulkan>() }?;
+        let features = crate::low_latency::features(&hal);
+        let mut present_id = Some(&mut present_id).filter(|_| features.present_id);
+        let mut present_wait = Some(&mut present_wait).filter(|_| features.present_wait);
         let instance = hal.shared_instance().raw_instance();
         // Safety: the adapter's own physical device on its own instance.
         let props =
@@ -369,6 +375,18 @@ pub fn open_vulkan_device_with_extensions(
                             {
                                 let info = std::mem::take(args.create_info);
                                 *args.create_info = info.push_next(addresses);
+                            }
+                            if *cstr == ash::khr::present_id::NAME
+                                && let Some(present_id) = present_id.take()
+                            {
+                                let info = std::mem::take(args.create_info);
+                                *args.create_info = info.push_next(present_id);
+                            }
+                            if *cstr == ash::khr::present_wait::NAME
+                                && let Some(present_wait) = present_wait.take()
+                            {
+                                let info = std::mem::take(args.create_info);
+                                *args.create_info = info.push_next(present_wait);
                             }
                         }
                     },

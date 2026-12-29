@@ -9,6 +9,19 @@ pub(super) enum ClientQuit {
     ShuttingDown,
 }
 
+#[cfg(windows)]
+pub(super) fn deliver_raw_motion(app: &mut impl ApplicationHandler, event_loop: &ActiveEventLoop) {
+    if let Some(delta) = horizon_threads::raw_mouse::take() {
+        app.device_event(
+            event_loop,
+            DeviceId::dummy(),
+            DeviceEvent::MouseMotion { delta },
+        );
+    }
+}
+
+
+
 impl Game<'_> {
     /// Record the request without saving or entering other mod hooks from this hook.
     pub(super) fn request_client_quit(&self) -> bool {
@@ -709,6 +722,9 @@ impl Game<'_> {
                     input_trace::InputOrigin::Game,
                 );
             } else {
+                if let Some(r) = &mut self.renderer {
+                    r.pace_latency();
+                }
                 w.request_redraw();
             }
         } else if self.options.headless {
@@ -850,6 +866,10 @@ impl ApplicationHandler for Game<'_> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        #[cfg(windows)]
+        if matches!(event, WindowEvent::RedrawRequested) {
+            deliver_raw_motion(self, event_loop);
+        }
         // ios: fingers drive the touch controls (game/interface/touch_input.rs).
         #[cfg(target_os = "ios")]
         if let WindowEvent::Touch(touch) = event {
@@ -984,6 +1004,8 @@ impl ApplicationHandler for Game<'_> {
         }
     }
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(windows)]
+        deliver_raw_motion(self, event_loop);
         self.idle(event_loop);
     }
     /// The application is ending. On macOS, Quit (Cmd+Q) ends it through

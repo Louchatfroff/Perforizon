@@ -38,6 +38,14 @@ The raw injection schema in `crates/horizon-mod-package/src/manifest.rs` is adap
 Copyright (c) 2026 levzzz, under the MIT license
 (`crates/horizon-mod-package/HORIZON_MIXINS_LICENSE`).
 
+## Ixeris
+
+`crates/horizon-threads/src/raw_mouse.rs` is translated from `RawInputHandlerGlfwWin32.java`
+(`handleRawInput`, `processRawInputBuffer`, `processCursor`) of
+[Ixeris](https://github.com/decce6/Ixeris) 4.7.1, at commit
+[e8a9ebee34ec](https://github.com/decce6/Ixeris/tree/e8a9ebee34ec5c9c420e070e888b5d500d744833),
+copyright decce, under the LGPL-3.0-only license (`LICENSES/LGPL-3.0.txt`).
+
 ## Code removed for its license
 
 Horizon once shipped three pieces of code under MIT that came from projects whose licenses don't allow that. All

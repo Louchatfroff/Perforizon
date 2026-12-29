@@ -46,6 +46,7 @@ pub(super) fn wait(
 /// wgpu, as long as it takes. A driver that never finishes ends the game with a
 /// crash report and the world saved, as one that hangs at the start does.
 pub(super) fn before_surface_change(device: &wgpu::Device) {
+    horizon_hdr::low_latency::forget(device);
     if cut_short(device) && wait(device, None, None).is_err() {
         let message = format!(
             "the graphics driver stopped answering: the GPU did not finish its work in {:?}. \

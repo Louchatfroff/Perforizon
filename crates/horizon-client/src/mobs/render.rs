@@ -3196,7 +3196,7 @@ pub fn report_unknown_hidden_part(kind: &str, name: &str) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if reports.get_or_insert_default().first(kind, name) {
-        eprintln!("mob {kind}: unknown hidden part {name}");
+        log::warn!("mob {kind}: unknown hidden part {name}");
     }
 }
 

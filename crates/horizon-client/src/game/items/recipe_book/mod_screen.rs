@@ -157,7 +157,7 @@ impl Game<'_> {
                     .native_screen_block()
                     .or_else(|| self.native_screen_menu())
                 {
-                    eprintln!(
+                    log::warn!(
                         "{}",
                         layout::refusal(
                             owner,

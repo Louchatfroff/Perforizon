@@ -1444,7 +1444,7 @@ impl Guest {
         }
         match packet.try_encode() {
             Ok(body) => self.sender.send(body),
-            Err(error) => eprintln!("[lan] send refused: {error}"),
+            Err(error) => log::warn!("[lan] send refused: {error}"),
         }
     }
     /// Whether the guest's play epoch has attachment sync negotiated (a vanilla client never

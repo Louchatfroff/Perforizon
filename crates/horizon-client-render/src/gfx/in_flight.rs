@@ -3,6 +3,16 @@
 //! screenshot's copy.
 
 use super::{Renderer, ScreenshotRequest, copy_frame, gpu_wait, submit};
+use crate::graphics::LowLatencyMode;
+use horizon_hdr::low_latency;
+
+fn frames_ahead(mode: LowLatencyMode, paced: bool) -> usize {
+    if mode == LowLatencyMode::Off || paced {
+        2
+    } else {
+        1
+    }
+}
 
 impl Drop for Renderer {
     fn drop(&mut self) {
@@ -79,6 +89,50 @@ impl Renderer {
             }
         }
     }
+    pub fn set_low_latency(&mut self, mode: LowLatencyMode) {
+        self.low_latency = mode;
+    }
+
+    pub fn latency_paced(&self) -> bool {
+        self.latency_paced
+    }
+
+    pub fn pace_latency(&mut self) {
+        let boost = self.low_latency.paced().filter(|_| {
+            self.surface.is_some()
+                && self.frame_export.is_none()
+                && !self.frame_gen.on
+                && !crate::render_slots::frame_generation::is_installed()
+        });
+        if boost.is_none() && !self.latency_paced {
+            return;
+        }
+        self.queue.wait();
+        self.latency_paced = low_latency::sleep(&self.device, boost);
+    }
+
+    pub(super) fn number_present(&self, input: Option<std::time::Instant>) {
+        if (self.latency_paced || input.is_some())
+            && let Some(surface) = &self.surface
+        {
+            self.queue.wait();
+            let input = input.map(|at| (at, crate::latency::shown as fn(std::time::Instant)));
+            low_latency::presenting(&self.device, surface, input);
+        }
+    }
+
+    pub(super) fn present_here(
+        &self,
+        frame: wgpu::SurfaceTexture,
+        input: Option<std::time::Instant>,
+    ) {
+        self.number_present(input);
+        self.queue.present(frame);
+        if self.latency_paced {
+            low_latency::presented(&self.device);
+        }
+    }
+
     /// No swapchain paces offscreen frames: keep two on the GPU at most.
     pub fn wait_in_flight(&mut self) {
         self.land_frame();
@@ -98,7 +152,7 @@ impl Renderer {
         self.config.present_mode != wgpu::PresentMode::Fifo
     }
     pub(super) fn wait_frames(&mut self) {
-        while self.in_flight.len() > 2 {
+        while self.in_flight.len() > frames_ahead(self.low_latency, self.latency_paced) {
             let index = self.in_flight.pop_front();
             let _ = self.device.poll(wgpu::PollType::Wait {
                 submission_index: index,
@@ -151,5 +205,19 @@ impl Renderer {
                 )
             })
             .unwrap_or_else(|| texture.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_short_queue_keeps_one_frame_ahead() {
+        assert_eq!(frames_ahead(LowLatencyMode::Off, false), 2);
+        assert_eq!(frames_ahead(LowLatencyMode::Queue, false), 1);
+        assert_eq!(frames_ahead(LowLatencyMode::On, false), 1);
+        assert_eq!(frames_ahead(LowLatencyMode::On, true), 2);
+        assert_eq!(frames_ahead(LowLatencyMode::Boost, true), 2);
     }
 }
