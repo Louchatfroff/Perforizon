@@ -2,7 +2,7 @@
 name = "horizon-bedrock"
 version = "0.1.0"
 edition = "2024"
-license = "FSL-1.1-MIT"
+license = "GPL-3.0-only"
 description = "Lets Bedrock friends join a Horizon world through companion processes (Geyser Standalone and an Xbox friends broadcaster), with Floodgate-style identities, diagnostics and a connection log"
 
 [dependencies]

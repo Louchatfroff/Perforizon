@@ -21,6 +21,6 @@ Verify your download
     Get-FileHash horizon-client.exe -Algorithm SHA256
 
 Licence
-  NOTICE.txt and the LICENSES folder have the details.
+  GNU GPL, version 3 (LICENSE). NOTICE.txt has the details.
 
 Source and releases: https://github.com/Louchatfroff/Perforizon

@@ -142,8 +142,8 @@ will not start" lines).
 
 ## Licences
 
-This crate is under the Functional Source License 1.1 with MIT as the future licence ([LICENSE.md](LICENSE.md),
-`FSL-1.1-MIT`). The rest of the repository keeps its own licence, the LGPL-3.0-or-later.
+This crate is under the GNU General Public License, version 3 only
+([LICENSES/GPL-3.0.txt](../../LICENSES/GPL-3.0.txt), `GPL-3.0-only`).
 
 Geyser and Floodgate are MIT; their formats were reimplemented here, with no code copied. The broadcaster is
 GPL-3.0 and only run as a separate program installed by the user; see "The GPL boundary" above. Geyser's own

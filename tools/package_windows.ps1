@@ -30,8 +30,7 @@ Copy-Item (Join-Path $Root "packaging\windows\PERFORIZON-README.txt") (Join-Path
 Copy-Item (Join-Path $Root "NOTICE") (Join-Path $Stage "NOTICE.txt")
 Copy-Item (Join-Path $Root "THIRD_PARTY_NOTICES.md") $Stage
 Copy-Item (Join-Path $Root "LICENSES") $Stage -Recurse
-Copy-Item (Join-Path $Root "LICENSE") (Join-Path $Stage "LICENSES\LGPL-3.0.txt")
-Copy-Item (Join-Path $Root "crates\horizon-bedrock\LICENSE.md") (Join-Path $Stage "LICENSES\FSL-1.1-MIT-horizon-bedrock.md")
+Copy-Item (Join-Path $Root "LICENSE") $Stage
 
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Lines = Get-ChildItem $Stage -File -Recurse | Sort-Object FullName | ForEach-Object {

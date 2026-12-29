@@ -105,13 +105,13 @@ exact random calls. It has to work together with normal Minecraft:
 
 ## Licence
 
-Horizon is under the GNU Lesser General Public License, version 3 or any later version ([LICENSE](LICENSE)). The
+Horizon is under the GNU Lesser General Public License, version 3 or any later version ([LICENSES/LGPL-3.0.txt](LICENSES/LGPL-3.0.txt)). The
 LGPL adds permissions to the GNU GPL version 3, whose text is in [LICENSES/GPL-3.0.txt](LICENSES/GPL-3.0.txt). What
 you contribute is under the same licence. Code merged before the move from MIT stays available under the MIT licence
 ([LICENSES/MIT.txt](LICENSES/MIT.txt)).
 
-One crate is an exception: `crates/horizon-bedrock` is under the Functional Source License
-([FSL-1.1-MIT](crates/horizon-bedrock/LICENSE.md)).
+Perforizon as a whole is under the GNU GPL version 3 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Its own code is GPL-3.0-only;
+the files that come from Horizon stay under the LGPL.
 
 Code taken from another project must be under a licence the LGPL-3.0 accepts, such as MIT, BSD, ISC, zlib,
 Apache-2.0, MPL-2.0, LGPL-3.0 or LGPL-2.1-or-later. It keeps its copyright line and licence notice, and gets an entry

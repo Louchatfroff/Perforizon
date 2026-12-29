@@ -1,12 +1,14 @@
 Perforizon
 A fork of Horizon (https://github.com/horizon-rust/horizon)
 
-- Files that come from Horizon, and the files of Perforizon that name no other
-  licence: GNU LGPL, version 3 or later (LICENSE). Code merged before Horizon
-  moved from MIT is also available under the MIT licence (LICENSES/MIT.txt).
-- crates/horizon-bedrock: Functional Source License, FSL-1.1-MIT
-  (crates/horizon-bedrock/LICENSE.md).
-- Dependencies and adapted code keep their own licences
-  (THIRD_PARTY_NOTICES.md).
-
+Perforizon, its programs and its packages are released under the GNU General
+Public License, version 3 (LICENSE).
 The source is at https://github.com/Louchatfroff/Perforizon.
+
+- Code written for Perforizon, crates/horizon-bedrock included: GNU GPL,
+  version 3 only.
+- Files that come from Horizon stay under the GNU LGPL, version 3 or later
+  (LICENSES/LGPL-3.0.txt). Code merged before Horizon moved from MIT is also
+  available under the MIT licence (LICENSES/MIT.txt).
+- Dependencies and adapted code keep their own licences and copyright notices
+  (THIRD_PARTY_NOTICES.md).
