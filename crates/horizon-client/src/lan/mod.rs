@@ -13,6 +13,7 @@ pub use advancements::ServerAdvancements;
 pub mod anticheat;
 pub mod arrivals;
 pub mod attributes;
+pub mod bedrock_login;
 mod biome_resend;
 mod body;
 pub mod border;

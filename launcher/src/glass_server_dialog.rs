@@ -222,6 +222,7 @@ impl Launcher {
         let icons = c.icons.clone();
         let (mode, difficulty, max) = (c.mode, c.difficulty, c.max_players);
         let (friends_only, check, friends) = (c.friends_only, c.check_accounts, c.friends.clone());
+        let (bedrock_friends, ngrok) = (c.bedrock_friends, c.ngrok);
         let creating = self.servers.creating;
         // The mockup's `clamp(1.6rem, 2.4vw, 2.1rem)`.
         let size = (self.window_width * 0.024).clamp(25.6, 33.6);
@@ -553,6 +554,25 @@ impl Launcher {
                     .on_click(set(cx, |c| c.check_accounts = !c.check_accounts)),
             );
 
+        let bedrock_switch = switch("create-bedrock", bedrock_friends, &t)
+            .on_click(set(cx, |c| c.bedrock_friends = !c.bedrock_friends));
+        let ngrok_switch =
+            switch("create-ngrok", ngrok, &t).on_click(set(cx, |c| c.ngrok = !c.ngrok));
+        let internet = div()
+            .flex()
+            .flex_col()
+            .child(self.toggle_row(
+                "Bedrock friends",
+                tr("Friends on Bedrock Edition can join. They sign in with Microsoft.").into(),
+                bedrock_switch,
+            ))
+            .child(self.toggle_row(
+                "ngrok tunnel",
+                tr("Gives friends a public address. Save your ngrok token on the server page after you create it.")
+                    .into(),
+                ngrok_switch,
+            ));
+
         let body = div()
             .id("create-body")
             .flex()
@@ -572,7 +592,12 @@ impl Launcher {
             .child(section(tr("Game mode").into(), None, modes))
             .child(numbers)
             .child(section(tr("Who can join").into(), None, who))
-            .child(accounts);
+            .child(accounts)
+            .child(section(
+                tr("Friends over the internet").into(),
+                None,
+                internet,
+            ));
         div()
             .flex()
             .flex_col()

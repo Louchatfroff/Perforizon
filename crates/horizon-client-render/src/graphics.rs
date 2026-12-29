@@ -1079,6 +1079,7 @@ pub struct Graphics {
     /// Parallel Tick (Performance graphics, beside Worker Threads): applies from the next tick,
     /// and no preset sets it.
     pub parallel_tick: ParallelTickMode,
+    pub latency_hud: bool,
     pub overlay: Overlay,
     /// World resolution as a percentage of the window's (50..=200).
     pub resolution_scale: u32,
@@ -1177,6 +1178,7 @@ impl Default for Graphics {
             lod_disk_cache_mib: LOD_DISK_CACHE_DEFAULT_MIB,
             cave_culling: true,
             gpu_culling: GpuCullingMode::Off,
+            latency_hud: false,
             entity_culling: EntityCullingMode::Off,
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
@@ -1366,6 +1368,7 @@ impl Graphics {
                 "fog" => g.fog = flag(g.fog),
                 "weather" => g.weather = flag(g.weather),
                 "animatedTextures" => g.animated_textures = flag(g.animated_textures),
+                "latencyHud" => g.latency_hud = flag(g.latency_hud),
                 "ditherCutoutMips" => g.dither_cutout_mips = flag(g.dither_cutout_mips),
                 "simpleDistantChunks" => {
                     let chunks = number(g.simple_distant_chunks);
@@ -1579,6 +1582,7 @@ impl Graphics {
             text += &format!("lodDiskCacheMiB:{}\n", self.lod_disk_cache_mib);
         }
         text += &format!("msaa4x:{}\n", bool_text(self.msaa4x));
+        text += &format!("latencyHud:{}\n", bool_text(self.latency_hud));
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
         text
     }
@@ -1920,6 +1924,7 @@ mod tests {
             lod_disk_cache_mib: 2048,
             cave_culling: false,
             gpu_culling: GpuCullingMode::On,
+            latency_hud: true,
             entity_culling: EntityCullingMode::Synchronous,
             entity_culling_precheck: 128,
             particle_culling: ParticleCullingMode::Asynchronous,

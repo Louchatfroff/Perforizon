@@ -74,6 +74,7 @@ members = [
     "crates/horizon-perf",
     "crates/horizon-perf-share",
     "crates/horizon-friends",
+    "crates/horizon-bedrock",
     "crates/horizon-relay",
     "crates/horizon-mod-package",
     "crates/horizon-mod-wasm",

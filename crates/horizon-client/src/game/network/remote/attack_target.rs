@@ -22,6 +22,7 @@ impl Game<'_> {
             );
             self.remote_sweep_event(&kind, true);
             self.pvp_attacked(id, distance);
+            self.pvp_predict_hit(id, index);
             self.remote_player_attack(index);
         } else {
             self.send(S::Attack(play::Attack { id }));
@@ -49,6 +50,7 @@ impl Game<'_> {
                     self.remote_attacker_extra_knockback();
                 }
             }
+            self.pvp_crystal_struck(id);
         }
         self.reset_attack_strength();
         true

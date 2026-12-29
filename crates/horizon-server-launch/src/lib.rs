@@ -231,6 +231,9 @@ pub fn command_with_transfers(
     if let Some(transfers) = transfers {
         command.arg("--transfers").arg(transfers);
     }
+    if let Ok(config) = config::Config::load(&dir) {
+        command.args(config.companion_args());
+    }
     command
         .args(["--dedicated", "--nogui"])
         .current_dir(&dir)

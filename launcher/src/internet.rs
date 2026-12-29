@@ -272,7 +272,7 @@ impl Launcher {
         });
     }
 
-    fn copy_button(
+    pub(super) fn copy_button(
         &self,
         id: &'static str,
         text: String,

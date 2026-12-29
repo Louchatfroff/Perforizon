@@ -1630,13 +1630,19 @@ fn serve_connection(
     let forwarding = shared.config.forwarding_secret.is_some()
         && shared.config.online.is_none()
         && !c.is_memory();
-    let intention = if forwarding {
-        handshake::decode_intention(id, &payload, handshake::PROXY_HOST_LIMIT).map_err(e)?
-    } else {
-        match handshake::Serverbound::decode(id, &payload).map_err(e)? {
-            handshake::Serverbound::Intention(i) => i,
+    let floodgate = (!c.is_memory())
+        .then(|| super::bedrock_login::wide_handshake(id, &payload, address))
+        .flatten();
+    let (intention, floodgate) = match floodgate {
+        Some((intention, login)) => (intention, Some(login)),
+        None if forwarding => (
+            handshake::decode_intention(id, &payload, handshake::PROXY_HOST_LIMIT).map_err(e)?,
+            None,
+        ),
+        None => match handshake::Serverbound::decode(id, &payload).map_err(e)? {
+            handshake::Serverbound::Intention(i) => (i, None),
             _ => return Err("expected a handshake".into()),
-        }
+        },
     };
     // allowed-connection-ids (26.4): an empty list leaves every peer alone; otherwise
     // the intention's host query must carry a listed `_id`. Status closes without a
@@ -1701,7 +1707,15 @@ fn serve_connection(
                 return Ok(());
             }
             let typed = typed_address(&intention, c.is_memory());
-            serve_login(c, address, intention.protocol, typed, &shared, counted)
+            serve_login(
+                c,
+                address,
+                intention.protocol,
+                typed,
+                &shared,
+                counted,
+                floodgate,
+            )
         }
         other => Err(format!("unknown intent {other}")),
     }
@@ -2101,6 +2115,7 @@ fn serve_login(
     typed: Option<(Arc<str>, u16)>,
     shared: &Arc<Shared>,
     counted: Option<super::Counted>,
+    floodgate: Option<super::bedrock_login::Login>,
 ) -> Result<(), String> {
     let e = |e: horizon_protocol::Error| e.to_string();
     let (id, payload) = c.recv().map_err(e)?;
@@ -2165,8 +2180,16 @@ fn serve_login(
         .as_ref()
         .filter(|(owner_name, _)| c.is_memory() && hello.name.eq_ignore_ascii_case(owner_name))
         .map(|(owner_name, uuid)| (owner_name.clone(), *uuid));
-    let (uuid, mut properties) = match (online, forwarding) {
-        (Some(online), _) => {
+    let (uuid, mut properties) = match (floodgate.as_ref(), online, forwarding) {
+        (Some(bedrock), _, _) => {
+            name = bedrock.name.clone();
+            if let Some(ip) = bedrock.ip {
+                address = std::net::SocketAddr::new(ip, address.port());
+            }
+            user = user_of(&name, address);
+            (bedrock.uuid, bedrock.skin())
+        }
+        (None, Some(online), _) => {
             match authenticate(&mut c, shared, online, &hello.name, address, &user) {
                 Ok(Ok(profile)) => {
                     if let Some(counted) = &counted {
@@ -2184,7 +2207,7 @@ fn serve_login(
                 }
             }
         }
-        (None, Some(secret)) => match forward(&mut c, secret) {
+        (None, None, Some(secret)) => match forward(&mut c, secret) {
             Ok(Ok(forwarded)) => {
                 (name, address) = (
                     forwarded.name,
@@ -2218,7 +2241,7 @@ fn serve_login(
                 return Err(err);
             }
         },
-        (None, None) => match singleplayer {
+        (None, None, None) => match singleplayer {
             Some((owner_name, owner_uuid)) => {
                 name = owner_name;
                 let properties = shared
@@ -2245,6 +2268,9 @@ fn serve_login(
     // Holds the admitted uuid until the login reaches play. A panic in a mod listener or in a
     // later login step drops it, which releases the uuid.
     let mut admitted = Admission::new(shared.as_ref(), uuid);
+    if let Some(bedrock) = &floodgate {
+        bedrock.admitted();
+    }
     // The mods may change the profile the login success carries, before it is sent: a skin mod
     // replaces the `textures` property here. A list past the profile limits keeps the login's own.
     if mod_api::__private::listened(mod_api::HookId::PlayerLoginProfile) {
@@ -3657,6 +3683,7 @@ impl io_pool::Session for PlayConn {
                     let ms = i32::try_from(at.elapsed().as_millis()).unwrap_or(i32::MAX);
                     let old = self.latency.load(Ordering::Relaxed);
                     self.latency.store((old * 3 + ms) / 4, Ordering::Relaxed);
+                    super::bedrock_login::ping(self.uuid, &self.name, (old * 3 + ms) / 4);
                     self.sent_at = None;
                     Verdict::Go
                 } else if self.is_owner() {

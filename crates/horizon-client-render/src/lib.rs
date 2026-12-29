@@ -81,6 +81,7 @@ pub mod dimension_transition;
 pub mod fluid_models;
 #[cfg(test)]
 mod lang_key_tests;
+pub mod latency;
 pub mod level_loading;
 pub mod light;
 pub mod lod;

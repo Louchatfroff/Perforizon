@@ -8,6 +8,9 @@
 pub use horizon_hooks::look::Frame;
 use horizon_hooks::look::Look;
 
+mod assist;
+pub use assist::{Assist, Trail, TrailKind, Trails, View, toggle_status};
+
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -535,7 +538,11 @@ impl Pvp {
         look.frame.hurt_texel = self.hit.texel();
         look.frame.glint = t.glint_texel();
         look.shield_size = t.shield_size;
-        look.totem_scale = f32::from(t.totem_size) / 100.0;
+        look.totem_scale = if self.assist.hide_totem {
+            0.0
+        } else {
+            f32::from(t.totem_size) / 100.0
+        };
         look.fire_lower = f32::from(t.fire_lower) / 100.0;
         look.clear_lava = t.clear_lava;
         look.clear_water = t.clear_water;
@@ -599,6 +606,10 @@ pub struct Hud {
     /// Horizontal speed in blocks per second.
     pub speed: bool,
     pub speed_corner: Corner,
+    pub items: bool,
+    pub items_corner: Corner,
+    pub toggles: bool,
+    pub toggles_corner: Corner,
     /// A dark box behind each widget.
     pub background: bool,
     /// The boxes' opacity, in percent.
@@ -625,6 +636,8 @@ impl Hud {
             self.clock,
             self.reach,
             self.speed,
+            self.items,
+            self.toggles,
         ]
         .contains(&true)
     }
@@ -659,6 +672,10 @@ impl Default for Hud {
             reach_corner: Corner::TopLeft,
             speed: false,
             speed_corner: Corner::TopLeft,
+            items: false,
+            items_corner: Corner::BottomRight,
+            toggles: false,
+            toggles_corner: Corner::TopLeft,
             background: true,
             opacity: HUD_OPACITY,
             text: Colour::White,
@@ -784,6 +801,7 @@ pub struct Pvp {
     /// The key that opens the HUD editor from the game (unbound at first).
     pub editor_key: String,
     pub combat: Combat,
+    pub assist: Assist,
 }
 /// The HUD editor key's name for the controls (`Extras::set_key`).
 pub const HUD_EDITOR_KEY: &str = "horizon.hud_editor";
@@ -799,6 +817,7 @@ impl Default for Pvp {
             layout: crate::pvp_hud::Layout::default(),
             editor_key: "key.keyboard.unknown".into(),
             combat: Combat::default(),
+            assist: Assist::default(),
         }
     }
 }
@@ -818,7 +837,17 @@ impl Pvp {
         let c = &mut self.crosshair;
         let (o, h, u) = (&mut self.outline, &mut self.hit, &mut self.hud);
         let t = &mut self.tweaks;
+        if let Some(&(opt, _)) = assist::KEYS.iter().find(|(_, k)| *k == key) {
+            if let Some(v) = self.assist.get_mut(opt) {
+                *v = flag(value, *v);
+            }
+            return true;
+        }
         match key {
+            "hudItems" => u.items = flag(value, u.items),
+            "hudItemsCorner" => u.items_corner = Corner::parse(value, u.items_corner),
+            "hudToggles" => u.toggles = flag(value, u.toggles),
+            "hudTogglesCorner" => u.toggles_corner = Corner::parse(value, u.toggles_corner),
             "crosshair" => c.custom = flag(value, c.custom),
             "crosshairShape" => c.shape = Shape::parse(value).unwrap_or(c.shape),
             "crosshairSize" => c.size = num(value, SIZES, c.size),
@@ -1007,6 +1036,17 @@ impl Pvp {
             u.text.name(),
             u.shadow,
         );
+        let _ = write!(
+            out,
+            "hudItems:{}\nhudItemsCorner:{}\nhudToggles:{}\nhudTogglesCorner:{}\n",
+            u.items,
+            u.items_corner.name(),
+            u.toggles,
+            u.toggles_corner.name(),
+        );
+        for (opt, key) in assist::KEYS {
+            let _ = writeln!(out, "{key}:{}", self.assist.get(opt) == Some(true));
+        }
         self.layout.serialize(out);
         let _ = writeln!(out, "hudEditorKey:{}", self.editor_key);
         let t = &self.tweaks;
@@ -1149,6 +1189,12 @@ opts! {
     HudReachCorner, "hud_reach_corner", "Reach corner", "Where the reach shows.";
     HudSpeed, "hud_speed", "Speed", "How fast you move across the ground, in blocks per second.";
     HudSpeedCorner, "hud_speed_corner", "Speed corner", "Where the speed shows.";
+    HudItems, "hud_items", "PvP item counter",
+        "How many totems, ender pearls and End crystals you carry; red below two.";
+    HudItemsCorner, "hud_items_corner", "Item counter corner", "Where the item counter shows.";
+    HudToggles, "hud_toggles", "Sprint and sneak status",
+        "Whether you sprint or sneak, and whether the key is toggled or held.";
+    HudTogglesCorner, "hud_toggles_corner", "Status corner", "Where the status shows.";
     HudBackground, "hud_background", "Widget backgrounds", "A dark box behind each widget.";
     HudOpacity, "hud_opacity", "Background opacity", "How dark the boxes behind the widgets are.";
     HudTextColour, "hud_text_colour", "Text colour",
@@ -1192,6 +1238,27 @@ opts! {
         "Under Legacy, leaves out the attack sounds 1.9 added (strong, weak, sweep, critical...). Hurt sounds stay.";
     CombatRules, "combat_rules", "1.8 combat in worlds you host",
         "Single player and the worlds you open to LAN fight by 1.8.9's rules: no attack cooldown or sweep, 1.8 weapon damage, Strength, Sharpness and critical hits. Servers you join keep their own rules.";
+    HitPrediction, "hit_prediction", "Hit prediction",
+        "A mob or player you hit flashes at once, before the server answers. Only what you see.";
+    PredictionSound, "prediction_sound", "Predicted hit sound",
+        "Plays the attack sound with the predicted flash and drops the server's copy.";
+    CrystalOptimizer, "crystal_optimizer", "Crystal optimizer",
+        "An End crystal you hit disappears at once. It comes back if the server keeps it.";
+    AnchorOptimizer, "anchor_optimizer", "Anchor optimizer",
+        "A charged respawn anchor you set off disappears at once.";
+    ElytraOptimizer, "elytra_optimizer", "Elytra optimizer",
+        "Gliding stops at once when you take the elytra off, before the server answers.";
+    DamageFlash, "damage_flash", "Damage flash", "The screen flashes red when you are hurt.";
+    ExplosionCountdown, "explosion_countdown", "TNT countdown", "The seconds left on lit TNT.";
+    Hitboxes, "hitboxes", "Hitboxes",
+        "Boxes around mobs, players and projectiles; the one you aim at turns red. Check your server's rules.";
+    HitboxWalls, "hitbox_walls", "Hitboxes through walls",
+        "Draws the boxes through walls. Many servers ban this.";
+    Trails, "trails", "Projectile trails", "A line behind arrows, ender pearls and potions.";
+    HideExplosions, "hide_explosions", "Hide explosion particles", "No explosion clouds.";
+    HideSmoke, "hide_smoke", "Hide smoke particles", "No smoke.";
+    HidePotions, "hide_potions", "Hide potion particles", "No effect swirls or splashes.";
+    HideTotem, "hide_totem", "Hide totem animation", "The totem that saves you doesn't fill the screen.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {
@@ -1254,6 +1321,10 @@ pub fn rows() -> Vec<Result<Opt, &'static str>> {
             HudReachCorner,
             HudSpeed,
             HudSpeedCorner,
+            HudItems,
+            HudItemsCorner,
+            HudToggles,
+            HudTogglesCorner,
             HudBackground,
             HudOpacity,
             HudTextColour,
@@ -1284,14 +1355,26 @@ pub fn rows() -> Vec<Result<Opt, &'static str>> {
     rows.extend([ChatTimestamps, ChatCompact, ChatCopy, ChatSearch].map(Ok));
     rows.push(Err("horizon.pvp.header.combat"));
     rows.extend([CombatFeel, CombatIndicator, CombatSounds, CombatRules].map(Ok));
+    rows.push(Err("horizon.pvp.header.assist"));
+    rows.extend(assist::KEYS.map(|(opt, _)| Ok(opt)));
     rows
 }
 impl Opt {
     /// The switch this option belongs to.
     pub fn parent(self) -> Option<Opt> {
         use Opt::*;
+        if Assist::default().get(self).is_some() {
+            return match self {
+                PredictionSound => Some(HitPrediction),
+                HitboxWalls => Some(Hitboxes),
+                _ => None,
+            };
+        }
         match self {
             Crosshair | Outline | Hit => None,
+            HudItems | HudToggles => None,
+            HudItemsCorner => Some(HudItems),
+            HudTogglesCorner => Some(HudToggles),
             OutlineColour | OutlineOpacity | OutlineThickness | OutlineFill => Some(Outline),
             HitColour | HitOpacity => Some(Hit),
             HudArmour | HudEffects | HudHeld | HudPing | HudCoords | HudServer | HudCombo
@@ -1321,7 +1404,12 @@ impl Opt {
     }
     pub fn switch(self, p: &Pvp) -> Option<bool> {
         let c = &p.crosshair;
+        if let Some(on) = p.assist.get(self) {
+            return Some(on);
+        }
         Some(match self {
+            Opt::HudItems => p.hud.items,
+            Opt::HudToggles => p.hud.toggles,
             Opt::Crosshair => c.custom,
             Opt::CrosshairOutline => c.outline,
             Opt::CrosshairDot => c.dot,
@@ -1393,6 +1481,8 @@ impl Opt {
             Opt::HudClockCorner => corner_label(p.hud.clock_corner),
             Opt::HudReachCorner => corner_label(p.hud.reach_corner),
             Opt::HudSpeedCorner => corner_label(p.hud.speed_corner),
+            Opt::HudItemsCorner => corner_label(p.hud.items_corner),
+            Opt::HudTogglesCorner => corner_label(p.hud.toggles_corner),
             Opt::HudOpacity => format!("{}%", p.hud.opacity),
             Opt::HudTextColour => p.hud.text.label(),
             Opt::HudEditorKey => crate::keybinds::display_name(&p.editor_key).plain(),
@@ -1420,6 +1510,10 @@ impl Opt {
     }
     /// A click; `back` (right button, wheel up) goes the other way.
     pub fn cycle(self, p: &mut Pvp, back: bool) {
+        if let Some(v) = p.assist.get_mut(self) {
+            *v = !*v;
+            return;
+        }
         let c = &mut p.crosshair;
         let (o, h, u) = (&mut p.outline, &mut p.hit, &mut p.hud);
         let t = &mut p.tweaks;
@@ -1492,6 +1586,10 @@ impl Opt {
             Opt::HudReachCorner => u.reach_corner = corner(u.reach_corner),
             Opt::HudSpeed => u.speed = !u.speed,
             Opt::HudSpeedCorner => u.speed_corner = corner(u.speed_corner),
+            Opt::HudItems => u.items = !u.items,
+            Opt::HudItemsCorner => u.items_corner = corner(u.items_corner),
+            Opt::HudToggles => u.toggles = !u.toggles,
+            Opt::HudTogglesCorner => u.toggles_corner = corner(u.toggles_corner),
             Opt::NumericEnchants => p.tweaks.numeric_enchants = !p.tweaks.numeric_enchants,
             Opt::FireLower => t.fire_lower = step_by(t.fire_lower, FIRE_LOWER, 10, back),
             Opt::ShieldSize => t.shield_size = step_by(t.shield_size, SHIELD_SIZES, 10, back),
@@ -1521,6 +1619,20 @@ impl Opt {
                     .collect();
                 t.weather = step(&all, t.weather, back);
             }
+            Opt::HitPrediction
+            | Opt::PredictionSound
+            | Opt::CrystalOptimizer
+            | Opt::AnchorOptimizer
+            | Opt::ElytraOptimizer
+            | Opt::DamageFlash
+            | Opt::ExplosionCountdown
+            | Opt::Hitboxes
+            | Opt::HitboxWalls
+            | Opt::Trails
+            | Opt::HideExplosions
+            | Opt::HideSmoke
+            | Opt::HidePotions
+            | Opt::HideTotem => {}
         }
     }
 }

@@ -1042,6 +1042,7 @@ impl Game<'_> {
             self.falling.remove(i);
         }
         self.crystals.retain(|c| c.id != id);
+        self.pvp.assist.forget_crystal(id);
         self.remove_remote_small_projectiles(id);
     }
 
@@ -1072,6 +1073,7 @@ impl Game<'_> {
         self.tridents.clear();
         self.rockets.clear();
         self.crystals.clear();
+        self.pvp.assist = Default::default();
         // The dragon a server sent goes with its crystals.
         self.dragon.discard();
         self.potions.clear_thrown();

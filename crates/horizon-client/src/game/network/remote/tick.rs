@@ -490,6 +490,7 @@ impl Game<'_> {
         if !dead {
             self.remote_tick_using();
         }
+        self.pvp_tick();
         if flying != was_flying {
             self.send(S::PlayerAbilities(play::PlayerAbilitiesRequest {
                 flags: if flying { 2 } else { 0 },

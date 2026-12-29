@@ -330,6 +330,8 @@ impl Game<'_> {
             "chunks": self.world.chunks.len() + self.resident_totals(self.dim).0,
             "levels": self.status_levels(),
             "paused": state.paused,
+            "bedrock": self.bedrock_status_json(),
+            "ngrok": self.ngrok_status_json(),
             "parallel_tick": { "setting": parallel_setting, "on": parallel_on, "auto": parallel_auto },
         })
     }

@@ -308,9 +308,12 @@ pub const UNTRUSTED: &[&str] = &[
     "book",
     "friends",
     "lan",
+    "bedrock",
 ];
 /// MCP tools that reach other players or the network (`openWorldHint`): only when the player asks.
-pub const OPEN_WORLD: &[&str] = &["connect", "lan", "friends", "chat", "command"];
+pub const OPEN_WORLD: &[&str] = &[
+    "connect", "lan", "friends", "bedrock", "ngrok", "chat", "command",
+];
 
 macro_rules! cmd {
     ($name:expr, $group:ident, $usage:expr, $summary:expr, $details:expr, [$($ex:expr),* $(,)?], $params:expr, mcp: $mcp:expr, local: $local:expr, reply: $reply:expr) => {
@@ -596,6 +599,12 @@ pub const COMMANDS: &[Cmd] = &[
     cmd!("friends", Multiplayer, "friends host|stop|status", "Play with Friends: share the open world behind an invite code, stop, or see who joined",
         "status gives the code: share it only when the player asks. Friends join with connect friend:CODE.",
         ["horizon-ctl friends host", "horizon-ctl friends status"], &[p("action", Ty::Enum(&["host", "stop", "status"]), "what to do")], mcp: true, local: false),
+    cmd!("bedrock", Multiplayer, "bedrock status|start|stop|log [N]|diag|players|setup", "Bedrock friends: the bridge's state, start or stop it, its connection log, diagnoses, players, the Xbox sign-in",
+        "Off unless the player turned it on. Only when the player asks; setup shows a sign-in code and URL in status for the player to enter themselves.",
+        ["horizon-ctl bedrock status", "horizon-ctl bedrock diag"], &[p("action", Ty::Enum(&["status", "start", "stop", "log", "diag", "players", "setup"]), "what to do"), opt("count", Ty::Int, "log lines for log (default 50)")], mcp: true, local: false),
+    cmd!("ngrok", Multiplayer, "ngrok status|start|stop", "ngrok tunnel for Java friends without port forwarding: state, public address, start or stop",
+        "Off unless the player turned it on. Needs ngrok.exe, an account authtoken saved from the LAN menu and the world open to LAN. Only when the player asks.",
+        ["horizon-ctl ngrok status"], &[p("action", Ty::Enum(&["status", "start", "stop"]), "what to do")], mcp: true, local: false),
     // World
     cmd!("give", World, "give ITEM [COUNT]", "add items to the inventory", "", ["horizon-ctl give oak_log 16"],
         &[p("item", Ty::Str, "item id"), opt("count", Ty::Int, "how many (default 1)")], mcp: true, local: false),

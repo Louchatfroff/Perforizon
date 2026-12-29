@@ -119,6 +119,8 @@ Every command `horizon-ctl` takes, its MCP tool in `horizon-ctl mcp` (the launch
 | `servers` | `servers` | The Multiplayer screen's server list: name and address | none |
 | `lan open [PORT] [commands] [force] \| lan close \| lan status` | `lan` (network) | Open the world to LAN (Open to LAN), stop, or see the guests | `action` (open, close, status, required): what to do<br>`port` (integer): port for open<br>`commands` (boolean): allow cheats<br>`force` (boolean): force the game mode |
 | `friends host\|stop\|status` | `friends` (network) | Play with Friends: share the open world behind an invite code, stop, or see who joined | `action` (host, stop, status, required): what to do |
+| `bedrock status\|start\|stop\|log [N]\|diag\|players\|setup` | `bedrock` (network) | Bedrock friends: the bridge's state, start or stop it, its connection log, diagnoses, players, the Xbox sign-in | `action` (status, start, stop, log, diag, players, setup, required): what to do<br>`count` (integer): log lines for log (default 50) |
+| `ngrok status\|start\|stop` | `ngrok` (network) | Ngrok tunnel for Java friends without port forwarding: state, public address, start or stop | `action` (status, start, stop, required): what to do |
 
 ## World and cheats
 

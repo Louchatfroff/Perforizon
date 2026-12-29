@@ -15,6 +15,9 @@ changes: clear water and clear lava (below), and a fixed time of day, whose sky 
 They are off by default; check a server's rules before turning them on there.
 Each feature is built from what it visibly does, never from another client's or mod's code.
 
+The **Combat help and effects** options below go further than these limits: through-wall hitboxes and the
+optimizers change what you see before the server agrees. All are off by default. Check a server's rules.
+
 ## Where it lives
 
 | Part | Code |
@@ -194,6 +197,26 @@ Code: `crates/horizon-client/src/legacy_combat.rs` (the formulas, with their 1.8
 It is only the look: the client sends a server exactly what Modern sends (same attacks, same timing, no
 block-hit packets), so vanilla servers and their anticheats see nothing new. Code: `first_person.rs`
 (`legacy_item_pose`), the hand in `game.rs`.
+
+## Combat help and effects (each default off)
+
+Code: `game/entities/pvp_assist.rs`, `horizon-client-render/src/pvp/assist.rs`.
+
+| Option | Key | What it does |
+|---|---|---|
+| Hit prediction | `hitPrediction`, `hitPredictionSound` | A mob or player you hit flashes at once; the server's copy of the flash, and of the sound, is dropped. |
+| Crystal optimizer | `crystalOptimizer` | An End crystal you hit is removed at once and comes back after 1.5 s if the server kept it. |
+| Anchor optimizer | `anchorOptimizer` | A charged respawn anchor you set off where anchors explode is removed at once. |
+| Elytra optimizer | `elytraOptimizer` | Gliding ends at once when no glider is worn. |
+| Damage flash | `damageFlash` | A red flash of 0.35 s when you are hurt. |
+| TNT countdown | `explosionCountdown` | Seconds left above lit TNT, first person, within 64 blocks. |
+| Hitboxes | `hitboxes`, `hitboxBehindWalls` | White boxes on mobs, players and projectiles, red on the aimed one, optionally through walls. |
+| Projectile trails | `projectileTrails` | Two seconds of path behind arrows, pearls and potions. |
+| Particle filter | `hideExplosionParticles`, `hideSmokeParticles`, `hidePotionParticles` | Those particles are not added. |
+| Hide totem animation | `hideTotem` | The totem activation item is scaled to nothing. |
+
+Two HUD widgets come with them: **PvP item counter** (`hudItems`: totems, pearls, crystals, red below two) and
+**Sprint and sneak status** (`hudToggles`).
 
 ## PvP preset
 

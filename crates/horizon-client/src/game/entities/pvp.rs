@@ -16,6 +16,9 @@ use winit::event::MouseButton;
 
 #[derive(Default)]
 pub(in crate::game) struct PvpState {
+    pub(in crate::game) assist: crate::game::pvp_assist::AssistState,
+    items: Widget<[u32; 3]>,
+    toggles: Widget<[Option<&'static str>; 2]>,
     crosshair: CrosshairCache,
     /// Each armour slot's item, damage and maximum damage, and whether durability is in percent.
     armour: Widget<([Option<(Arc<str>, u32, u32)>; 4], bool)>,
@@ -23,7 +26,7 @@ pub(in crate::game) struct PvpState {
     effects: Widget<Vec<(&'static str, i32, i32)>>,
     /// The counted item's slot and the total.
     held: Widget<Option<(usize, Arc<str>, u32)>>,
-    ping: Widget<Option<i32>>,
+    ping: Widget<(Option<i32>, Vec<(String, u32)>)>,
     /// The block position and the direction faced.
     coords: Widget<Option<([i32; 3], &'static str)>>,
     server: Widget<Option<String>>,
@@ -185,6 +188,8 @@ impl Game<'_> {
         let tweaks = self.settings.extras.pvp.tweaks;
         horizon_client::enchant::set_numeric_levels(tweaks.numeric_enchants);
         self.set_look(|look| self.settings.extras.pvp.apply(look));
+        let a = self.settings.extras.pvp.assist;
+        self.particles.hidden = [a.hide_explosions, a.hide_smoke, a.hide_potions];
     }
     /// Whether this window may draw PvP & HUD's own time and weather: only a client of a server
     /// (single player's included) draws them, never the server that ticks the world.
@@ -257,7 +262,7 @@ impl Game<'_> {
     }
     /// A sound Combat feel Legacy keeps quiet.
     pub(in crate::game) fn pvp_mutes_sound(&self, name: &str) -> bool {
-        self.sound_muted(name)
+        self.sound_muted(name) || self.pvp_swallows_sound(name)
     }
     /// A particle Combat feel Legacy doesn't draw (sweeps, damage hearts).
     pub(in crate::game) fn pvp_hides_particle(&self, ty: ParticleType) -> bool {
@@ -332,6 +337,7 @@ impl Game<'_> {
     pub(in crate::game) fn pvp_hurt(&mut self, id: i32, own: bool, by_me: Option<bool>) {
         if own {
             self.pvp.combo.broken();
+            self.pvp_note_own_hurt();
         } else {
             let now = self.started.elapsed().as_secs_f64();
             self.pvp.combo.hurt(id, by_me, now);
@@ -344,6 +350,7 @@ impl Game<'_> {
     /// The HUD widgets that are on, after the minimap and before mods' boxes. Each rebuilds its
     /// lines only when what it shows changed.
     pub(in crate::game) fn draw_pvp_hud(&mut self, batch: &mut HudBatch, corners: &mut Corners) {
+        self.draw_pvp_overlays(batch);
         let hud = self.settings.extras.pvp.hud;
         if self.player.is_none() || !hud.any() {
             // The editor frames only what was drawn.
@@ -377,6 +384,13 @@ impl Game<'_> {
             self.pvp.keys.held = held;
             self.keystroke_labels();
         }
+        let carried = hud.items.then(|| self.pvp_carried());
+        let status = hud.toggles.then(|| self.pvp_status_lines());
+        let bedrock = if hud.ping {
+            self.bedrock_ping_lines()
+        } else {
+            Vec::new()
+        };
         let atlas = &self.gui.atlas;
         let width = |s: &str| HudBatch::text_width(atlas, s);
         let state = &mut self.pvp;
@@ -462,9 +476,14 @@ impl Game<'_> {
             Line::new(Icon::None, line, &width)
         };
         if hud.ping {
-            state.ping.next = ping;
-            state.ping.refresh(|ping, lines| {
+            state.ping.next = (ping, bedrock);
+            state.ping.refresh(|(ping, bedrock), lines| {
                 lines.extend(ping.map(|ms| text("horizon.pvp.hud.ping", &[&ms])));
+                lines.extend(bedrock.iter().map(|(shown, colour)| {
+                    let mut line = Line::new(Icon::None, shown.clone(), &width);
+                    line.colour = *colour;
+                    line
+                }));
             });
         } else {
             state.ping.clear();
@@ -568,6 +587,30 @@ impl Game<'_> {
         } else if !hud.speed {
             state.speed_shown.clear();
         }
+        if let Some(carried) = carried {
+            state.items.next = carried;
+            state.items.refresh(|carried, lines| {
+                for (&n, key) in carried.iter().zip(["totems", "pearls", "crystals"]) {
+                    let mut line = text(&format!("horizon.pvp.hud.{key}"), &[&n]);
+                    if n < 2 {
+                        line.colour = 0xFFFF_5555;
+                    }
+                    lines.push(line);
+                }
+            });
+        } else {
+            state.items.clear();
+        }
+        if let Some(status) = status {
+            state.toggles.next = status;
+            state.toggles.refresh(|status, lines| {
+                for key in status.iter().flatten() {
+                    lines.push(text(&format!("horizon.pvp.hud.{key}"), &[]));
+                }
+            });
+        } else {
+            state.toggles.clear();
+        }
         let style = Style {
             background: hud.background.then(|| hud.background_argb()),
             text: hud.text.argb(),
@@ -651,6 +694,20 @@ impl Game<'_> {
                 hud.speed_corner,
                 &p.speed_shown.lines,
                 p.speed_shown.size,
+            ),
+            (
+                W::Items,
+                hud.items,
+                hud.items_corner,
+                &p.items.lines,
+                p.items.size,
+            ),
+            (
+                W::Toggles,
+                hud.toggles,
+                hud.toggles_corner,
+                &p.toggles.lines,
+                p.toggles.size,
             ),
         ];
         // The editor shows a widget with nothing to show yet by its name.

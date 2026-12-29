@@ -112,6 +112,12 @@ webhook = ""                 # the channel's webhook URL (a secret: anyone with 
 events = ["chat", "join", "leave", "death"]   # what is posted; "kick" too if you like
 enabled = true               # false pauses it and keeps the webhook
 
+[bedrock]
+friends = false              # true: Bedrock friends can join through Xbox Live (a bridge to this server)
+
+[ngrok]
+enabled = false              # true: a public Java address through ngrok (save the authtoken with `horizon-server ngrok-token set`)
+
 # Horizon's anticheat (docs/anticheat.md) is on: `combat` drops invalid attacks and
 # `ground` drops false ground claims; neither auto-kicks or auto-bans.
 # timer, prediction and blatant only write logs/anticheat.log until configured otherwise. To change it:
@@ -272,6 +278,10 @@ pub struct Config {
     /// Chat and players posted to a Discord channel (discord.rs).
     #[serde(default)]
     pub discord: Discord,
+    #[serde(default)]
+    pub bedrock: Bedrock,
+    #[serde(default)]
+    pub ngrok: Ngrok,
     /// The game reads this section itself (docs/anticheat.md); written only when it isn't the default.
     #[serde(default, skip_serializing_if = "anticheat_default")]
     pub anticheat: horizon_anticheat::Config,
@@ -469,6 +479,18 @@ fn anticheat_default(c: &horizon_anticheat::Config) -> bool {
 }
 
 const EVENTS: [&str; 6] = ["chat", "join", "leave", "death", "kick", "announce"];
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Bedrock {
+    pub friends: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ngrok {
+    pub enabled: bool,
+}
 
 /// The `[discord]` table of server.toml.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1054,6 +1076,23 @@ impl Config {
         Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
     }
 
+    pub(crate) fn companion_args(&self) -> Vec<String> {
+        let mut args = Vec::new();
+        if self.bedrock.friends {
+            args.push("--bedrock-friends".to_owned());
+            if self.proxy.is_default() {
+                args.extend([
+                    "--bedrock-java-port".to_owned(),
+                    self.server.port.to_string(),
+                ]);
+            }
+        }
+        if self.ngrok.enabled {
+            args.push("--ngrok".to_owned());
+        }
+        args
+    }
+
     pub(crate) fn check(&self) -> Result<(), String> {
         let w = &self.world;
         if !GAME_MODES.contains(&w.game_mode.as_str()) {
@@ -1404,6 +1443,8 @@ pub fn render(config: &Config) -> String {
         ("discord", "enabled"),
         ("discord", "webhook"),
         ("discord", "events"),
+        ("bedrock", "friends"),
+        ("ngrok", "enabled"),
     ] {
         set(&mut doc, section, field, &table[section][field]);
     }
@@ -3065,5 +3106,27 @@ words_file = \"../a.txt\"
         );
 
         assert!(Config::parse("[virtual_operator]\nunknown_key = true\n").is_err());
+    }
+
+    #[test]
+    fn bedrock_and_ngrok_are_off_and_round_trip() {
+        let c = Config::default();
+        assert!(!c.bedrock.friends && !c.ngrok.enabled && c.companion_args().is_empty());
+        let mut on = c.clone();
+        on.bedrock.friends = true;
+        on.ngrok.enabled = true;
+        on.server.port = 25570;
+        assert_eq!(Config::parse(&render(&on)).unwrap(), on);
+        assert_eq!(
+            on.companion_args(),
+            [
+                "--bedrock-friends",
+                "--bedrock-java-port",
+                "25570",
+                "--ngrok"
+            ]
+        );
+        assert!(Config::parse("[ngrok]\ntoken = \"x\"\n").is_err());
+        assert!(Config::parse("[bedrock]\nfriend = true\n").is_err());
     }
 }

@@ -373,7 +373,10 @@ pub fn changeable_remotely(key: &str) -> bool {
         return false;
     }
     let (section, field) = key.split_once('.').unwrap_or((key, ""));
-    !matches!(section, "engine" | "panel" | "api" | "discord" | "mod_http")
+    !matches!(
+        section,
+        "engine" | "panel" | "api" | "discord" | "mod_http" | "ngrok"
+    )
         // Selecting a backup directory is local server administration, not a remote API setting.
         && !(section == "backups" && field == "path")
         // Files the game writes to.

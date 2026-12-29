@@ -2366,6 +2366,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-bedrock"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "horizon-bench"
 version = "0.1.0"
 dependencies = [
@@ -2451,6 +2463,7 @@ dependencies = [
  "horizon-anticheat",
  "horizon-antidupe",
  "horizon-assets",
+ "horizon-bedrock",
  "horizon-bench",
  "horizon-chat-filter",
  "horizon-client-core",
@@ -2573,6 +2586,7 @@ dependencies = [
  "horizon-anticheat",
  "horizon-antidupe",
  "horizon-assets",
+ "horizon-bedrock",
  "horizon-bench",
  "horizon-client-core",
  "horizon-client-input",
@@ -3386,6 +3400,7 @@ dependencies = [
 name = "horizon-platform"
 version = "0.1.0"
 dependencies = [
+ "horizon-bedrock",
  "horizon-bench",
  "horizon-core",
  "horizon-guest-stack",

@@ -879,6 +879,12 @@ impl Game<'_> {
         if let Some(value) = self.friends_control(&words)? {
             return Ok(Some(value));
         }
+        if let Some(value) = self.bedrock_control(&words)? {
+            return Ok(Some(value));
+        }
+        if let Some(value) = self.ngrok_control(&words)? {
+            return Ok(Some(value));
+        }
         if let Some(value) = self.studio_control(&words)? {
             return Ok(Some(value));
         }
@@ -894,6 +900,8 @@ impl Game<'_> {
                 .chain(super::blockctl::HELP)
                 .chain(super::lan::HELP)
                 .chain(super::friends::HELP)
+                .chain(super::bedrock::HELP)
+                .chain(super::ngrok::HELP)
                 .chain(super::render_control::HELP)
                 .chain(super::sculk::HELP)
                 .chain(super::agent::HELP)
@@ -2128,6 +2136,9 @@ impl Game<'_> {
                 "backend": format!("{:?}", r.info.backend),
                 "size": [r.config.width, r.config.height],
                 "present_mode": format!("{:?}", r.config.present_mode),
+                "input_latency_ms": horizon_client::latency::summary()
+                    .filter(|_| self.settings.horizon.latency_hud)
+                    .map(|(average, worst)| json!({ "average": average, "worst": worst })),
                 "msaa_requested": r.msaa_requested(),
                 "msaa_samples": r.msaa_samples(),
                 "drawn_sections": r.drawn_sections,

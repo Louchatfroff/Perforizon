@@ -462,6 +462,10 @@ impl Game<'_> {
                 world_border: false,
                 sequence: seq,
             }));
+            if !spectator && canceled.is_none() && self.pvp_anchor_ghost(hit.pos, seq) {
+                self.with_hand(hand, Game::swing_arm);
+                return true;
+            }
             // MultiPlayerGameMode.performUseItemOn: a spectator's use predicts
             // nothing and ends the click (CONSUME, no swing); the server opens
             // the block's menu. A cancelled RightClickBlock answers instead,

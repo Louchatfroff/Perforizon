@@ -285,6 +285,7 @@ impl Options {
                     }
                     "--fullscreen" => o.fullscreen = true,
                     "--profile" => o.benchmark_profile = true,
+                    "--bedrock-friends" | "--ngrok" => {}
                     "--session-stdin" => o.session_stdin = true,
                     "--developer-single-player" => o.developer_single_player = true,
                     "--creative" => o.creative = true,
@@ -393,6 +394,7 @@ impl Options {
                             }
                             // main has set this player's own folder (logging::set_player_dir).
                             "--player-dir" => {}
+                            "--bedrock-java-port" => {}
 
                             "--benchmark" => {
                                 horizon_client::benchmark::Scenario::parse(&value)?;

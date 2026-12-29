@@ -11,6 +11,11 @@
 /// memory.
 pub use horizon_system as system;
 
+#[cfg(feature = "bedrock")]
+pub mod bedrock {
+    pub use horizon_bedrock::{ngrok, secret};
+}
+
 /// The benchmark report format and its hardware probes (`horizon-bench`).
 pub use horizon_bench as bench;
 

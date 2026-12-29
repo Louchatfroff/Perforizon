@@ -293,6 +293,7 @@ impl Launcher {
             client_stop_pressed: false,
             servers: servers_page::Servers::new(),
             internet: internet::Internet::new(),
+            tunnel: tunnel_panel::Tunnel::new(),
             root_focus: cx.focus_handle(),
             palette: None,
             palette_leaving: None,

@@ -884,6 +884,17 @@ impl ApplicationHandler for Game<'_> {
         } else {
             None
         };
+        if self.settings.horizon.latency_hud
+            && matches!(
+                event,
+                WindowEvent::KeyboardInput {
+                    is_synthetic: false,
+                    ..
+                } | WindowEvent::MouseInput { .. }
+            )
+        {
+            horizon_client::latency::mark_input();
+        }
         self.handle_window_event(event_loop, id, event, input_trace::InputOrigin::User);
         if let Some((event, modifiers)) = key
             && !self.loading_overlay_preview_active()
@@ -967,6 +978,9 @@ impl ApplicationHandler for Game<'_> {
             );
             self.mouse.on_move(0.0, 0.0, x, y, true, true);
             self.last_input = Instant::now();
+            if self.settings.horizon.latency_hud {
+                horizon_client::latency::mark_input();
+            }
         }
     }
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {

@@ -1420,6 +1420,7 @@ impl Game<'_> {
                             self.pad_rumble(horizon_client::gamepad::Rumble::Hurt(1.0));
                         }
                     }
+                } else if self.pvp_swallows_hurt(p.id) {
                 } else if let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
                     m.limb_speed = 1.5;
                     m.hurt_time = 10;
