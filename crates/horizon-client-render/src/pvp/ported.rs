@@ -44,6 +44,16 @@ const fn tenths(lo: i16, hi: i16, by: i16, at: i16, unit: &'static str) -> Kind 
         unit,
     }
 }
+const fn hundredths(lo: i16, hi: i16, by: i16) -> Kind {
+    Kind::Number {
+        lo,
+        hi,
+        by,
+        at: 0,
+        div: 100,
+        unit: "",
+    }
+}
 const fn percent(lo: i16, hi: i16, by: i16) -> Kind {
     number(lo, hi, by, 100, "%")
 }
@@ -125,6 +135,27 @@ ported! {
     other_size, OtherSize, "otherParticleSize", percent(50, 500, 25);
     other_colour, OtherColour, "otherParticleColour", Kind::Colour;
     other_fade, OtherFade, "otherParticleFade", percent(0, 100, 10);
+    held_size, HeldSize, "heldSize", percent(25, 200, 5);
+    held_side, HeldSide, "heldSide", hundredths(-50, 50, 5);
+    held_height, HeldHeight, "heldHeight", hundredths(-50, 50, 5);
+    held_depth, HeldDepth, "heldDepth", hundredths(-50, 50, 5);
+    held_pitch, HeldPitch, "heldPitch", number(-180, 180, 5, 0, "°");
+    held_yaw, HeldYaw, "heldYaw", number(-180, 180, 5, 0, "°");
+    held_roll, HeldRoll, "heldRoll", number(-180, 180, 5, 0, "°");
+    swing_speed, SwingSpeed, "swingSpeed", percent(25, 400, 25);
+    swing_ignores_haste, SwingIgnoresHaste, "swingIgnoresHaste", Kind::Switch;
+    swing_ignores_fatigue, SwingIgnoresFatigue, "swingIgnoresFatigue", Kind::Switch;
+    swing_stays, SwingStays, "swingStays", Kind::Switch;
+    swing_keeps_angle, SwingKeepsAngle, "swingKeepsAngle", Kind::Switch;
+    hand_stays, HandStays, "handStays", Kind::Switch;
+    use_swing, UseSwing, "useSwing", Kind::Switch;
+    miss_swing, MissSwing, "missSwing", Kind::Switch;
+    red_armour, RedArmour, "redArmour", Kind::Switch;
+    hearts_blink_hurt, HeartsBlinkHurt, "heartsBlinkHurt", Kind::Switch;
+    outline_always, OutlineAlways, "outlineAlways", Kind::Switch;
+    backwards_walk, BackwardsWalk, "backwardsWalk", Kind::Switch;
+    old_block_arm, OldBlockArm, "oldBlockArm", Kind::Switch;
+    steady_bow_arms, SteadyBowArms, "steadyBowArms", Kind::Switch;
 }
 impl Default for Ported {
     fn default() -> Self {
@@ -192,7 +223,55 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::OtherFade,
         ],
     ),
+    (
+        "horizon.pvp.header.animations",
+        &[
+            Opt::HeldSize,
+            Opt::HeldSide,
+            Opt::HeldHeight,
+            Opt::HeldDepth,
+            Opt::HeldPitch,
+            Opt::HeldYaw,
+            Opt::HeldRoll,
+            Opt::SwingSpeed,
+            Opt::SwingIgnoresHaste,
+            Opt::SwingIgnoresFatigue,
+            Opt::SwingStays,
+            Opt::SwingKeepsAngle,
+            Opt::HandStays,
+            Opt::UseSwing,
+            Opt::MissSwing,
+            Opt::RedArmour,
+            Opt::HeartsBlinkHurt,
+            Opt::OutlineAlways,
+            Opt::BackwardsWalk,
+            Opt::OldBlockArm,
+            Opt::SteadyBowArms,
+        ],
+    ),
 ];
+
+
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Held {
+    pub scale: f32,
+    pub offset: [f32; 3],
+    pub rotation: [f32; 3],
+    pub swing_moves: bool,
+    pub swing_turns: bool,
+    pub use_swing: bool,
+}
+impl Held {
+    const VANILLA: Self = Self {
+        scale: 1.0,
+        offset: [0.0; 3],
+        rotation: [0.0; 3],
+        swing_moves: true,
+        swing_turns: true,
+        use_swing: false,
+    };
+}
 
 
 
@@ -270,7 +349,8 @@ impl Ported {
             }
             Kind::Number { div: 1, unit, .. } => Some(format!("{v}{unit}")),
             Kind::Number { div, unit, .. } => {
-                Some(format!("{:.1}{unit}", f32::from(v) / f32::from(div)))
+                let digits = if div == 10 { 1 } else { 2 };
+                Some(format!("{:.digits$}{unit}", f32::from(v) / f32::from(div)))
             }
         }
     }
@@ -306,6 +386,29 @@ impl Ported {
             return;
         }
         look.world = self.world();
+    }
+
+    pub fn fakes_swing(&self) -> bool {
+        self.swing_speed != 100
+            || self.swing_ignores_haste != 0
+            || self.swing_ignores_fatigue != 0
+            || self.use_swing != 0
+            || self.miss_swing != 0
+    }
+
+    pub fn held(&self) -> Option<Held> {
+        if *self == VANILLA {
+            return None;
+        }
+        let held = Held {
+            scale: share(self.held_size),
+            offset: [self.held_side, self.held_height, self.held_depth].map(share),
+            rotation: [self.held_pitch, self.held_yaw, self.held_roll].map(f32::from),
+            swing_moves: self.swing_stays == 0,
+            swing_turns: self.swing_keeps_angle == 0,
+            use_swing: self.use_swing != 0,
+        };
+        (held != Held::VANILLA).then_some(held)
     }
 
     pub fn particles(&self) -> Option<Tuning> {

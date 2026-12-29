@@ -11,7 +11,7 @@ use horizon_hooks::look::Look;
 mod assist;
 mod ported;
 pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
-pub use ported::Ported;
+pub use ported::{Held, Ported};
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
@@ -1475,6 +1475,48 @@ opts! {
         "A tint on all other particles. Off is vanilla's.";
     OtherFade, "other_particle_fade", "Other particles: fade from",
         "From this part of their life, all other particles fade out. 100% is vanilla's.";
+    HeldSize, "held_size", "Held item size",
+        "The size of the item in your hand, in first person. 100% is vanilla's.";
+    HeldSide, "held_side", "Held item position, sideways",
+        "In blocks. Positive is away from the middle of the screen. 0 is vanilla's.";
+    HeldHeight, "held_height", "Held item position, height",
+        "In blocks. Positive is up. 0 is vanilla's.";
+    HeldDepth, "held_depth", "Held item position, depth",
+        "In blocks. Positive is toward you. 0 is vanilla's.";
+    HeldPitch, "held_pitch", "Held item tilt",
+        "Turns the held item forward or back. 0° is vanilla's.";
+    HeldYaw, "held_yaw", "Held item turn",
+        "Turns the held item left or right. 0° is vanilla's.";
+    HeldRoll, "held_roll", "Held item roll",
+        "Rolls the held item on its side. 0° is vanilla's.";
+    SwingSpeed, "swing_speed", "Swing speed shown",
+        "How fast your arm is drawn swinging. The time between two hits does not change. 100% is vanilla's.";
+    SwingIgnoresHaste, "swing_ignores_haste", "Same swing with Haste",
+        "Haste and Conduit Power do not change how fast your arm is drawn swinging.";
+    SwingIgnoresFatigue, "swing_ignores_fatigue", "Same swing with Mining Fatigue",
+        "Mining Fatigue does not change how fast your arm is drawn swinging.";
+    SwingStays, "swing_stays", "No swing movement",
+        "The held item does not move across the screen when you swing.";
+    SwingKeepsAngle, "swing_keeps_angle", "No swing rotation",
+        "The held item does not turn when you swing.";
+    HandStays, "hand_stays", "No hand sway",
+        "Your hands follow your view at once when you turn.";
+    UseSwing, "use_swing", "Swing while you use an item",
+        "Your arm is drawn swinging when you hold attack on a block while you eat, drink, block or draw a bow. It breaks no block and sends nothing.";
+    MissSwing, "miss_swing", "Swing after a missed hit",
+        "Your arm is drawn swinging for the clicks that Minecraft ignores after a missed hit. They still do nothing.";
+    RedArmour, "red_armour", "Red armour when hurt",
+        "Armour turns red with its wearer. Its enchantment glint is hidden for that moment.";
+    HeartsBlinkHurt, "hearts_blink_hurt", "Hearts blink only when hurt",
+        "Your hearts blink when you lose health, not when you gain it.";
+    OutlineAlways, "outline_always", "Block outline in all game modes",
+        "The block you look at has its outline in Adventure and Spectator too.";
+    BackwardsWalk, "backwards_walk", "Old backwards walk",
+        "The bodies of players who walk backwards turn to the side, as in old versions.";
+    OldBlockArm, "old_block_arm", "Old block arm",
+        "In third person, the arm that blocks with an item other than a shield has its old pose.";
+    SteadyBowArms, "steady_bow_arms", "Steady bow arms",
+        "In third person, the arms that draw a bow follow the head only: they do not sway, swing or lower.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {

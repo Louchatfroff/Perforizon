@@ -9605,9 +9605,11 @@ impl Game<'_> {
         // or not Horizon opens its menu for them. An open screen does not hide it:
         // vanilla checks the HUD and the game mode, not the screen.
         let adventure = self.mode == horizon_client::command::args::GameMode::Adventure;
+        let outline_always = self.settings.extras.pvp.ported.outline_always != 0;
         let spectator_hit = if self.spectator() { self.pick() } else { None };
         let can_build = self.may_build()
             || adventure
+            || outline_always
             || spectator_hit.is_some_and(|h| self.block_outline_allowed(&h));
         let entity_targeted = self.entity_targeted();
         let panorama = self.shows_panorama();
@@ -9621,7 +9623,7 @@ impl Game<'_> {
         let outline = if draw_outline {
             block_hit
                 .as_ref()
-                .filter(|h| self.block_outline_allowed(h))
+                .filter(|h| outline_always || self.block_outline_allowed(h))
                 .filter(|h| {
                     let state = self.crosshair_state(h.pos);
                     let mut canceled = false;

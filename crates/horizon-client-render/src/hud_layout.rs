@@ -612,6 +612,7 @@ pub struct HealthHud {
     /// `Util.getMillis()` of the last health change.
     pub last_health_time: i64,
     pub health_blink_time: i64,
+    pub blink_only_hurt: bool,
     /// `Hud.lastBubblePopSoundPlayed`.
     pub last_bubble_pop_sound: i32,
     /// The `ui.hud.bubble_pop` volume and pitch `playAirBubblePoppedSound`
@@ -825,7 +826,9 @@ impl HealthHud {
             self.health_blink_time = tick + 20;
         } else if current > self.last_health && i.damage_cooldown {
             self.last_health_time = i.millis;
-            self.health_blink_time = tick + 10;
+            if !self.blink_only_hurt {
+                self.health_blink_time = tick + 10;
+            }
         }
         if i.millis - self.last_health_time > 1000 {
             self.display_health = current;

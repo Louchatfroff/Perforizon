@@ -421,3 +421,21 @@ fn particle_options_reach_the_engine_only_when_one_changes_a_particle() {
     }
     assert_eq!(read, pvp.ported);
 }
+
+
+
+#[test]
+fn held_item_options_are_none_until_one_is_set() {
+    let mut pvp = Pvp::default();
+    assert_eq!(pvp.ported.held(), None);
+    assert!(!pvp.ported.fakes_swing());
+    assert!(pvp.ported.parse("swingSpeed", "50"));
+    assert_eq!(pvp.ported.held(), None);
+    assert!(pvp.ported.fakes_swing());
+    assert!(pvp.ported.parse("heldSide", "-25"));
+    assert!(pvp.ported.parse("heldPitch", "500"));
+    let held = pvp.ported.held().unwrap();
+    assert_eq!(held.offset, [-0.25, 0.0, 0.0]);
+    assert_eq!(held.rotation, [180.0, 0.0, 0.0]);
+    assert_eq!(Opt::HeldSide.value(&pvp).as_deref(), Some("-0.25"));
+}

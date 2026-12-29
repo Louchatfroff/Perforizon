@@ -512,6 +512,8 @@ impl Game<'_> {
                 let health_draws: &[hud_layout::GuiDraw] = match &native_health_hud {
                     Some(native) => native.as_slice(),
                     None => {
+                        self.health_hud.blink_only_hurt =
+                            self.settings.extras.pvp.ported.hearts_blink_hurt != 0;
                         let mut blink = self.health_hud.heart_blink(inputs.tick);
                         self.native_heart_blink(&mut blink);
                         draws.clear();

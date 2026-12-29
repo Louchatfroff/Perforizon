@@ -352,6 +352,13 @@ a bobber hooked on the player. Copyright (C) Microcontrollers, under the GNU LGP
 translate to Rust how [Overflow Particles](https://github.com/Polyfrost/OverflowParticles) (at `6a60cf1`) changes the
 particles and adds hit effects. Copyright (C) Polyfrost, under the GNU GPL, version 3 (`LICENSES/GPL-3.0.txt`).
 
+## Overflow Animations
+
+`crates/horizon-client/src/game/entities/old_animations.rs` and `crates/horizon-client/src/mobs/old_looks.rs` translate
+to Rust some animations of [Overflow Animations](https://github.com/Polyfrost/OverflowAnimationsV2) (at `82141b6`).
+Copyright (C) 2024-2027 lowercasebtw, mixces and contributors, under the GNU GPL, version 3 or later
+(`LICENSES/GPL-3.0.txt`).
+
 ## FusionExamples
 
 The tile tables in `crates/horizon-optifine/src/fusion/layout.rs` were read off the connecting

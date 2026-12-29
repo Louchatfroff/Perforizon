@@ -284,6 +284,29 @@ sent, and native mods' and resource packs' own particles keep their look.
 Left out on purpose: particles that go through blocks, and block particles bigger or in greater number than vanilla's (they
 could show where a player is), and blend modes.
 
+## Animations (each default off)
+
+Set in `pvp/ported.rs`, translated from Overflow Animations: `game/entities/old_animations.rs` (the hand) and
+`mobs/old_looks.rs` (players). Only the picture changes. The real swing (`Game::swing`) keeps its timing and its packets;
+the options below draw a second one (`PvpState::shown_swing`).
+
+| Option | Key | What it does |
+|---|---|---|
+| Held item size, position and angles | `heldSize` (25-200%), `heldSide`, `heldHeight`, `heldDepth` (hundredths of a block), `heldPitch`, `heldYaw`, `heldRoll` (degrees) | First person only. Maps and the empty hand do not follow. |
+| Swing speed shown | `swingSpeed` (25-400%), `swingIgnoresHaste`, `swingIgnoresFatigue` | The time between two hits stays. |
+| No swing movement or rotation, no hand sway | `swingStays`, `swingKeepsAngle`, `handStays` | First person only. |
+| Swing while you use an item | `useSwing` | Drawn while attack is held on a block. No block breaks. |
+| Swing after a missed hit | `missSwing` | Drawn for the clicks ignored in the 10 ticks after a miss. |
+| Red armour when hurt | `redArmour` | Its glint is hidden while it is red. |
+| Hearts blink only when hurt | `heartsBlinkHurt` | |
+| Block outline in all game modes | `outlineAlways` | Adventure and Spectator too. |
+| Old backwards walk | `backwardsWalk` | You and other players, not a replay's camera player. |
+| Old block arm | `oldBlockArm` | Third person, not for shields. |
+| Steady bow arms | `steadyBowArms` | Third person: no sway, swing or crouch on the arms. |
+
+Left out on purpose: what changes the game or the view (mining reset on use, sneak eye height, camera position), the mod's
+server functions, and hit particles for a click that did not hit.
+
 ## PvP preset
 
 The **PvP preset** button (first on the PvP & HUD page and on Horizon Extras) turns on, in one click: the custom

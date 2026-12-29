@@ -30,6 +30,7 @@ pub mod copper_golem;
 pub mod creaking;
 pub mod creaking_heart;
 mod crouch_pose;
+pub mod old_looks;
 pub mod cube;
 pub mod dab;
 pub mod data;

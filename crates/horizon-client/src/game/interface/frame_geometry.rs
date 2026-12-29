@@ -279,9 +279,11 @@ impl Game<'_> {
         // FirstPersonHandsAndItemsRenderer: the swing goes to the hand that
         // swings; each hand has its inverse arm height (the swap scale is 1
         // for every item but spears).
-        let swing = self.swing.animation(a);
+        let shown_swing = *self.pvp_shown_swing();
+        let held_look = self.settings.extras.pvp.ported.held();
+        let swing = shown_swing.animation(a);
         let attacks = Hand::BOTH.map(|h| {
-            if self.swing.attack_hand() == h {
+            if shown_swing.attack_hand() == h {
                 swing
             } else {
                 0.0
@@ -289,7 +291,11 @@ impl Game<'_> {
         });
         let heights = self.heights.interpolated(a);
         // The hand sway: both hands turn by a tenth of the bobs' lag.
-        let to_world = self.sway.to_world(a, &self.view);
+        let to_world = if self.settings.extras.pvp.ported.hand_stays != 0 {
+            horizon_client::camera::view_matrix(self.view.y_rot, self.view.x_rot).inverse()
+        } else {
+            self.sway.to_world(a, &self.view)
+        };
         let eye = self.eye_position().unwrap_or_default();
         let light = self.world.light(
             eye[0].floor() as i32,
@@ -365,7 +371,7 @@ impl Game<'_> {
                 to_world * native_hooks::hand_pose_matrix(pose)
             };
             // SwingAnimationType.NONE: the hand stays where it is.
-            let none = (self.swing.current).is_some_and(|c| c.animation.kind == 0);
+            let none = (shown_swing.current).is_some_and(|c| c.animation.kind == 0);
             let progress = attack;
             let attack = if none { 0.0 } else { attack };
             // The main hand on its arm, the off hand on the other one.
@@ -478,8 +484,7 @@ impl Game<'_> {
                 ),
                 _ if spinning => ItemPose::SpinAttack,
                 // ItemInHandRenderer: a STAB swing of this hand jabs.
-                _ if self
-                    .swing
+                _ if shown_swing
                     .current
                     .is_some_and(|c| c.hand == hand && c.animation.kind == 2) =>
                 {
@@ -487,8 +492,22 @@ impl Game<'_> {
                 }
                 _ => ItemPose::Swing,
             };
-            let mut m = to_world
-                * horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
+            let item_pose = |attack| {
+                horizon_client::first_person::item_pose(left, inverse_height, attack, pose)
+            };
+            let look_pose = |swings_already, draw: &dyn Fn(f32) -> glam::Mat4| match &held_look {
+                Some(held) => super::old_animations::held_pose(
+                    held,
+                    left,
+                    inverse_height,
+                    attack,
+                    pose,
+                    swings_already,
+                    draw,
+                ),
+                None => draw(attack),
+            };
+            let mut m = to_world * look_pose(false, &item_pose);
             // PvP & HUD's shield size (100% is vanilla's), toward the hand holding it.
             let shield_size = self.pvp_shield_size();
             if shield_size != 100 && &*stack.item == "minecraft:shield" {
@@ -519,15 +538,24 @@ impl Game<'_> {
                     .layers
                     .iter()
                     .all(|l| horizon_client::first_person::is_modern_flat_display(&l.matrix, left))
-                && let Some(legacy) = horizon_client::first_person::legacy_item_pose(
-                    left,
-                    inverse_height,
-                    attack,
-                    pose,
-                    hand == Hand::Main && legacy_block,
-                )
             {
-                m = to_world * legacy;
+                let block = hand == Hand::Main && legacy_block;
+                let legacy_pose = |attack| {
+                    horizon_client::first_person::legacy_item_pose(
+                        left,
+                        inverse_height,
+                        attack,
+                        pose,
+                        block,
+                    )
+                };
+                if let Some(legacy) = legacy_pose(attack) {
+                    let swings_already = block || matches!(pose, ItemPose::Block);
+                    m = to_world
+                        * look_pose(swings_already, &|attack| {
+                            legacy_pose(attack).unwrap_or(legacy)
+                        });
+                }
             }
             runs.push((out.len() as u32, item_id));
             self.mark_hand_material(out.len(), Some(&stack.item));
