@@ -39,7 +39,7 @@ fn faded(colour: u32, tint: u32) -> u32 {
 fn raised(page: u32, ink: u32, alpha: u32) -> u32 {
     let mix = |shift: u32| {
         let part = |colour: u32| colour >> shift & 0xff;
-        (part(page) * (255 - alpha) + part(ink) * alpha) / 255 << shift
+        ((part(page) * (255 - alpha) + part(ink) * alpha) / 255) << shift
     };
     hex(mix(0) | mix(8) | mix(16), 255)
 }
