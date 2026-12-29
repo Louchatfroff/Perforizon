@@ -3,7 +3,7 @@
 //! (`game/entities/pvp.rs`, whose `pvp_*` methods, the mod points mods know, read through these).
 use super::Game;
 use horizon_client::particles::ParticleType;
-use horizon_hooks::look::{Chat, Frame, Look, Overlays, engine};
+use horizon_hooks::look::{Chat, Frame, Look, Overlays, World, engine};
 
 /// Whether `look` leaves out a particle of kind `ty`: with the attack particles hidden, the
 /// sweep and the damage hearts, which 1.9 added to a hit (1.8.9's show crits only).
@@ -82,6 +82,9 @@ impl Game<'_> {
     }
     pub(super) fn overlay_look(&self) -> Overlays {
         self.look().overlays
+    }
+    pub(super) fn world_look(&self) -> World {
+        self.look().world
     }
     /// The day time the look shows while the world's is `world` (`Look::day_time`).
     pub(super) fn look_day_time(&self, world: i64) -> i64 {

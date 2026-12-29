@@ -254,6 +254,9 @@ impl Game<'_> {
         if position.z.floor() as i32 != at[2] {
             z = z.clamp(f64::from(at[2]), f64::from(at[2]) + 1.0);
         }
+        if self.settings.extras.pvp.ported.hide_running_particles != 0 {
+            return;
+        }
         self.particles.add(
             &ParticleOptions::block(ParticleType::Block, sprite, tint)
                 .with_source(&self.res.facts().get(state).name),
@@ -273,7 +276,9 @@ impl Game<'_> {
         // are kept per type here, and this resolves them once (it returns at
         // once after).
         self.ensure_item_particle_sprites();
-        if let Some(p) = self.player.as_ref() {
+        let hide_own = self.settings.extras.pvp.ported.hide_own_potions != 0
+            && self.camera_type.is_first_person();
+        if let Some(p) = self.player.as_ref().filter(|_| !hide_own) {
             let effects = &self.potions.effects.list;
             let list: Vec<_> = effects
                 .iter()

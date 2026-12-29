@@ -1,0 +1,494 @@
+use super::{Colour, Opt, step};
+use crate::particles::tuning::{Tune, Tuning};
+use horizon_hooks::look::{Border, Look, World};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    Switch,
+    Colour,
+    Number {
+        lo: i16,
+        hi: i16,
+        by: i16,
+        at: i16,
+        div: i16,
+        unit: &'static str,
+    },
+    Choice(&'static [(&'static str, &'static str)]),
+}
+impl Kind {
+    const fn start(self) -> i16 {
+        match self {
+            Kind::Switch | Kind::Colour | Kind::Choice(_) => 0,
+            Kind::Number { at, .. } => at,
+        }
+    }
+}
+const fn number(lo: i16, hi: i16, by: i16, at: i16, unit: &'static str) -> Kind {
+    Kind::Number {
+        lo,
+        hi,
+        by,
+        at,
+        div: 1,
+        unit,
+    }
+}
+const fn tenths(lo: i16, hi: i16, by: i16, at: i16, unit: &'static str) -> Kind {
+    Kind::Number {
+        lo,
+        hi,
+        by,
+        at,
+        div: 10,
+        unit,
+    }
+}
+const fn hundredths(lo: i16, hi: i16, by: i16) -> Kind {
+    Kind::Number {
+        lo,
+        hi,
+        by,
+        at: 0,
+        div: 100,
+        unit: "",
+    }
+}
+const fn percent(lo: i16, hi: i16, by: i16) -> Kind {
+    number(lo, hi, by, 100, "%")
+}
+const HIT_EFFECTS: &[(&str, &str)] = &[
+    ("every_hit", "Every hit"),
+    ("hurt_before", "Things hurt before"),
+    ("real_damage", "Real damage"),
+];
+
+
+
+macro_rules! ported {
+    ($($field:ident, $opt:ident, $key:literal, $kind:expr;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub struct Ported { $(pub $field: i16),* }
+        const TABLE: &[(Opt, &str, Kind)] = &[$((Opt::$opt, $key, $kind)),*];
+        const VANILLA: Ported = Ported { $($field: $kind.start()),* };
+        impl Ported {
+            fn slot(&mut self, opt: Opt) -> Option<&mut i16> {
+                Some(match opt {
+                    $(Opt::$opt => &mut self.$field,)*
+                    _ => return None,
+                })
+            }
+        }
+        pub(super) fn kind(opt: Opt) -> Option<Kind> {
+            Some(match opt {
+                $(Opt::$opt => $kind,)*
+                _ => return None,
+            })
+        }
+    };
+}
+ported! {
+    hide_lightning, HideLightning, "hideLightning", Kind::Switch;
+    lightning_colour, LightningColour, "lightningColour", Kind::Colour;
+    hide_fishing_line, HideFishingLine, "hideFishingLine", Kind::Switch;
+    fishing_line_colour, FishingLineColour, "fishingLineColour", Kind::Colour;
+    fishing_line_width, FishingLineWidth, "fishingLineWidth", percent(10, 500, 10);
+    hide_bobber, HideBobber, "hideBobber", Kind::Switch;
+    bobber_colour, BobberColour, "bobberColour", Kind::Colour;
+    hide_hooked_bobber, HideHookedBobber, "hideHookedBobber", Kind::Switch;
+    border_still_colour, BorderStillColour, "borderStillColour", Kind::Colour;
+    border_still_opacity, BorderStillOpacity, "borderStillOpacity", percent(0, 100, 10);
+    border_growing_colour, BorderGrowingColour, "borderGrowingColour", Kind::Colour;
+    border_growing_opacity, BorderGrowingOpacity, "borderGrowingOpacity", percent(0, 100, 10);
+    border_shrinking_colour, BorderShrinkingColour, "borderShrinkingColour", Kind::Colour;
+    border_shrinking_opacity, BorderShrinkingOpacity, "borderShrinkingOpacity", percent(0, 100, 10);
+    particle_shield, ParticleShield, "particleShield", tenths(0, 50, 2, 0, "");
+    particle_bright, ParticleBright, "particleBright", Kind::Switch;
+    particle_replace_colour, ParticleReplaceColour, "particleReplaceColour", Kind::Switch;
+    hide_own_potions, HideOwnPotions, "hideOwnPotions", Kind::Switch;
+    hide_running_particles, HideRunningParticles, "hideRunningParticles", Kind::Switch;
+    hide_landing_particles, HideLandingParticles, "hideLandingParticles", Kind::Switch;
+    always_critical, AlwaysCritical, "alwaysCritical", Kind::Switch;
+    always_enchanted, AlwaysEnchanted, "alwaysEnchanted", Kind::Switch;
+    hit_effects_on, HitEffectsOn, "hitEffectsOn", Kind::Choice(HIT_EFFECTS);
+    hits_amount, HitsAmount, "hitsParticleAmount", percent(0, 100, 10);
+    hits_size, HitsSize, "hitsParticleSize", percent(50, 500, 25);
+    hits_colour, HitsColour, "hitsParticleColour", Kind::Colour;
+    hits_fade, HitsFade, "hitsParticleFade", percent(0, 100, 10);
+    potions_amount, PotionsAmount, "potionsParticleAmount", percent(0, 100, 10);
+    potions_size, PotionsSize, "potionsParticleSize", percent(50, 500, 25);
+    potions_colour, PotionsColour, "potionsParticleColour", Kind::Colour;
+    potions_fade, PotionsFade, "potionsParticleFade", percent(0, 100, 10);
+    explosions_amount, ExplosionsAmount, "explosionsParticleAmount", percent(0, 100, 10);
+    explosions_size, ExplosionsSize, "explosionsParticleSize", percent(50, 500, 25);
+    explosions_colour, ExplosionsColour, "explosionsParticleColour", Kind::Colour;
+    explosions_fade, ExplosionsFade, "explosionsParticleFade", percent(0, 100, 10);
+    smoke_amount, SmokeAmount, "smokeParticleAmount", percent(0, 100, 10);
+    smoke_size, SmokeSize, "smokeParticleSize", percent(50, 500, 25);
+    smoke_colour, SmokeColour, "smokeParticleColour", Kind::Colour;
+    smoke_fade, SmokeFade, "smokeParticleFade", percent(0, 100, 10);
+    blocks_amount, BlocksAmount, "blocksParticleAmount", percent(0, 100, 10);
+    blocks_size, BlocksSize, "blocksParticleSize", percent(50, 100, 25);
+    blocks_colour, BlocksColour, "blocksParticleColour", Kind::Colour;
+    blocks_fade, BlocksFade, "blocksParticleFade", percent(0, 100, 10);
+    other_amount, OtherAmount, "otherParticleAmount", percent(0, 100, 10);
+    other_size, OtherSize, "otherParticleSize", percent(50, 500, 25);
+    other_colour, OtherColour, "otherParticleColour", Kind::Colour;
+    other_fade, OtherFade, "otherParticleFade", percent(0, 100, 10);
+    held_size, HeldSize, "heldSize", percent(25, 200, 5);
+    held_side, HeldSide, "heldSide", hundredths(-50, 50, 5);
+    held_height, HeldHeight, "heldHeight", hundredths(-50, 50, 5);
+    held_depth, HeldDepth, "heldDepth", hundredths(-50, 50, 5);
+    held_pitch, HeldPitch, "heldPitch", number(-180, 180, 5, 0, "°");
+    held_yaw, HeldYaw, "heldYaw", number(-180, 180, 5, 0, "°");
+    held_roll, HeldRoll, "heldRoll", number(-180, 180, 5, 0, "°");
+    swing_speed, SwingSpeed, "swingSpeed", percent(25, 400, 25);
+    swing_ignores_haste, SwingIgnoresHaste, "swingIgnoresHaste", Kind::Switch;
+    swing_ignores_fatigue, SwingIgnoresFatigue, "swingIgnoresFatigue", Kind::Switch;
+    swing_stays, SwingStays, "swingStays", Kind::Switch;
+    swing_keeps_angle, SwingKeepsAngle, "swingKeepsAngle", Kind::Switch;
+    hand_stays, HandStays, "handStays", Kind::Switch;
+    use_swing, UseSwing, "useSwing", Kind::Switch;
+    miss_swing, MissSwing, "missSwing", Kind::Switch;
+    red_armour, RedArmour, "redArmour", Kind::Switch;
+    hearts_blink_hurt, HeartsBlinkHurt, "heartsBlinkHurt", Kind::Switch;
+    outline_always, OutlineAlways, "outlineAlways", Kind::Switch;
+    backwards_walk, BackwardsWalk, "backwardsWalk", Kind::Switch;
+    old_block_arm, OldBlockArm, "oldBlockArm", Kind::Switch;
+    steady_bow_arms, SteadyBowArms, "steadyBowArms", Kind::Switch;
+}
+impl Default for Ported {
+    fn default() -> Self {
+        VANILLA
+    }
+}
+
+
+
+pub(super) const ROWS: &[(&str, &[Opt])] = &[
+    (
+        "horizon.pvp.header.world",
+        &[
+            Opt::HideLightning,
+            Opt::LightningColour,
+            Opt::HideFishingLine,
+            Opt::FishingLineColour,
+            Opt::FishingLineWidth,
+            Opt::HideBobber,
+            Opt::BobberColour,
+            Opt::HideHookedBobber,
+            Opt::BorderStillColour,
+            Opt::BorderStillOpacity,
+            Opt::BorderGrowingColour,
+            Opt::BorderGrowingOpacity,
+            Opt::BorderShrinkingColour,
+            Opt::BorderShrinkingOpacity,
+        ],
+    ),
+    (
+        "horizon.pvp.header.particles",
+        &[
+            Opt::ParticleShield,
+            Opt::ParticleBright,
+            Opt::ParticleReplaceColour,
+            Opt::HideOwnPotions,
+            Opt::HideRunningParticles,
+            Opt::HideLandingParticles,
+            Opt::AlwaysCritical,
+            Opt::AlwaysEnchanted,
+            Opt::HitEffectsOn,
+            Opt::HitsAmount,
+            Opt::HitsSize,
+            Opt::HitsColour,
+            Opt::HitsFade,
+            Opt::PotionsAmount,
+            Opt::PotionsSize,
+            Opt::PotionsColour,
+            Opt::PotionsFade,
+            Opt::ExplosionsAmount,
+            Opt::ExplosionsSize,
+            Opt::ExplosionsColour,
+            Opt::ExplosionsFade,
+            Opt::SmokeAmount,
+            Opt::SmokeSize,
+            Opt::SmokeColour,
+            Opt::SmokeFade,
+            Opt::BlocksAmount,
+            Opt::BlocksSize,
+            Opt::BlocksColour,
+            Opt::BlocksFade,
+            Opt::OtherAmount,
+            Opt::OtherSize,
+            Opt::OtherColour,
+            Opt::OtherFade,
+        ],
+    ),
+    (
+        "horizon.pvp.header.animations",
+        &[
+            Opt::HeldSize,
+            Opt::HeldSide,
+            Opt::HeldHeight,
+            Opt::HeldDepth,
+            Opt::HeldPitch,
+            Opt::HeldYaw,
+            Opt::HeldRoll,
+            Opt::SwingSpeed,
+            Opt::SwingIgnoresHaste,
+            Opt::SwingIgnoresFatigue,
+            Opt::SwingStays,
+            Opt::SwingKeepsAngle,
+            Opt::HandStays,
+            Opt::UseSwing,
+            Opt::MissSwing,
+            Opt::RedArmour,
+            Opt::HeartsBlinkHurt,
+            Opt::OutlineAlways,
+            Opt::BackwardsWalk,
+            Opt::OldBlockArm,
+            Opt::SteadyBowArms,
+        ],
+    ),
+];
+
+
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Held {
+    pub scale: f32,
+    pub offset: [f32; 3],
+    pub rotation: [f32; 3],
+    pub swing_moves: bool,
+    pub swing_turns: bool,
+    pub use_swing: bool,
+}
+impl Held {
+    const VANILLA: Self = Self {
+        scale: 1.0,
+        offset: [0.0; 3],
+        rotation: [0.0; 3],
+        swing_moves: true,
+        swing_turns: true,
+        use_swing: false,
+    };
+}
+
+
+
+fn colour(v: i16) -> Option<Colour> {
+    match v {
+        1.. => Colour::ALL.get(v as usize).copied(),
+        _ => None,
+    }
+}
+fn argb(v: i16) -> Option<u32> {
+    colour(v).map(Colour::argb)
+}
+fn share(v: i16) -> f32 {
+    f32::from(v) / 100.0
+}
+
+
+
+impl Ported {
+    fn get(mut self, opt: Opt) -> i16 {
+        self.slot(opt).map_or(0, |v| *v)
+    }
+
+    pub(super) fn parse(&mut self, key: &str, value: &str) -> bool {
+        let Some(&(opt, _, kind)) = TABLE.iter().find(|(_, k, _)| *k == key) else {
+            return false;
+        };
+        let read = match (kind, value) {
+            (Kind::Switch, "true") => Some(1),
+            (Kind::Switch, "false") | (Kind::Colour, "off") => Some(0),
+            (Kind::Switch, _) => None,
+            (Kind::Colour, v) => Colour::ALL[1..]
+                .iter()
+                .position(|c| c.name() == v)
+                .map(|i| i as i16 + 1),
+            (Kind::Choice(all), v) => all.iter().position(|(n, _)| *n == v).map(|i| i as i16),
+            (Kind::Number { lo, hi, .. }, v) => v.parse::<i16>().ok().map(|v| v.clamp(lo, hi)),
+        };
+        if let (Some(v), Some(slot)) = (read, self.slot(opt)) {
+            *slot = v;
+        }
+        true
+    }
+
+    pub(super) fn serialize(&self, out: &mut String) {
+        use std::fmt::Write;
+        for &(opt, key, kind) in TABLE {
+            let v = self.get(opt);
+            let _ = match kind {
+                Kind::Switch => writeln!(out, "{key}:{}", v != 0),
+                Kind::Colour => writeln!(out, "{key}:{}", colour(v).map_or("off", Colour::name)),
+                Kind::Choice(all) => writeln!(out, "{key}:{}", all[v as usize].0),
+                Kind::Number { .. } => writeln!(out, "{key}:{v}"),
+            };
+        }
+    }
+
+    pub(super) fn switch(&self, opt: Opt) -> Option<bool> {
+        (kind(opt) == Some(Kind::Switch)).then(|| self.get(opt) != 0)
+    }
+
+    pub(super) fn value(&self, opt: Opt) -> Option<String> {
+        let v = self.get(opt);
+        match kind(opt)? {
+            Kind::Switch => None,
+            Kind::Colour => {
+                Some(colour(v).map_or_else(|| crate::lang::get_or("Off", "Off"), Colour::label))
+            }
+            Kind::Choice(all) => {
+                let (name, english) = all[v as usize];
+                Some(crate::lang::get_or(
+                    &format!("horizon.pvp.choice.{name}"),
+                    english,
+                ))
+            }
+            Kind::Number { div: 1, unit, .. } => Some(format!("{v}{unit}")),
+            Kind::Number { div, unit, .. } => {
+                let digits = if div == 10 { 1 } else { 2 };
+                Some(format!("{:.digits$}{unit}", f32::from(v) / f32::from(div)))
+            }
+        }
+    }
+
+    pub(super) fn cycle(&mut self, opt: Opt, back: bool) -> bool {
+        let (Some(kind), Some(slot)) = (kind(opt), self.slot(opt)) else {
+            return false;
+        };
+        *slot = match kind {
+            Kind::Switch => i16::from(*slot == 0),
+            Kind::Colour => {
+                let all: [i16; Colour::ALL.len()] = std::array::from_fn(|i| i as i16);
+                step(&all, *slot, back)
+            }
+            Kind::Choice(all) => {
+                let n = all.len() as i16;
+                (*slot + if back { n - 1 } else { 1 }) % n
+            }
+            Kind::Number { lo, hi, by, .. } => match back {
+                false if *slot >= hi => lo,
+                false => (*slot + by).min(hi),
+                true if *slot <= lo => hi,
+                true => (*slot - by).max(lo),
+            },
+        };
+        true
+    }
+
+    pub(super) fn apply(&self, look: &mut Look) {
+        if *self == VANILLA {
+            let vanilla = Look::default();
+            look.world = vanilla.world;
+            return;
+        }
+        look.world = self.world();
+    }
+
+    pub fn fakes_swing(&self) -> bool {
+        self.swing_speed != 100
+            || self.swing_ignores_haste != 0
+            || self.swing_ignores_fatigue != 0
+            || self.use_swing != 0
+            || self.miss_swing != 0
+    }
+
+    pub fn held(&self) -> Option<Held> {
+        if *self == VANILLA {
+            return None;
+        }
+        let held = Held {
+            scale: share(self.held_size),
+            offset: [self.held_side, self.held_height, self.held_depth].map(share),
+            rotation: [self.held_pitch, self.held_yaw, self.held_roll].map(f32::from),
+            swing_moves: self.swing_stays == 0,
+            swing_turns: self.swing_keeps_angle == 0,
+            use_swing: self.use_swing != 0,
+        };
+        (held != Held::VANILLA).then_some(held)
+    }
+
+    pub fn particles(&self) -> Option<Tuning> {
+        if *self == VANILLA {
+            return None;
+        }
+        let tune = |amount, size, colour, fade| Tune {
+            amount: share(amount),
+            scale: share(size),
+            colour: argb(colour).map(|c| [16, 8, 0].map(|by| ((c >> by) & 255) as f32 / 255.0)),
+            fade_start: share(fade),
+        };
+        let families = [
+            tune(
+                self.hits_amount,
+                self.hits_size,
+                self.hits_colour,
+                self.hits_fade,
+            ),
+            tune(
+                self.potions_amount,
+                self.potions_size,
+                self.potions_colour,
+                self.potions_fade,
+            ),
+            tune(
+                self.explosions_amount,
+                self.explosions_size,
+                self.explosions_colour,
+                self.explosions_fade,
+            ),
+            tune(
+                self.smoke_amount,
+                self.smoke_size,
+                self.smoke_colour,
+                self.smoke_fade,
+            ),
+            tune(
+                self.blocks_amount,
+                self.blocks_size,
+                self.blocks_colour,
+                self.blocks_fade,
+            ),
+            tune(
+                self.other_amount,
+                self.other_size,
+                self.other_colour,
+                self.other_fade,
+            ),
+        ];
+        let tuning = Tuning {
+            families,
+            shield: f32::from(self.particle_shield) / 10.0,
+            full_bright: self.particle_bright != 0,
+            replace_colour: self.particle_replace_colour != 0,
+        };
+        let neutral = Tuning {
+            replace_colour: tuning.replace_colour,
+            ..Tuning::NEUTRAL
+        };
+        (tuning != neutral).then_some(tuning)
+    }
+
+    fn world(&self) -> World {
+        let border = |colour, opacity| Border {
+            colour: argb(colour),
+            opacity: share(opacity),
+        };
+        let mut w = World::default();
+        w.hide_lightning = self.hide_lightning != 0;
+        w.lightning = argb(self.lightning_colour);
+        w.hide_fishing_line = self.hide_fishing_line != 0;
+        w.fishing_line = argb(self.fishing_line_colour);
+        w.fishing_line_width = share(self.fishing_line_width);
+        w.hide_bobber = self.hide_bobber != 0;
+        w.bobber = argb(self.bobber_colour);
+        w.hide_hooked_bobber = self.hide_hooked_bobber != 0;
+        w.border_still = border(self.border_still_colour, self.border_still_opacity);
+        w.border_growing = border(self.border_growing_colour, self.border_growing_opacity);
+        w.border_shrinking = border(self.border_shrinking_colour, self.border_shrinking_opacity);
+        w
+    }
+}

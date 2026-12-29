@@ -42,6 +42,7 @@ pub mod hooks;
 mod mod_behaviour;
 mod native;
 mod spawn;
+pub mod tuning;
 pub use groups::register_particle_groups;
 use mod_behaviour::{ModBehaviour, mod_curve};
 pub use native::{ParticleController, ParticleUpdate, register_particle_providers};
@@ -302,6 +303,7 @@ pub struct Particle {
     spawn_check: bool,
     /// `Particle.random`: the particle's own generator (`RandomSource.create()`).
     random: LegacyRandom,
+    untuned: bool,
     controller: Option<Box<dyn native::Controller>>,
     /// A resource pack's Polytone custom particle type, for its `limit` and `exclusion_radius`.
     polytone_type: Option<std::sync::Arc<str>>,
@@ -673,6 +675,7 @@ impl Particle {
             orientation: polytone_gpu::Orientation::Camera,
             additive: false,
             group: None,
+            untuned: false,
         }
     }
     /// The normal age/removal test and previous pose, without vanilla motion.
@@ -1185,6 +1188,8 @@ pub struct ParticleEngine {
     pub particle_level: u8,
     pub hidden: [bool; 3],
     pub hit_copies: u8,
+    pub tuning: Option<tuning::Tuning>,
+    tuning_random: LegacyRandom,
     /// The most live particles (`len`) this engine keeps: a new one past it is not
     /// added. None, the level's engine, has only each group's own limit; a mod screen's
     /// scene sets its own.
@@ -1414,6 +1419,8 @@ impl ParticleEngine {
             particle_level: 0,
             hidden: [false; 3],
             hit_copies: 1,
+            tuning: None,
+            tuning_random: LegacyRandom::new(0x7475_6e65),
             sounds: Vec::new(),
             made_counts: [0; ParticleType::ALL.len()],
             item_sprites: HashMap::new(),
@@ -1652,6 +1659,12 @@ impl ParticleEngine {
     }
     /// `ParticleEngine.add` (via `particlesToAdd`, applied on the next tick).
     pub fn push(&mut self, particle: Particle) {
+        if particle.ty == ParticleType::Block
+            && particle.controller.is_none()
+            && self.thins_out(particle.ty)
+        {
+            return;
+        }
         self.pending.push(PendingParticle::Ordinary(particle));
     }
     /// Create a named billboard with custom compiled behavior and no vanilla
@@ -1745,6 +1758,9 @@ impl ParticleEngine {
                     T::Effect | T::InstantEffect | T::EntityEffect | T::Witch
                 ))
         {
+            return;
+        }
+        if options.mod_particle.is_none() && self.thins_out(options.ty) {
             return;
         }
         let c = self.camera;
@@ -4854,6 +4870,7 @@ impl ParticleEngine {
         let partial_f64 = f64::from(partial);
         let mut last_named: Option<(&'s str, Option<(Rect, bool)>)> = None;
         let mut out_reserved = false;
+        let tuning = self.tuning.as_ref().filter(|_| blend.is_none());
         for (idx, p) in particles.iter().enumerate() {
             if p.no_render {
                 continue;
@@ -4873,6 +4890,11 @@ impl ParticleEngine {
                 Behaviour::Shriek { delay } if delay > 0 => continue,
                 _ => {}
             }
+            let tuned = tuning.and_then(|t| Some((t, t.drawn(p)?)));
+            if tuned.is_some_and(|(t, _)| t.shields(p, camera.to_array(), partial_f64)) {
+                continue;
+            }
+            let scale = tuned.map_or(1.0, |(_, tune)| tune.scale);
             let culled_geometry = if CULL {
                 let wx = p.previous[0] + (p.position[0] - p.previous[0]) * partial_f64;
                 let wy = p.previous[1] + (p.position[1] - p.previous[1]) * partial_f64;
@@ -4882,7 +4904,7 @@ impl ParticleEngine {
                     (wy - camera.y) as f32,
                     (wz - camera.z) as f32,
                 );
-                let size = p.quad_size(partial);
+                let size = p.quad_size(partial) * scale;
                 // Every generated quad vertex is sqrt(2) * size from its center,
                 // including the rotated two-quad particle types.
                 let radius = f64::from(size.abs()) * std::f64::consts::SQRT_2 + 0.05;
@@ -4962,7 +4984,7 @@ impl ParticleEngine {
                         (wy - camera.y) as f32,
                         (wz - camera.z) as f32,
                     ),
-                    p.quad_size(partial),
+                    p.quad_size(partial) * scale,
                 )
             });
             let mut alpha = p.rgba[3];
@@ -4990,7 +5012,17 @@ impl ParticleEngine {
                 }
                 _ => {}
             }
-            let light = particle_light(p, partial, light_cache, light_at);
+            let mut light = particle_light(p, partial, light_cache, light_at);
+            let mut faded = false;
+            if let Some((t, tune)) = tuned {
+                let fade = tune.fade(p, partial);
+                faded = fade < 1.0;
+                alpha *= fade;
+                rgb = t.colour(tune, rgb);
+                if t.bright(p.ty) {
+                    light = 240 | (240 << 8);
+                }
+            }
             let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u32;
             let color = (c(alpha) << 24) | (c(rgb[2]) << 16) | (c(rgb[1]) << 8) | c(rgb[0]);
             let additive = p.additive || blend == Some(ParticleBlend::Additive);
@@ -4999,7 +5031,7 @@ impl ParticleEngine {
             } else if match blend {
                 Some(ParticleBlend::Opaque) => false,
                 Some(ParticleBlend::Translucent) => true,
-                Some(_) | None => sprite_translucent,
+                Some(_) | None => sprite_translucent || faded,
             } {
                 crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY
             } else {

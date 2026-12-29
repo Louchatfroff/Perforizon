@@ -608,11 +608,12 @@ impl Game<'_> {
             .map_or(DEFAULT_CROSSBOW_CHARGE_TICKS, |stack| {
                 self.crossbow_charge_preview(stack, &p.random)
             });
-        let attack = (self.swing.old_animation, self.swing.animation);
-        let swinging = self.swing.swinging();
+        let shown_swing = *self.pvp_shown_swing();
+        let attack = (shown_swing.old_animation, shown_swing.animation);
+        let swinging = shown_swing.swinging();
         // currentSwing.hand().asArm(mainArm).
         let swing_right_arm = swinging.then(|| {
-            (self.swing.attack_hand() == mod_api::client::first_person::Hand::Main)
+            (shown_swing.attack_hand() == mod_api::client::first_person::Hand::Main)
                 != self.settings.main_hand_left
         });
         // LivingEntity.isVisuallySwimming and Entity.isInWater.
@@ -691,12 +692,13 @@ impl Game<'_> {
             // Other living mounts affect only `LivingEntityRenderer.solveBodyRot`.
             Some(RiddenBody::Living(..)) | None => {
                 let mut target = m.body_yaw;
+                let old_walk = horizon_client::mobs::old_looks::backwards_walk();
                 if dx * dx + dz * dz > 0.002_500_000_2 {
                     // LivingEntity.tick: walking backwards the body faces away from
                     // the walk direction, not along it.
                     let walk = (dz.atan2(dx) as f32).to_degrees() - 90.0;
                     let facing = (wrap(yaw) - walk).abs();
-                    target = if 95.0 < facing && facing < 265.0 {
+                    target = if !old_walk && 95.0 < facing && facing < 265.0 {
                         walk - 180.0
                     } else {
                         walk
@@ -706,10 +708,15 @@ impl Game<'_> {
                     target = yaw;
                 }
                 // tickHeadTurn: ease toward the target, within 50 degrees of the head.
-                m.body_yaw += wrap(target - m.body_yaw) * 0.3;
-                let diff = wrap(yaw - m.body_yaw);
-                if diff.abs() > 50.0 {
-                    m.body_yaw += diff - diff.signum() * 50.0;
+                if old_walk {
+                    m.body_yaw =
+                        horizon_client::mobs::old_looks::body_yaw(m.body_yaw, yaw, target);
+                } else {
+                    m.body_yaw += wrap(target - m.body_yaw) * 0.3;
+                    let diff = wrap(yaw - m.body_yaw);
+                    if diff.abs() > 50.0 {
+                        m.body_yaw += diff - diff.signum() * 50.0;
+                    }
                 }
             }
         }
@@ -786,7 +793,7 @@ impl Game<'_> {
             m.extra.avatar.cloak_o[1] -= 0.125;
         }
         m.extra.swing_right_arm = swing_right_arm;
-        m.anim.swing_animation = self.swing.current.map(|c| c.animation).unwrap_or_default();
+        m.anim.swing_animation = shown_swing.current.map(|c| c.animation).unwrap_or_default();
         m.extra.swing_stab = m.anim.swing_animation.kind == 2;
         m.hurt_time = hurt;
     }

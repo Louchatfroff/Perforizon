@@ -326,11 +326,11 @@ impl Game<'_> {
     /// a swing starts, and cleared the moment `tick_hand` expires it, even on
     /// a tick whose model update is skipped.
     fn sync_swing_mirror(&mut self) {
-        let swing_right_arm = self
-            .swing
+        let swing = *self.pvp_shown_swing();
+        let swing_right_arm = swing
             .swinging()
-            .then(|| (self.swing.attack_hand() == Hand::Main) != self.settings.main_hand_left);
-        let animation = self.swing.current.map(|c| c.animation).unwrap_or_default();
+            .then(|| (swing.attack_hand() == Hand::Main) != self.settings.main_hand_left);
+        let animation = swing.current.map(|c| c.animation).unwrap_or_default();
         if let Some(m) = self.player_model.as_mut() {
             m.extra.swing_right_arm = swing_right_arm;
             m.extra.swing_stab = animation.kind == 2;
@@ -355,13 +355,10 @@ impl Game<'_> {
             return false;
         }
         self.swings_asked += 1;
-        let effects = &self.potions.effects;
-        let dig_speed = effects
-            .amplifier("haste")
-            .max(effects.amplifier("conduit_power"));
-        let fatigue = effects.amplifier("mining_fatigue");
+        let (dig_speed, fatigue) = self.dig_amplifiers();
         let duration = swing_duration(animation, dig_speed, fatigue);
         if self.swing.start_if_able(hand, animation, duration) {
+            self.pvp_show_swing(hand, animation);
             self.sync_swing_mirror();
             self.swings_started += 1;
             if let Some(r) = self.remote.as_ref()
@@ -379,6 +376,13 @@ impl Game<'_> {
             }
         }
         true
+    }
+    pub(super) fn dig_amplifiers(&self) -> (Option<i32>, Option<i32>) {
+        let effects = &self.potions.effects;
+        let dig_speed = effects
+            .amplifier("haste")
+            .max(effects.amplifier("conduit_power"));
+        (dig_speed, effects.amplifier("mining_fatigue"))
     }
     /// `ItemStack.getAttackAnimation` of the held item: how the arm moves for a blow, or for a
     /// block it breaks.
@@ -643,6 +647,9 @@ impl Game<'_> {
             }
             let attack_clicks = self.attack_clicks.take_tick();
             let use_clicks = self.use_clicks.take_tick();
+            if attack_clicks > 0 && (1..=10).contains(&clicks.miss_time) {
+                self.pvp_missed_swing();
+            }
             let mut world = GameHands {
                 game: self,
                 error: None,
@@ -1037,6 +1044,7 @@ impl Game<'_> {
             self.sway.tick_wrapped(self.pitch, self.yaw);
         }
         self.swing.tick();
+        self.pvp_tick_swing();
         self.sync_swing_mirror();
         if self
             .legacy_block_suppressed
@@ -1155,6 +1163,7 @@ impl Game<'_> {
             old_off: 1.0,
         };
         self.swing = Default::default();
+        self.pvp.shown_swing = Default::default();
         self.sway = Default::default();
     }
 

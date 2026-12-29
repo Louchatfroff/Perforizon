@@ -955,6 +955,9 @@ impl Game<'_> {
         &self,
         camera: glam::DVec3,
     ) -> Vec<horizon_client::gfx::lightning::Bolt> {
+        if self.world_look().hide_lightning {
+            return Vec::new();
+        }
         self.bolts_in_range(camera)
             .filter(|b| !self.render_canceled(b.id))
             .map(bolt_instance)

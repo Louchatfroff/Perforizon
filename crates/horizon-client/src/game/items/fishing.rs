@@ -12,7 +12,7 @@ use horizon_client::{
     mesher::Vertex,
     particles::{ParticleOptions, ParticleType},
     pose::Pose,
-    random_source,
+    random_source, render_tweaks,
 };
 use horizon_core::{
     geometry::{Aabb, BlockHit, Vec3, traverse_blocks, trig},
@@ -1768,8 +1768,22 @@ impl Game<'_> {
         let right = forward.cross(glam::DVec3::Y).normalize_or_zero();
         let up = right.cross(forward).normalize_or_zero();
         let s = 0.25;
+        let look = self.world_look();
+        let own_id = self.own_entity_id() as u32;
+        let first_person = self.camera_type.is_first_person();
+        let color = render_tweaks::vertex_colour(look.bobber, 0xFFFF_FFFF);
         move |hook, out| {
             let Some(r) = sprite else { return };
+            if look.hide_bobber
+                || render_tweaks::hooked_on_camera(
+                    &look,
+                    hook.and_then(RemoteHook::hooked_in),
+                    own_id,
+                    first_person,
+                )
+            {
+                return;
+            }
             let p = if let Some(h) = hook {
                 if !self.mobs.iter().any(|m| m.id == h.owner) {
                     return;
@@ -1817,7 +1831,7 @@ impl Game<'_> {
                     pos: (*v - camera).as_vec3().to_array(),
                     uv,
                     layer: 0,
-                    color: 0xFFFF_FFFF,
+                    color,
                     light: packed,
 
                     glint_uv: [0.0, 0.0],
@@ -1829,6 +1843,10 @@ impl Game<'_> {
     /// from a quarter block above the hook to the rod in its owner's hand,
     /// `width` pixels wide (`Window.getAppropriateLineWidth`).
     pub(super) fn fishing_line(&self, alpha: f64, size: [u32; 2]) -> Vec<Line> {
+        let look = self.world_look();
+        if look.hide_fishing_line {
+            return Vec::new();
+        }
         let own = self
             .hook_position(alpha)
             .filter(|_| {
@@ -1837,7 +1855,8 @@ impl Game<'_> {
                     .is_some_and(|h| !self.render_canceled(h.id))
             })
             .zip(self.rod_hand_position(alpha, size));
-        let width = horizon_client::gfx::outline_width(size[0]);
+        let width = horizon_client::gfx::outline_width(size[0]) * look.fishing_line_width;
+        let color = look.fishing_line.unwrap_or(0xFF00_0000);
         let mut lines = Vec::new();
         for (hook, hand) in own.into_iter().chain(self.remote_hook_ends(alpha)) {
             let offset = (hand - (hook + glam::DVec3::new(0.0, 0.25, 0.0))).as_vec3();
@@ -1848,7 +1867,7 @@ impl Game<'_> {
             lines.extend((0..16).map(|i| Line {
                 start: point(i as f32 / 16.0).to_array(),
                 end: point((i + 1) as f32 / 16.0).to_array(),
-                color: 0xFF00_0000,
+                color,
                 width,
             }));
         }
@@ -1861,7 +1880,7 @@ impl Game<'_> {
         let right_arm = self.main_hand_rod() != self.settings.main_hand_left;
         let invert: f32 = if right_arm { 1.0 } else { -1.0 };
         let swing = trig::sin(f64::from(
-            self.swing.animation(alpha as f32).sqrt() * std::f32::consts::PI,
+            self.pvp_shown_swing().animation(alpha as f32).sqrt() * std::f32::consts::PI,
         ));
         let feet = self.previous_position.lerp(p.position, alpha);
         let eye = glam::DVec3::new(feet.x, feet.y + f64::from(p.dimensions.eye_height), feet.z);
@@ -2302,6 +2321,12 @@ impl Hook {
     }
 }
 impl RemoteHook {
+    fn hooked_in(&self) -> Option<u32> {
+        match self.state {
+            State::Hooked(id) => Some(id),
+            _ => None,
+        }
+    }
     pub(super) fn bounds(&self) -> Aabb {
         bounds(self.position)
     }
@@ -2809,6 +2834,12 @@ impl Game<'_> {
         };
         let hooks = self.remote_hooks.iter();
         let hooks = hooks.filter(|h| !self.render_canceled(h.id));
+        let look = self.world_look();
+        let own_id = self.own_entity_id() as u32;
+        let first_person = self.camera_type.is_first_person();
+        let hooks = hooks.filter(move |h| {
+            !render_tweaks::hooked_on_camera(&look, h.hooked_in(), own_id, first_person)
+        });
         hooks.filter_map(move |h| {
             let owner = self.mobs.iter().find(|m| m.id == h.owner)?;
             let feet = lerp(owner.previous, owner.position);

@@ -9,7 +9,9 @@ pub use horizon_hooks::look::Frame;
 use horizon_hooks::look::Look;
 
 mod assist;
+mod ported;
 pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
+pub use ported::{Held, Ported};
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
@@ -560,6 +562,7 @@ impl Pvp {
         look.overlays.tab_ping = self.assist.tab_ping;
         look.time_of_day = t.time.map(ViewTime::day_time);
         look.weather = t.weather.map(ViewWeather::levels);
+        self.ported.apply(look);
     }
     /// [`Pvp::apply`] on vanilla's look.
     pub fn look(&self) -> Look {
@@ -843,6 +846,7 @@ pub struct Pvp {
     pub stopwatch_key: String,
     pub combat: Combat,
     pub assist: Assist,
+    pub ported: Ported,
 }
 /// The HUD editor key's name for the controls (`Extras::set_key`).
 pub const HUD_EDITOR_KEY: &str = "horizon.hud_editor";
@@ -861,6 +865,7 @@ impl Default for Pvp {
             stopwatch_key: "key.keyboard.unknown".into(),
             combat: Combat::default(),
             assist: Assist::default(),
+            ported: Ported::default(),
         }
     }
 }
@@ -884,6 +889,9 @@ impl Pvp {
             if let Some(v) = self.assist.get_mut(opt) {
                 *v = flag(value, *v);
             }
+            return true;
+        }
+        if self.ported.parse(key, value) {
             return true;
         }
         match key {
@@ -1153,6 +1161,7 @@ impl Pvp {
             "combatFeel:{feel}\ncombatIndicator:{}\ncombatSounds:{}\ncombatRules:{}\n",
             c.indicator, c.sounds, c.rules
         );
+        self.ported.serialize(out);
     }
 }
 
@@ -1372,6 +1381,142 @@ opts! {
         "Boss bars at half size.";
     TabPing, "tab_ping", "Ping numbers in the player list",
         "The player list shows each latency in milliseconds instead of bars.";
+    HideLightning, "hide_lightning", "Hide lightning bolts",
+        "Lightning bolts are not drawn. The flash of the sky and the thunder stay.";
+    LightningColour, "lightning_colour", "Lightning colour",
+        "The colour of lightning bolts. Off is vanilla's.";
+    HideFishingLine, "hide_fishing_line", "Hide fishing lines",
+        "The lines between rods and bobbers are not drawn.";
+    FishingLineColour, "fishing_line_colour", "Fishing line colour",
+        "The colour of fishing lines. Off is vanilla's black.";
+    FishingLineWidth, "fishing_line_width", "Fishing line width",
+        "The width of fishing lines. 100% is vanilla's.";
+    HideBobber, "hide_bobber", "Hide bobbers",
+        "No bobber is drawn, yours or another player's.";
+    BobberColour, "bobber_colour", "Bobber colour",
+        "A tint on bobbers. Off is vanilla's.";
+    HideHookedBobber, "hide_hooked_bobber", "Hide a bobber hooked on you",
+        "In first person, a bobber hooked on you is not drawn, and its line with it. This clears your view: check your server's rules.";
+    BorderStillColour, "border_still_colour", "Border colour, still",
+        "The colour of a world border that does not move. Off is vanilla's blue.";
+    BorderStillOpacity, "border_still_opacity", "Border opacity, still",
+        "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
+    BorderGrowingColour, "border_growing_colour", "Border colour, growing",
+        "The colour of a world border that grows. Off is vanilla's green.";
+    BorderGrowingOpacity, "border_growing_opacity", "Border opacity, growing",
+        "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
+    BorderShrinkingColour, "border_shrinking_colour", "Border colour, shrinking",
+        "The colour of a world border that shrinks. Off is vanilla's red.";
+    BorderShrinkingOpacity, "border_shrinking_opacity", "Border opacity, shrinking",
+        "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
+    ParticleShield, "particle_shield", "Particle shield",
+        "Particles closer to your eyes than this many blocks are not drawn. 0 is vanilla's.";
+    ParticleBright, "particle_bright", "Bright particles",
+        "Particles ignore the light around them. Block particles keep it.";
+    ParticleReplaceColour, "particle_replace_colour", "Replace particle colours",
+        "The colours below replace the particle's own colour instead of tinting it.";
+    HideOwnPotions, "hide_own_potions", "Hide my potion particles",
+        "In first person, the particles of your own effects are not drawn. Other players still see them.";
+    HideRunningParticles, "hide_running_particles", "Hide running particles",
+        "The block particles under sprinting players and mobs are not drawn.";
+    HideLandingParticles, "hide_landing_particles", "Hide landing particles",
+        "The block particles of a hard landing are not drawn.";
+    AlwaysCritical, "always_critical", "Always show critical particles",
+        "Your hits show critical particles, critical or not. They then no longer tell you if a hit was critical.";
+    AlwaysEnchanted, "always_enchanted", "Always show enchanted hit particles",
+        "Your hits show enchanted hit particles, with or without an enchantment. They then no longer tell you if an enchantment worked.";
+    HitEffectsOn, "hit_effects_on", "Show these particles on",
+        "Every hit, only things already hurt since you joined, or only hits that the server confirms as damage.";
+    HitsAmount, "hits_particle_amount", "Hit particles: amount",
+        "The share of hit particles that is drawn. 100% is vanilla's.";
+    HitsSize, "hits_particle_size", "Hit particles: size",
+        "The size of hit particles. 100% is vanilla's.";
+    HitsColour, "hits_particle_colour", "Hit particles: colour",
+        "A tint on hit particles. Off is vanilla's.";
+    HitsFade, "hits_particle_fade", "Hit particles: fade from",
+        "From this part of their life, hit particles fade out. 100% is vanilla's.";
+    PotionsAmount, "potions_particle_amount", "Potion particles: amount",
+        "The share of potion particles that is drawn. 100% is vanilla's.";
+    PotionsSize, "potions_particle_size", "Potion particles: size",
+        "The size of potion particles. 100% is vanilla's.";
+    PotionsColour, "potions_particle_colour", "Potion particles: colour",
+        "A tint on potion particles. Off is vanilla's.";
+    PotionsFade, "potions_particle_fade", "Potion particles: fade from",
+        "From this part of their life, potion particles fade out. 100% is vanilla's.";
+    ExplosionsAmount, "explosions_particle_amount", "Explosion particles: amount",
+        "The share of explosion particles that is drawn. 100% is vanilla's.";
+    ExplosionsSize, "explosions_particle_size", "Explosion particles: size",
+        "The size of explosion particles. 100% is vanilla's.";
+    ExplosionsColour, "explosions_particle_colour", "Explosion particles: colour",
+        "A tint on explosion particles. Off is vanilla's.";
+    ExplosionsFade, "explosions_particle_fade", "Explosion particles: fade from",
+        "From this part of their life, explosion particles fade out. 100% is vanilla's.";
+    SmokeAmount, "smoke_particle_amount", "Smoke particles: amount",
+        "The share of smoke particles that is drawn. 100% is vanilla's.";
+    SmokeSize, "smoke_particle_size", "Smoke particles: size",
+        "The size of smoke particles. 100% is vanilla's.";
+    SmokeColour, "smoke_particle_colour", "Smoke particles: colour",
+        "A tint on smoke particles. Off is vanilla's.";
+    SmokeFade, "smoke_particle_fade", "Smoke particles: fade from",
+        "From this part of their life, smoke particles fade out. 100% is vanilla's.";
+    BlocksAmount, "blocks_particle_amount", "Block particles: amount",
+        "The share of block particles that is drawn. 100% is vanilla's.";
+    BlocksSize, "blocks_particle_size", "Block particles: size",
+        "The size of block particles. 100% is vanilla's. They cannot be bigger, because they would show more than vanilla does.";
+    BlocksColour, "blocks_particle_colour", "Block particles: colour",
+        "A tint on block particles. Off is vanilla's.";
+    BlocksFade, "blocks_particle_fade", "Block particles: fade from",
+        "From this part of their life, block particles fade out. 100% is vanilla's.";
+    OtherAmount, "other_particle_amount", "Other particles: amount",
+        "The share of all other particles that is drawn. 100% is vanilla's.";
+    OtherSize, "other_particle_size", "Other particles: size",
+        "The size of all other particles. 100% is vanilla's.";
+    OtherColour, "other_particle_colour", "Other particles: colour",
+        "A tint on all other particles. Off is vanilla's.";
+    OtherFade, "other_particle_fade", "Other particles: fade from",
+        "From this part of their life, all other particles fade out. 100% is vanilla's.";
+    HeldSize, "held_size", "Held item size",
+        "The size of the item in your hand, in first person. 100% is vanilla's.";
+    HeldSide, "held_side", "Held item position, sideways",
+        "In blocks. Positive is away from the middle of the screen. 0 is vanilla's.";
+    HeldHeight, "held_height", "Held item position, height",
+        "In blocks. Positive is up. 0 is vanilla's.";
+    HeldDepth, "held_depth", "Held item position, depth",
+        "In blocks. Positive is toward you. 0 is vanilla's.";
+    HeldPitch, "held_pitch", "Held item tilt",
+        "Turns the held item forward or back. 0° is vanilla's.";
+    HeldYaw, "held_yaw", "Held item turn",
+        "Turns the held item left or right. 0° is vanilla's.";
+    HeldRoll, "held_roll", "Held item roll",
+        "Rolls the held item on its side. 0° is vanilla's.";
+    SwingSpeed, "swing_speed", "Swing speed shown",
+        "How fast your arm is drawn swinging. The time between two hits does not change. 100% is vanilla's.";
+    SwingIgnoresHaste, "swing_ignores_haste", "Same swing with Haste",
+        "Haste and Conduit Power do not change how fast your arm is drawn swinging.";
+    SwingIgnoresFatigue, "swing_ignores_fatigue", "Same swing with Mining Fatigue",
+        "Mining Fatigue does not change how fast your arm is drawn swinging.";
+    SwingStays, "swing_stays", "No swing movement",
+        "The held item does not move across the screen when you swing.";
+    SwingKeepsAngle, "swing_keeps_angle", "No swing rotation",
+        "The held item does not turn when you swing.";
+    HandStays, "hand_stays", "No hand sway",
+        "Your hands follow your view at once when you turn.";
+    UseSwing, "use_swing", "Swing while you use an item",
+        "Your arm is drawn swinging when you hold attack on a block while you eat, drink, block or draw a bow. It breaks no block and sends nothing.";
+    MissSwing, "miss_swing", "Swing after a missed hit",
+        "Your arm is drawn swinging for the clicks that Minecraft ignores after a missed hit. They still do nothing.";
+    RedArmour, "red_armour", "Red armour when hurt",
+        "Armour turns red with its wearer. Its enchantment glint is hidden for that moment.";
+    HeartsBlinkHurt, "hearts_blink_hurt", "Hearts blink only when hurt",
+        "Your hearts blink when you lose health, not when you gain it.";
+    OutlineAlways, "outline_always", "Block outline in all game modes",
+        "The block you look at has its outline in Adventure and Spectator too.";
+    BackwardsWalk, "backwards_walk", "Old backwards walk",
+        "The bodies of players who walk backwards turn to the side, as in old versions.";
+    OldBlockArm, "old_block_arm", "Old block arm",
+        "In third person, the arm that blocks with an item other than a shield has its old pose.";
+    SteadyBowArms, "steady_bow_arms", "Steady bow arms",
+        "In third person, the arms that draw a bow follow the head only: they do not sway, swing or lower.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {
@@ -1487,12 +1632,19 @@ pub fn rows() -> Vec<Result<Opt, &'static str>> {
     rows.extend(assists.iter().map(|&(opt, _)| Ok(opt)));
     rows.push(Err("horizon.pvp.header.screen"));
     rows.extend(screen.iter().map(|&(opt, _)| Ok(opt)));
+    for (header, opts) in ported::ROWS {
+        rows.push(Err(header));
+        rows.extend(opts.iter().copied().map(Ok));
+    }
     rows
 }
 impl Opt {
     /// The switch this option belongs to.
     pub fn parent(self) -> Option<Opt> {
         use Opt::*;
+        if ported::kind(self).is_some() {
+            return None;
+        }
         if Assist::default().get(self).is_some() {
             return match self {
                 PredictionSound => Some(HitPrediction),
@@ -1545,6 +1697,9 @@ impl Opt {
         if let Some(on) = p.assist.get(self) {
             return Some(on);
         }
+        if ported::kind(self).is_some() {
+            return p.ported.switch(self);
+        }
         Some(match self {
             Opt::HudItems => p.hud.items,
             Opt::HudToggles => p.hud.toggles,
@@ -1593,6 +1748,9 @@ impl Opt {
     /// The value its button shows, for the options that aren't switches.
     pub fn value(self, p: &Pvp) -> Option<String> {
         let c = &p.crosshair;
+        if ported::kind(self).is_some() {
+            return p.ported.value(self);
+        }
         Some(match self {
             Opt::CrosshairShape => c.shape.label(),
             Opt::CrosshairSize => c.size.to_string(),
@@ -1664,6 +1822,9 @@ impl Opt {
     pub fn cycle(self, p: &mut Pvp, back: bool) {
         if let Some(v) = p.assist.get_mut(self) {
             *v = !*v;
+            return;
+        }
+        if p.ported.cycle(self, back) {
             return;
         }
         let c = &mut p.crosshair;
@@ -1805,6 +1966,7 @@ impl Opt {
             | Opt::HideBossBars
             | Opt::SmallBossBars
             | Opt::TabPing => {}
+            _ => {}
         }
     }
 }

@@ -17,6 +17,8 @@ use winit::event::MouseButton;
 #[derive(Default)]
 pub(in crate::game) struct PvpState {
     pub(in crate::game) assist: crate::game::pvp_assist::AssistState,
+    pub(in crate::game) shown_swing: horizon_client::first_person::SwingState,
+    pub(in crate::game) hit_effects: crate::game::hit_effects::HitEffects,
     items: Widget<[u32; 3]>,
     toggles: Widget<[Option<&'static str>; 2]>,
     saturation: Widget<Option<u32>>,
@@ -198,6 +200,7 @@ impl Game<'_> {
         let a = self.settings.extras.pvp.assist;
         self.particles.hit_copies = tweaks.hit_particles;
         self.particles.hidden = [a.hide_explosions, a.hide_smoke, a.hide_potions];
+        self.particles.tuning = self.settings.extras.pvp.ported.particles();
     }
     /// Whether this window may draw PvP & HUD's own time and weather: only a client of a server
     /// (single player's included) draws them, never the server that ticks the world.
@@ -349,6 +352,7 @@ impl Game<'_> {
         } else {
             let now = self.started.elapsed().as_secs_f64();
             self.pvp.combo.hurt(id, by_me, now);
+            self.pvp_hit_confirmed(id);
         }
     }
     /// Whether the effects widget replaces vanilla's effect icons (`Hud.extractEffects`).

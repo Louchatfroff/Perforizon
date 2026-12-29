@@ -18,6 +18,7 @@ pub struct Input<'a> {
     /// Current atlas white texel ([`white_uv`]); a changed rect invalidates
     /// retained vertices.
     pub uv: [f32; 2],
+    pub colour: Option<u32>,
 }
 
 /// The atlas point an untextured quad (`RenderTypes.lightning` has no
@@ -28,14 +29,17 @@ pub fn white_uv(white: &crate::hud::Rect) -> [f32; 2] {
     [(white.u0 + white.u1) / 2.0, (white.v0 + white.v1) / 2.0]
 }
 
+type Look = ([f32; 2], Option<u32>);
+
 // Four layers, fourteen segments (eight trunk, two branches of three), four quads.
 pub(super) const QUADS: u32 = 4 * 14 * 4;
 
 /// `LightningBoltRenderer.submit`: keep random draws, layers and quad order unchanged.
-fn geometry(seed: i64, uv: [f32; 2]) -> Vec<Vertex> {
+fn geometry(seed: i64, (uv, colour): Look) -> Vec<Vertex> {
     let mut out = Vec::with_capacity(QUADS as usize * 4);
     // ARGB 0.45, 0.45, 0.5 at 0.3 alpha, packed RGBA.
     let color = (76u32 << 24) | (127 << 16) | (114 << 8) | 114;
+    let color = crate::render_tweaks::vertex_colour(colour, color);
     let mut random = LegacyRandom::new(seed);
     let (mut xs, mut zs) = ([0f32; 8], [0f32; 8]);
     let (mut x_off, mut z_off) = (0f32, 0f32);
@@ -106,21 +110,22 @@ struct Cached<T> {
 /// Shared seeds use the same mesh; storage is bounded by active unique seeds,
 /// including after seed changes, removals, dimension switches and disconnects.
 struct Cache<T> {
-    uv: Option<[f32; 2]>,
+    look: Option<Look>,
     meshes: HashMap<i64, Cached<T>>,
 }
 impl<T> Cache<T> {
     fn new() -> Self {
         Self {
-            uv: None,
+            look: None,
             meshes: HashMap::new(),
         }
     }
 
-    fn prepare(&mut self, input: &Input<'_>, mut build: impl FnMut(i64, [f32; 2]) -> T) {
-        if self.uv != Some(input.uv) {
+    fn prepare(&mut self, input: &Input<'_>, mut build: impl FnMut(i64, Look) -> T) {
+        let look = (input.uv, input.colour);
+        if self.look != Some(look) {
             self.meshes.clear();
-            self.uv = Some(input.uv);
+            self.look = Some(look);
         }
         for cached in self.meshes.values_mut() {
             cached.used = false;
@@ -129,7 +134,7 @@ impl<T> Cache<T> {
             self.meshes
                 .entry(bolt.seed)
                 .or_insert_with(|| Cached {
-                    mesh: build(bolt.seed, input.uv),
+                    mesh: build(bolt.seed, look),
                     used: true,
                 })
                 .used = true;
@@ -174,10 +179,10 @@ impl Renderer {
         input: &Input<'_>,
         camera: DVec3,
     ) {
-        self.cache.prepare(input, |seed, uv| {
+        self.cache.prepare(input, |seed, look| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Lightning vertices"),
-                contents: bytemuck::cast_slice(&geometry(seed, uv)),
+                contents: bytemuck::cast_slice(&geometry(seed, look)),
                 usage: wgpu::BufferUsages::VERTEX,
             })
         });

@@ -747,6 +747,8 @@ pub struct Hum {
     /// been using it (`ticksUsingItem(arm)`, 0 when it is not).
     pub spear: [Option<crate::spear::Kinetic>; 2],
     pub spear_ticks: [f32; 2],
+    pub old_block: [bool; 2],
+    pub old_bow: bool,
 }
 impl Hum {
     pub fn new(right: ArmPose, left: ArmPose) -> Self {
@@ -770,6 +772,8 @@ impl Hum {
             left_main: false,
             spear: [None; 2],
             spear_ticks: [0.0; 2],
+            old_block: [false; 2],
+            old_bow: false,
         }
     }
 }
@@ -850,6 +854,10 @@ fn pose_arm(p: &mut Poses, pose: ArmPose, right: bool, h: &Hum) {
                 arm,
                 if right { -FRAC_PI_6 } else { FRAC_PI_6 } + hy.clamp(-FRAC_PI_6, FRAC_PI_6),
             );
+            if h.old_block[usize::from(!right)] {
+                p.xrot(arm, super::old_looks::block_pitch(x));
+                p.yrot(arm, 0.0);
+            }
         }
         ArmPose::Bow => {
             p.yrot("right_arm", -0.1 + hy - if right { 0.0 } else { 0.4 });
@@ -1054,6 +1062,11 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
     }
     if h.left != ArmPose::Spyglass {
         bob(p, "left_arm", s.age, -1.0);
+    }
+    if h.old_bow && (h.right == ArmPose::Bow || h.left == ArmPose::Bow) {
+        let right = h.right == ArmPose::Bow;
+        pose_arm(p, ArmPose::Bow, right, h);
+        p.zrot(if right { "right_arm" } else { "left_arm" }, 0.0);
     }
     if h.swim > 0.0 {
         swim(p, s.pos, h);
@@ -1478,6 +1491,14 @@ fn vanilla_setup(
             h.stab = m.extra.swing_stab;
             h.no_blow = m.anim.swing_animation.kind == 0;
             h.left_main = m.main_arm_left();
+            if super::old_looks::block_arm() {
+                let not_shield =
+                    |id: Option<&str>| id.is_some_and(|id| id != "minecraft:shield");
+                let main_side = usize::from(h.left_main);
+                h.old_block[main_side] = not_shield(m.extra.main_hand_id());
+                h.old_block[1 - main_side] = not_shield(m.extra.off_hand_id());
+            }
+            h.old_bow = super::old_looks::bow_arms();
             humanoid_spears(m, &mut h, s.partial);
             humanoid(p, s, &h);
             if player {
@@ -1824,6 +1845,28 @@ mod flight_pose_tests {
                 assert!((pose[4] - (side + expected_yaw)).abs() < 1e-6);
                 assert_eq!(p.get(if right { "left_arm" } else { "right_arm" })[3], 0.0);
             }
+        }
+    }
+    #[test]
+    fn the_old_block_arm_is_straight_on_its_own_side_only() {
+        for right in [false, true] {
+            let mut p = Poses::from_entries(
+                ["head", "right_arm", "left_arm"]
+                    .into_iter()
+                    .map(|n| (n, [0.0; 9])),
+            );
+            let mut h = Hum::new(ArmPose::Block, ArmPose::Block);
+            h.old_block = [right, !right];
+            pose_arm(&mut p, ArmPose::Block, right, &h);
+            let (old, new) = if right {
+                ("right_arm", "left_arm")
+            } else {
+                ("left_arm", "right_arm")
+            };
+            assert!((p.get(old)[3] + 1.099_557_5).abs() < 1e-5);
+            assert_eq!(p.get(old)[4], 0.0);
+            pose_arm(&mut p, ArmPose::Block, !right, &h);
+            assert!((p.get(new)[3] + 0.942_477_9).abs() < 1e-5);
         }
     }
     /// HumanoidModel.poseRightArm / poseLeftArm's SPYGLASS case: pitch, yaw,

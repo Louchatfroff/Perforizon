@@ -133,6 +133,7 @@ pub mod potent_sulfur;
 pub mod preedit;
 pub mod providers;
 pub mod pvp;
+pub mod render_tweaks;
 pub use horizon_pvp_hud::pvp_hud;
 pub mod spectator_shaders;
 pub use horizon_assets::resource_source;
