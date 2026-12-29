@@ -41,8 +41,7 @@ impl Game<'_> {
         let critical = self.critical_attack(self.hand_strength.scale(0.5, speed));
         let enchanted = self
             .held()
-            .and_then(|stack| stack.data())
-            .is_some_and(|data| data.has_any_enchantments());
+            .is_some_and(|stack| stack.has_any_enchantments());
         let shown = missing(always, critical, enchanted);
         let on = self.settings.extras.pvp.ported.hit_effects_on;
         if on == REAL_DAMAGE || (on == HURT_BEFORE && !self.pvp.hit_effects.hurt.contains(&id)) {
