@@ -1,4 +1,4 @@
-use horizon_bedrock::{ngrok, secret};
+use horizon_platform::bedrock::{ngrok, secret};
 use std::{
     io::BufRead,
     path::{Path, PathBuf},
