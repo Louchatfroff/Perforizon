@@ -10183,6 +10183,7 @@ impl Game<'_> {
             emissive_layers: &emissive_layers,
             lightning: horizon_client::gfx::lightning::Input {
                 bolts: &bolts,
+                colour: self.world_look().lightning,
                 uv: horizon_client::gfx::lightning::white_uv(&self.gui.atlas.font.white()),
             },
             additive: &additive,

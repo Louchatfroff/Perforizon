@@ -168,6 +168,11 @@ impl Game<'_> {
             distance,
             &mut self.border_state,
         );
+        horizon_client::render_tweaks::change_world_border(
+            &self.world_look(),
+            self.border.status(),
+            &mut self.border_state,
+        );
         // `LevelRenderer.repositionCamera`: the wall is rebuilt when the camera
         // enters another `SectionPos` (it only holds the stretch in range).
         let section = camera.map(|c| (c.floor() as i32) >> 4);

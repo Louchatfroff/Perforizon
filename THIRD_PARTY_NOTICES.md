@@ -339,6 +339,13 @@ licensed under the MIT license:
 > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## Render Tweaks
+
+`crates/horizon-client-render/src/render_tweaks.rs` translates to Rust how
+[Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks) (at `1d2c76f`) changes the world border and hides
+a bobber hooked on the player. Copyright (C) Microcontrollers, under the GNU LGPL, version 3
+(`LICENSES/LGPL-3.0-only.txt`).
+
 ## FusionExamples
 
 The tile tables in `crates/horizon-optifine/src/fusion/layout.rs` were read off the connecting

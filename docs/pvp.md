@@ -12,7 +12,8 @@ The reach widget measures your own last hit and never changes reach.
 Three options do see further than vanilla would at that moment, and some strict servers ban fog or light
 changes: clear water and clear lava (below), and a fixed time of day, whose sky light brightens a night.
 They are off by default; check a server's rules before turning them on there.
-Each feature is built from what it visibly does, never from another client's or mod's code.
+Most features are built from what they visibly do. The ones translated from a mod are in files of their own, which
+name the mod's author and licence, and in `THIRD_PARTY_NOTICES.md`.
 
 The **Combat help and effects** options go further than these limits. All are off by default. Some can get you
 **banned**, so check a server's rules before you turn them on:
@@ -248,6 +249,21 @@ Set in `pvp/assist.rs`, read by the engine from `Look::overlays`.
 | Hide titles, Small titles | `hideTitles`, `smallTitles` | Titles and subtitles are not drawn, or are at half size. The action bar does not change. |
 | Hide boss bars, Small boss bars | `hideBossBars`, `smallBossBars` | Boss bars are not drawn, or are at half size. |
 | Ping numbers in the player list | `tabPing` | The latency in milliseconds in place of the bars: green below 150, yellow below 300, then red. The bars stay where the number does not fit. A mod that draws the column itself comes first. |
+
+## World effects (each default off)
+
+Set in `pvp/ported.rs`, read by the engine from `Look::world`. Code: `render_tweaks.rs`, translated from Render Tweaks.
+Only the drawing changes.
+
+| Option | Key | What it does |
+|---|---|---|
+| Lightning bolts | `hideLightning`, `lightningColour` | Not drawn, or in another colour. The sky's flash and the thunder stay. |
+| Fishing lines | `hideFishingLine`, `fishingLineColour`, `fishingLineWidth` (10-500%) | Not drawn, in another colour, or wider. |
+| Bobbers | `hideBobber`, `bobberColour` | Not drawn, or tinted. |
+| Hide a bobber hooked on you | `hideHookedBobber` | In first person only. It clears your view: check a server's rules. |
+| World border | `border{Still,Growing,Shrinking}Colour`, `border{Still,Growing,Shrinking}Opacity` (0-100%) | Its colour and opacity in each state. At 0% it is not drawn, and only the red edges of the screen warn you. |
+
+Left out on purpose: hidden grass and plants (they would show a player who hides there), and block fire below its height.
 
 ## PvP preset
 

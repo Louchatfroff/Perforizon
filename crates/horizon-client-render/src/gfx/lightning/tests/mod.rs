@@ -87,7 +87,7 @@ fn geometry_matches_pinned_vanilla_vertex_digest() {
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
     for seed in seeds() {
-        for vertex in geometry(seed, [0.0; 2]) {
+        for vertex in geometry(seed, ([0.0; 2], None)) {
             for value in vertex.pos {
                 digest.update(value.to_be_bytes());
             }
@@ -103,7 +103,7 @@ fn geometry_matches_pinned_vanilla_vertex_digest() {
 fn retained_geometry_matches_original_generator() {
     let uv = [0.8125, 0.03125];
     for seed in seeds() {
-        let local = geometry(seed, uv);
+        let local = geometry(seed, (uv, None));
         assert_eq!(local.len(), QUADS as usize * 4);
         for (at, camera) in [
             ([0.0; 3], DVec3::ZERO),
@@ -154,6 +154,7 @@ fn cache_tracks_seed_lifecycle_movement_and_atlas_reload() {
         Input {
             bolts,
             uv: [0.25, 0.5],
+            colour: None,
         }
     }
     cache.prepare(&input(&bolts), build);
@@ -180,6 +181,7 @@ fn cache_tracks_seed_lifecycle_movement_and_atlas_reload() {
         &Input {
             bolts: &bolts,
             uv: [0.75, 0.25],
+            colour: None,
         },
         build,
     );
@@ -201,6 +203,7 @@ fn long_flash_sequence_keeps_only_active_seeds() {
             &Input {
                 bolts: &[Bolt { seed, at: [0.0; 3] }],
                 uv: [0.0; 2],
+                colour: None,
             },
             |seed, _| seed,
         );
@@ -410,6 +413,7 @@ fn retained_gpu_draw_matches_transient_additive_draw() {
         let input = Input {
             bolts: &bolts[..if frame == 3 { 1 } else { 3 }],
             uv: if frame == 3 { [0.75; 2] } else { [0.5; 2] },
+            colour: None,
         };
         let expected: Vec<_> = input
             .bolts
@@ -685,7 +689,11 @@ fn bolt_through_the_atlas_white_sprite_is_fully_drawn() {
             seed: 123,
             at: [0.0, -1.62, 14.0],
         }];
-        let input = Input { bolts: &bolts, uv };
+        let input = Input {
+            bolts: &bolts,
+            uv,
+            colour: None,
+        };
         let mut renderer = Renderer::new();
         let mut uploads = Uploads::new(&device);
         let mut encoder = device.create_command_encoder(&Default::default());

@@ -9,7 +9,9 @@ pub use horizon_hooks::look::Frame;
 use horizon_hooks::look::Look;
 
 mod assist;
+mod ported;
 pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
+pub use ported::Ported;
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
@@ -560,6 +562,7 @@ impl Pvp {
         look.overlays.tab_ping = self.assist.tab_ping;
         look.time_of_day = t.time.map(ViewTime::day_time);
         look.weather = t.weather.map(ViewWeather::levels);
+        self.ported.apply(look);
     }
     /// [`Pvp::apply`] on vanilla's look.
     pub fn look(&self) -> Look {
@@ -843,6 +846,7 @@ pub struct Pvp {
     pub stopwatch_key: String,
     pub combat: Combat,
     pub assist: Assist,
+    pub ported: Ported,
 }
 /// The HUD editor key's name for the controls (`Extras::set_key`).
 pub const HUD_EDITOR_KEY: &str = "horizon.hud_editor";
@@ -861,6 +865,7 @@ impl Default for Pvp {
             stopwatch_key: "key.keyboard.unknown".into(),
             combat: Combat::default(),
             assist: Assist::default(),
+            ported: Ported::default(),
         }
     }
 }
@@ -884,6 +889,9 @@ impl Pvp {
             if let Some(v) = self.assist.get_mut(opt) {
                 *v = flag(value, *v);
             }
+            return true;
+        }
+        if self.ported.parse(key, value) {
             return true;
         }
         match key {
@@ -1153,6 +1161,7 @@ impl Pvp {
             "combatFeel:{feel}\ncombatIndicator:{}\ncombatSounds:{}\ncombatRules:{}\n",
             c.indicator, c.sounds, c.rules
         );
+        self.ported.serialize(out);
     }
 }
 
@@ -1372,6 +1381,34 @@ opts! {
         "Boss bars at half size.";
     TabPing, "tab_ping", "Ping numbers in the player list",
         "The player list shows each latency in milliseconds instead of bars.";
+    HideLightning, "hide_lightning", "Hide lightning bolts",
+        "Lightning bolts are not drawn. The flash of the sky and the thunder stay.";
+    LightningColour, "lightning_colour", "Lightning colour",
+        "The colour of lightning bolts. Off is vanilla's.";
+    HideFishingLine, "hide_fishing_line", "Hide fishing lines",
+        "The lines between rods and bobbers are not drawn.";
+    FishingLineColour, "fishing_line_colour", "Fishing line colour",
+        "The colour of fishing lines. Off is vanilla's black.";
+    FishingLineWidth, "fishing_line_width", "Fishing line width",
+        "The width of fishing lines. 100% is vanilla's.";
+    HideBobber, "hide_bobber", "Hide bobbers",
+        "No bobber is drawn, yours or another player's.";
+    BobberColour, "bobber_colour", "Bobber colour",
+        "A tint on bobbers. Off is vanilla's.";
+    HideHookedBobber, "hide_hooked_bobber", "Hide a bobber hooked on you",
+        "In first person, a bobber hooked on you is not drawn, and its line with it. This clears your view: check your server's rules.";
+    BorderStillColour, "border_still_colour", "Border colour, still",
+        "The colour of a world border that does not move. Off is vanilla's blue.";
+    BorderStillOpacity, "border_still_opacity", "Border opacity, still",
+        "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
+    BorderGrowingColour, "border_growing_colour", "Border colour, growing",
+        "The colour of a world border that grows. Off is vanilla's green.";
+    BorderGrowingOpacity, "border_growing_opacity", "Border opacity, growing",
+        "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
+    BorderShrinkingColour, "border_shrinking_colour", "Border colour, shrinking",
+        "The colour of a world border that shrinks. Off is vanilla's red.";
+    BorderShrinkingOpacity, "border_shrinking_opacity", "Border opacity, shrinking",
+        "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {
@@ -1487,12 +1524,19 @@ pub fn rows() -> Vec<Result<Opt, &'static str>> {
     rows.extend(assists.iter().map(|&(opt, _)| Ok(opt)));
     rows.push(Err("horizon.pvp.header.screen"));
     rows.extend(screen.iter().map(|&(opt, _)| Ok(opt)));
+    for (header, opts) in ported::ROWS {
+        rows.push(Err(header));
+        rows.extend(opts.iter().copied().map(Ok));
+    }
     rows
 }
 impl Opt {
     /// The switch this option belongs to.
     pub fn parent(self) -> Option<Opt> {
         use Opt::*;
+        if ported::kind(self).is_some() {
+            return None;
+        }
         if Assist::default().get(self).is_some() {
             return match self {
                 PredictionSound => Some(HitPrediction),
@@ -1545,6 +1589,9 @@ impl Opt {
         if let Some(on) = p.assist.get(self) {
             return Some(on);
         }
+        if ported::kind(self).is_some() {
+            return p.ported.switch(self);
+        }
         Some(match self {
             Opt::HudItems => p.hud.items,
             Opt::HudToggles => p.hud.toggles,
@@ -1593,6 +1640,9 @@ impl Opt {
     /// The value its button shows, for the options that aren't switches.
     pub fn value(self, p: &Pvp) -> Option<String> {
         let c = &p.crosshair;
+        if ported::kind(self).is_some() {
+            return p.ported.value(self);
+        }
         Some(match self {
             Opt::CrosshairShape => c.shape.label(),
             Opt::CrosshairSize => c.size.to_string(),
@@ -1664,6 +1714,9 @@ impl Opt {
     pub fn cycle(self, p: &mut Pvp, back: bool) {
         if let Some(v) = p.assist.get_mut(self) {
             *v = !*v;
+            return;
+        }
+        if p.ported.cycle(self, back) {
             return;
         }
         let c = &mut p.crosshair;
@@ -1805,6 +1858,7 @@ impl Opt {
             | Opt::HideBossBars
             | Opt::SmallBossBars
             | Opt::TabPing => {}
+            _ => {}
         }
     }
 }
