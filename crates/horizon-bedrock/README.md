@@ -19,7 +19,7 @@ Off by default (`Config::enabled = false`).
 ## The GPL boundary: the broadcaster is not part of this crate
 
 `perforizon-xbox-broadcast` is a Rust port of MCXboxBroadcast (GPL-3.0) and is licensed GPL-3.0-only. It lives
-in a separate, private repository, is **not shipped in this MIT repository or in Horizon releases**, and this
+in a separate, private repository, is **not shipped in this repository or in Horizon releases**, and this
 crate neither links to it nor contains any of its code. The only coupling is arm's-length:
 
 - the process is started from a path the user provides (`Config::xbox_exe`), or found as
@@ -141,6 +141,9 @@ will not start" lines).
   file with mode 0600. A crash leaves the plain file until the next clean exit.
 
 ## Licences
+
+This crate is under the Functional Source License 1.1 with MIT as the future licence ([LICENSE.md](LICENSE.md),
+`FSL-1.1-MIT`). The rest of the repository keeps its own licence, the LGPL-3.0-or-later.
 
 Geyser and Floodgate are MIT; their formats were reimplemented here, with no code copied. The broadcaster is
 GPL-3.0 and only run as a separate program installed by the user; see "The GPL boundary" above. Geyser's own
