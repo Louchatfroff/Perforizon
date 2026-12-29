@@ -344,7 +344,13 @@ licensed under the MIT license:
 `crates/horizon-client-render/src/render_tweaks.rs` translates to Rust how
 [Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks) (at `1d2c76f`) changes the world border and hides
 a bobber hooked on the player. Copyright (C) Microcontrollers, under the GNU LGPL, version 3
-(`LICENSES/LGPL-3.0-only.txt`).
+(`LICENSES/LGPL-3.0.txt`).
+
+## Overflow Particles
+
+`crates/horizon-client-render/src/particles/tuning.rs` and `crates/horizon-client/src/game/entities/hit_effects.rs`
+translate to Rust how [Overflow Particles](https://github.com/Polyfrost/OverflowParticles) (at `6a60cf1`) changes the
+particles and adds hit effects. Copyright (C) Polyfrost, under the GNU GPL, version 3 (`LICENSES/GPL-3.0.txt`).
 
 ## FusionExamples
 

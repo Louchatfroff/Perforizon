@@ -1409,6 +1409,72 @@ opts! {
         "The colour of a world border that shrinks. Off is vanilla's red.";
     BorderShrinkingOpacity, "border_shrinking_opacity", "Border opacity, shrinking",
         "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
+    ParticleShield, "particle_shield", "Particle shield",
+        "Particles closer to your eyes than this many blocks are not drawn. 0 is vanilla's.";
+    ParticleBright, "particle_bright", "Bright particles",
+        "Particles ignore the light around them. Block particles keep it.";
+    ParticleReplaceColour, "particle_replace_colour", "Replace particle colours",
+        "The colours below replace the particle's own colour instead of tinting it.";
+    HideOwnPotions, "hide_own_potions", "Hide my potion particles",
+        "In first person, the particles of your own effects are not drawn. Other players still see them.";
+    HideRunningParticles, "hide_running_particles", "Hide running particles",
+        "The block particles under sprinting players and mobs are not drawn.";
+    HideLandingParticles, "hide_landing_particles", "Hide landing particles",
+        "The block particles of a hard landing are not drawn.";
+    AlwaysCritical, "always_critical", "Always show critical particles",
+        "Your hits show critical particles, critical or not. They then no longer tell you if a hit was critical.";
+    AlwaysEnchanted, "always_enchanted", "Always show enchanted hit particles",
+        "Your hits show enchanted hit particles, with or without an enchantment. They then no longer tell you if an enchantment worked.";
+    HitEffectsOn, "hit_effects_on", "Show these particles on",
+        "Every hit, only things already hurt since you joined, or only hits that the server confirms as damage.";
+    HitsAmount, "hits_particle_amount", "Hit particles: amount",
+        "The share of hit particles that is drawn. 100% is vanilla's.";
+    HitsSize, "hits_particle_size", "Hit particles: size",
+        "The size of hit particles. 100% is vanilla's.";
+    HitsColour, "hits_particle_colour", "Hit particles: colour",
+        "A tint on hit particles. Off is vanilla's.";
+    HitsFade, "hits_particle_fade", "Hit particles: fade from",
+        "From this part of their life, hit particles fade out. 100% is vanilla's.";
+    PotionsAmount, "potions_particle_amount", "Potion particles: amount",
+        "The share of potion particles that is drawn. 100% is vanilla's.";
+    PotionsSize, "potions_particle_size", "Potion particles: size",
+        "The size of potion particles. 100% is vanilla's.";
+    PotionsColour, "potions_particle_colour", "Potion particles: colour",
+        "A tint on potion particles. Off is vanilla's.";
+    PotionsFade, "potions_particle_fade", "Potion particles: fade from",
+        "From this part of their life, potion particles fade out. 100% is vanilla's.";
+    ExplosionsAmount, "explosions_particle_amount", "Explosion particles: amount",
+        "The share of explosion particles that is drawn. 100% is vanilla's.";
+    ExplosionsSize, "explosions_particle_size", "Explosion particles: size",
+        "The size of explosion particles. 100% is vanilla's.";
+    ExplosionsColour, "explosions_particle_colour", "Explosion particles: colour",
+        "A tint on explosion particles. Off is vanilla's.";
+    ExplosionsFade, "explosions_particle_fade", "Explosion particles: fade from",
+        "From this part of their life, explosion particles fade out. 100% is vanilla's.";
+    SmokeAmount, "smoke_particle_amount", "Smoke particles: amount",
+        "The share of smoke particles that is drawn. 100% is vanilla's.";
+    SmokeSize, "smoke_particle_size", "Smoke particles: size",
+        "The size of smoke particles. 100% is vanilla's.";
+    SmokeColour, "smoke_particle_colour", "Smoke particles: colour",
+        "A tint on smoke particles. Off is vanilla's.";
+    SmokeFade, "smoke_particle_fade", "Smoke particles: fade from",
+        "From this part of their life, smoke particles fade out. 100% is vanilla's.";
+    BlocksAmount, "blocks_particle_amount", "Block particles: amount",
+        "The share of block particles that is drawn. 100% is vanilla's.";
+    BlocksSize, "blocks_particle_size", "Block particles: size",
+        "The size of block particles. 100% is vanilla's. They cannot be bigger, because they would show more than vanilla does.";
+    BlocksColour, "blocks_particle_colour", "Block particles: colour",
+        "A tint on block particles. Off is vanilla's.";
+    BlocksFade, "blocks_particle_fade", "Block particles: fade from",
+        "From this part of their life, block particles fade out. 100% is vanilla's.";
+    OtherAmount, "other_particle_amount", "Other particles: amount",
+        "The share of all other particles that is drawn. 100% is vanilla's.";
+    OtherSize, "other_particle_size", "Other particles: size",
+        "The size of all other particles. 100% is vanilla's.";
+    OtherColour, "other_particle_colour", "Other particles: colour",
+        "A tint on all other particles. Off is vanilla's.";
+    OtherFade, "other_particle_fade", "Other particles: fade from",
+        "From this part of their life, all other particles fade out. 100% is vanilla's.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {

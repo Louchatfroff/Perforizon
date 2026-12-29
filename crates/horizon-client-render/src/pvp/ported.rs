@@ -1,4 +1,5 @@
 use super::{Colour, Opt, step};
+use crate::particles::tuning::{Tune, Tuning};
 use horizon_hooks::look::{Border, Look, World};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,13 +11,15 @@ pub(super) enum Kind {
         hi: i16,
         by: i16,
         at: i16,
+        div: i16,
         unit: &'static str,
     },
+    Choice(&'static [(&'static str, &'static str)]),
 }
 impl Kind {
     const fn start(self) -> i16 {
         match self {
-            Kind::Switch | Kind::Colour => 0,
+            Kind::Switch | Kind::Colour | Kind::Choice(_) => 0,
             Kind::Number { at, .. } => at,
         }
     }
@@ -27,12 +30,28 @@ const fn number(lo: i16, hi: i16, by: i16, at: i16, unit: &'static str) -> Kind 
         hi,
         by,
         at,
+        div: 1,
+        unit,
+    }
+}
+const fn tenths(lo: i16, hi: i16, by: i16, at: i16, unit: &'static str) -> Kind {
+    Kind::Number {
+        lo,
+        hi,
+        by,
+        at,
+        div: 10,
         unit,
     }
 }
 const fn percent(lo: i16, hi: i16, by: i16) -> Kind {
     number(lo, hi, by, 100, "%")
 }
+const HIT_EFFECTS: &[(&str, &str)] = &[
+    ("every_hit", "Every hit"),
+    ("hurt_before", "Things hurt before"),
+    ("real_damage", "Real damage"),
+];
 
 
 
@@ -73,6 +92,39 @@ ported! {
     border_growing_opacity, BorderGrowingOpacity, "borderGrowingOpacity", percent(0, 100, 10);
     border_shrinking_colour, BorderShrinkingColour, "borderShrinkingColour", Kind::Colour;
     border_shrinking_opacity, BorderShrinkingOpacity, "borderShrinkingOpacity", percent(0, 100, 10);
+    particle_shield, ParticleShield, "particleShield", tenths(0, 50, 2, 0, "");
+    particle_bright, ParticleBright, "particleBright", Kind::Switch;
+    particle_replace_colour, ParticleReplaceColour, "particleReplaceColour", Kind::Switch;
+    hide_own_potions, HideOwnPotions, "hideOwnPotions", Kind::Switch;
+    hide_running_particles, HideRunningParticles, "hideRunningParticles", Kind::Switch;
+    hide_landing_particles, HideLandingParticles, "hideLandingParticles", Kind::Switch;
+    always_critical, AlwaysCritical, "alwaysCritical", Kind::Switch;
+    always_enchanted, AlwaysEnchanted, "alwaysEnchanted", Kind::Switch;
+    hit_effects_on, HitEffectsOn, "hitEffectsOn", Kind::Choice(HIT_EFFECTS);
+    hits_amount, HitsAmount, "hitsParticleAmount", percent(0, 100, 10);
+    hits_size, HitsSize, "hitsParticleSize", percent(50, 500, 25);
+    hits_colour, HitsColour, "hitsParticleColour", Kind::Colour;
+    hits_fade, HitsFade, "hitsParticleFade", percent(0, 100, 10);
+    potions_amount, PotionsAmount, "potionsParticleAmount", percent(0, 100, 10);
+    potions_size, PotionsSize, "potionsParticleSize", percent(50, 500, 25);
+    potions_colour, PotionsColour, "potionsParticleColour", Kind::Colour;
+    potions_fade, PotionsFade, "potionsParticleFade", percent(0, 100, 10);
+    explosions_amount, ExplosionsAmount, "explosionsParticleAmount", percent(0, 100, 10);
+    explosions_size, ExplosionsSize, "explosionsParticleSize", percent(50, 500, 25);
+    explosions_colour, ExplosionsColour, "explosionsParticleColour", Kind::Colour;
+    explosions_fade, ExplosionsFade, "explosionsParticleFade", percent(0, 100, 10);
+    smoke_amount, SmokeAmount, "smokeParticleAmount", percent(0, 100, 10);
+    smoke_size, SmokeSize, "smokeParticleSize", percent(50, 500, 25);
+    smoke_colour, SmokeColour, "smokeParticleColour", Kind::Colour;
+    smoke_fade, SmokeFade, "smokeParticleFade", percent(0, 100, 10);
+    blocks_amount, BlocksAmount, "blocksParticleAmount", percent(0, 100, 10);
+    blocks_size, BlocksSize, "blocksParticleSize", percent(50, 100, 25);
+    blocks_colour, BlocksColour, "blocksParticleColour", Kind::Colour;
+    blocks_fade, BlocksFade, "blocksParticleFade", percent(0, 100, 10);
+    other_amount, OtherAmount, "otherParticleAmount", percent(0, 100, 10);
+    other_size, OtherSize, "otherParticleSize", percent(50, 500, 25);
+    other_colour, OtherColour, "otherParticleColour", Kind::Colour;
+    other_fade, OtherFade, "otherParticleFade", percent(0, 100, 10);
 }
 impl Default for Ported {
     fn default() -> Self {
@@ -100,6 +152,44 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::BorderGrowingOpacity,
             Opt::BorderShrinkingColour,
             Opt::BorderShrinkingOpacity,
+        ],
+    ),
+    (
+        "horizon.pvp.header.particles",
+        &[
+            Opt::ParticleShield,
+            Opt::ParticleBright,
+            Opt::ParticleReplaceColour,
+            Opt::HideOwnPotions,
+            Opt::HideRunningParticles,
+            Opt::HideLandingParticles,
+            Opt::AlwaysCritical,
+            Opt::AlwaysEnchanted,
+            Opt::HitEffectsOn,
+            Opt::HitsAmount,
+            Opt::HitsSize,
+            Opt::HitsColour,
+            Opt::HitsFade,
+            Opt::PotionsAmount,
+            Opt::PotionsSize,
+            Opt::PotionsColour,
+            Opt::PotionsFade,
+            Opt::ExplosionsAmount,
+            Opt::ExplosionsSize,
+            Opt::ExplosionsColour,
+            Opt::ExplosionsFade,
+            Opt::SmokeAmount,
+            Opt::SmokeSize,
+            Opt::SmokeColour,
+            Opt::SmokeFade,
+            Opt::BlocksAmount,
+            Opt::BlocksSize,
+            Opt::BlocksColour,
+            Opt::BlocksFade,
+            Opt::OtherAmount,
+            Opt::OtherSize,
+            Opt::OtherColour,
+            Opt::OtherFade,
         ],
     ),
 ];
@@ -138,6 +228,7 @@ impl Ported {
                 .iter()
                 .position(|c| c.name() == v)
                 .map(|i| i as i16 + 1),
+            (Kind::Choice(all), v) => all.iter().position(|(n, _)| *n == v).map(|i| i as i16),
             (Kind::Number { lo, hi, .. }, v) => v.parse::<i16>().ok().map(|v| v.clamp(lo, hi)),
         };
         if let (Some(v), Some(slot)) = (read, self.slot(opt)) {
@@ -153,6 +244,7 @@ impl Ported {
             let _ = match kind {
                 Kind::Switch => writeln!(out, "{key}:{}", v != 0),
                 Kind::Colour => writeln!(out, "{key}:{}", colour(v).map_or("off", Colour::name)),
+                Kind::Choice(all) => writeln!(out, "{key}:{}", all[v as usize].0),
                 Kind::Number { .. } => writeln!(out, "{key}:{v}"),
             };
         }
@@ -169,7 +261,17 @@ impl Ported {
             Kind::Colour => {
                 Some(colour(v).map_or_else(|| crate::lang::get_or("Off", "Off"), Colour::label))
             }
-            Kind::Number { unit, .. } => Some(format!("{v}{unit}")),
+            Kind::Choice(all) => {
+                let (name, english) = all[v as usize];
+                Some(crate::lang::get_or(
+                    &format!("horizon.pvp.choice.{name}"),
+                    english,
+                ))
+            }
+            Kind::Number { div: 1, unit, .. } => Some(format!("{v}{unit}")),
+            Kind::Number { div, unit, .. } => {
+                Some(format!("{:.1}{unit}", f32::from(v) / f32::from(div)))
+            }
         }
     }
 
@@ -182,6 +284,10 @@ impl Ported {
             Kind::Colour => {
                 let all: [i16; Colour::ALL.len()] = std::array::from_fn(|i| i as i16);
                 step(&all, *slot, back)
+            }
+            Kind::Choice(all) => {
+                let n = all.len() as i16;
+                (*slot + if back { n - 1 } else { 1 }) % n
             }
             Kind::Number { lo, hi, by, .. } => match back {
                 false if *slot >= hi => lo,
@@ -200,6 +306,67 @@ impl Ported {
             return;
         }
         look.world = self.world();
+    }
+
+    pub fn particles(&self) -> Option<Tuning> {
+        if *self == VANILLA {
+            return None;
+        }
+        let tune = |amount, size, colour, fade| Tune {
+            amount: share(amount),
+            scale: share(size),
+            colour: argb(colour).map(|c| [16, 8, 0].map(|by| ((c >> by) & 255) as f32 / 255.0)),
+            fade_start: share(fade),
+        };
+        let families = [
+            tune(
+                self.hits_amount,
+                self.hits_size,
+                self.hits_colour,
+                self.hits_fade,
+            ),
+            tune(
+                self.potions_amount,
+                self.potions_size,
+                self.potions_colour,
+                self.potions_fade,
+            ),
+            tune(
+                self.explosions_amount,
+                self.explosions_size,
+                self.explosions_colour,
+                self.explosions_fade,
+            ),
+            tune(
+                self.smoke_amount,
+                self.smoke_size,
+                self.smoke_colour,
+                self.smoke_fade,
+            ),
+            tune(
+                self.blocks_amount,
+                self.blocks_size,
+                self.blocks_colour,
+                self.blocks_fade,
+            ),
+            tune(
+                self.other_amount,
+                self.other_size,
+                self.other_colour,
+                self.other_fade,
+            ),
+        ];
+        let tuning = Tuning {
+            families,
+            shield: f32::from(self.particle_shield) / 10.0,
+            full_bright: self.particle_bright != 0,
+            replace_colour: self.particle_replace_colour != 0,
+        };
+        let neutral = Tuning {
+            replace_colour: tuning.replace_colour,
+            ..Tuning::NEUTRAL
+        };
+        (tuning != neutral).then_some(tuning)
     }
 
     fn world(&self) -> World {
