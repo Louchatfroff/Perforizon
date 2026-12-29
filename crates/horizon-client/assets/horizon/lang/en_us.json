@@ -1581,6 +1581,7 @@
   "Unavailable or incomplete": "Unavailable or incomplete",
   "horizon.bedrock.button": "Open to Bedrock friends",
   "horizon.bedrock.details": "Details...",
+  "horizon.bedrock.privacy": "To show Bedrock skins, the game sends each Bedrock player's Xbox ID (XUID) to api.geysermc.org.",
   "horizon.bedrock.state.off": "Off",
   "horizon.bedrock.state.waiting": "Waiting for LAN",
   "horizon.bedrock.state.starting": "Starting",

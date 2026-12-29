@@ -53,6 +53,11 @@ impl Game<'_> {
             }
         };
         add(self.bedrock_line().plain(), white, 0.0);
+        add(
+            Text::translate("horizon.bedrock.privacy", &[]).plain(),
+            gray,
+            0.0,
+        );
         let Some(bridge) = self.bedrock.bridge() else {
             return rows;
         };
