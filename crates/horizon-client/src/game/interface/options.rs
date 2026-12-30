@@ -604,6 +604,15 @@ impl Game<'_> {
                         self.apply_settings();
                     }
                 }
+                Event::PreciseAutotune => {
+                    if !horizon_client::benchmark::cancel_precise() {
+                        self.handle_option_events(vec![Event::Close])?;
+                        if let Err(e) = self.start_precise_autotune(None, 3) {
+                            log::warn!("Horizon: precise auto-tune: {e}");
+                            self.system_message(horizon_client::text::Text::literal(e.to_string()));
+                        }
+                    }
+                }
                 Event::DebugEntriesChanged => self.debug_entries.invalidate(),
                 Event::Changed => {
                     self.settings.save(&Self::options_path());

@@ -280,6 +280,9 @@ impl Game<'_> {
         }
         // A repro recording is finished and bundled before the process may go away.
         self.repro_on_exit();
+        if self.precise_tune && self.put_back_settings(true) {
+            self.settings.save(&Self::options_path());
+        }
         self.finish_perf();
         if self.title.is_some() || self.saved_for_exit {
             return Ok(());
@@ -316,6 +319,7 @@ impl Game<'_> {
         self.land_residents();
         self.interrupt_export_for_world_exit("export interrupted because the world closed");
         self.destroying.clear();
+        self.flight = None;
         // Pause-menu and death-screen exits use the normal world-close action.
         // A standalone replay owns a synthetic remote session, so it must go
         // through replay cleanup instead of being treated like a server.

@@ -1795,6 +1795,7 @@ pub enum Event {
     Changed,
     /// A player explicitly requested a local graphics benchmark action.
     GraphicsBenchmark(crate::graphics_ui::BenchmarkAction),
+    PreciseAutotune,
     /// The reduced-debug-info option rebuilt the debug entry list.
     DebugEntriesChanged,
     /// A slider is being dragged: apply settings live but defer saving.

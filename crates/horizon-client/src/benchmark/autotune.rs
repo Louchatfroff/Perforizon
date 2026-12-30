@@ -73,6 +73,7 @@ pub(super) fn build_world(
                 let _ = fs::write(&progress, format!("{done:.3}"));
                 last = Instant::now();
             }
+            Ok(())
         })?;
     }
     let result = WorldGeneration {

@@ -18,8 +18,10 @@ use serde_json::Value;
 use crate::control::Request;
 
 mod autotune;
+mod precise;
 mod sampler;
 pub use autotune::{WORLD_GENERATION_FILE, WORLD_PROGRESS_FILE, WORLD_SCENARIO, WorldGeneration};
+pub use precise::{cancel_precise, precise_autotune, precise_candidates, precise_running};
 
 pub const SEED: i64 = 1234;
 /// The world the benchmark creates under `saves/`, replaced on every run.
@@ -812,14 +814,14 @@ const QUIET_MESHES_PER_S: f64 = 100.0;
 /// a second before it starts loading: the counts must change once, or stay full for 5 s, and the
 /// resident chunks reach [`view_chunks`], before "steady" means loaded.
 fn wait_loaded(control: &Control, near: impl Fn(&Value) -> bool) -> Result<Instant, String> {
-    wait_loaded_with(control, near, &mut |_| {})
+    wait_loaded_with(control, near, &mut |_| Ok(()))
 }
 
-/// [`wait_loaded`], showing each status it reads to `seen`.
+/// [`wait_loaded`], showing each status it reads to `seen`, whose error ends the wait.
 fn wait_loaded_with(
     control: &Control,
     near: impl Fn(&Value) -> bool,
-    seen: &mut dyn FnMut(&Value),
+    seen: &mut dyn FnMut(&Value) -> Result<(), String>,
 ) -> Result<Instant, String> {
     let deadline = Instant::now() + LOAD_LIMIT;
     let (mut last, mut changed, mut meshing) = (None, Instant::now(), Instant::now());
@@ -827,7 +829,7 @@ fn wait_loaded_with(
     let (mut first, mut moved, began) = (None, false, Instant::now());
     while Instant::now() < deadline {
         let s = control.status();
-        seen(&s);
+        seen(&s)?;
         let now = Instant::now();
         let position = &s["player"]["position"];
         if position.is_null()

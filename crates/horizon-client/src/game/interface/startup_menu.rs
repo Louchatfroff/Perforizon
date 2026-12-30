@@ -863,6 +863,7 @@ impl Loading {
                 Event::NativeSettings(_)
                 | Event::NativeSetting(..)
                 | Event::HudEditor
+                | Event::PreciseAutotune
                 | Event::BedrockToggle
                 | Event::NgrokToggle => {}
                 // The startup menu runs before the game opens a control socket,

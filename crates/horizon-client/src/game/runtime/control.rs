@@ -22,7 +22,7 @@ use winit::{event::MouseButton, keyboard::KeyCode};
 
 /// The control protocol's version (`docs/api/stability.md`): before 1.0 an
 /// addition makes the next patch and a breaking change the next line.
-const PROTOCOL: &str = "0.1.4";
+const PROTOCOL: &str = "0.1.5";
 
 /// The command groups the game serves, as `help` chains them: what `hello` reports as its features.
 const FEATURES: &[&str] = &[
@@ -127,6 +127,14 @@ const HELP: &[&str] = &[
     "stats [reset] [raw]            frame-time summary since the last reset (raw: every frame time too)",
     "profile [client|server] start|stop|status|mark NAME  capture the performance of the window and, in single player, its server thread to reports/ (horizon-ctl profile --help)",
     "narration                      the narrator's status and the last messages it was asked to say",
+    "graphics KEY VALUE             set a graphics option now (a key of horizon-graphics.txt), without saving it",
+    "graphics-dump                  every graphics option and its value",
+    "graphics-save                  save the options to disk",
+    "pvp KEY [VALUE]                read a PvP option (a key of horizon-extras.txt), or set it now without saving it",
+    "perf-mode on|off               measure without a frame cap, VSync, Battery Mode, Dynamic Resolution or an idle limit; off puts them back",
+    "autotune --precise [FPS [PASSES]] | autotune --cancel  measure the graphics options in the benchmark world and keep the fastest, or stop",
+    "close-world                    save the world and go back to the title screen",
+    "notice TEXT                    show a line in this player's chat only",
     "bench SECONDS [raw]            reset stats, wait, then reply with the summary (raw: every frame time too)",
     "fly X1 Y1 Z1 X2 Y2 Z2 SECONDS [PITCH [raw]]  fly the camera along a line at constant speed, then reply with the frame summary (raw: every frame time too)",
     "camera pose X Y Z YAW PITCH [--roll ROLL] [--fov FOV] | camera path add TIME_MS X Y Z YAW PITCH [--roll ROLL] [--fov FOV] | camera path play | camera path clear | camera off | camera status  control a view-only camera without moving the player",
@@ -140,6 +148,14 @@ const HELP: &[&str] = &[
     "credits [poem] [SCROLL]        roll the credits (with the end poem), or hold them SCROLL pixels in",
     "quit                           save and exit",
 ];
+
+pub struct PerfMode {
+    vsync: bool,
+    max_fps: u32,
+    inactivity_fps_limit: String,
+    no_pause: bool,
+    graphics: horizon_client::graphics::Graphics,
+}
 
 /// A running `bench SECONDS [raw]` command.
 pub struct PendingBench {
@@ -582,6 +598,7 @@ impl Game<'_> {
     }
 
     pub(super) fn poll_control_requests(&mut self, event_loop: &dyn EventLoopCtl) {
+        self.finish_precise_autotune();
         // Reply to a deferred audio stop even when no new command is queued.
         self.audio.poll_capture();
         while let Some(request) = self.control.as_ref().and_then(|c| c.try_recv()) {
@@ -1745,6 +1762,87 @@ impl Game<'_> {
                 }
                 Ok(Some(summary))
             }
+            "graphics" => {
+                let pipeline = self.settings.horizon.terrain_pipeline;
+                horizon_client::graphics_ui::set_key(&mut self.settings, arg(1)?, arg(2)?)?;
+                self.apply_settings();
+                self.follow_terrain_pipeline(pipeline)?;
+                ok()
+            }
+            "graphics-dump" => {
+                let graphics: serde_json::Map<String, Value> = self
+                    .settings
+                    .horizon
+                    .serialize()
+                    .lines()
+                    .filter_map(|l| l.split_once(':'))
+                    .map(|(k, v)| (k.to_owned(), v.into()))
+                    .collect();
+                Ok(Some(json!({ "graphics": graphics })))
+            }
+            "graphics-save" => {
+                if self.perf_mode.is_some() {
+                    return Err("turn perf-mode off first".into());
+                }
+                self.settings.save(&Self::options_path());
+                ok()
+            }
+            "pvp" => {
+                let key = arg(1)?;
+                let before = pvp_value(&self.settings.extras.pvp, key)
+                    .ok_or_else(|| format!("unknown PvP option {key}"))?;
+                let Some(value) = words.get(2) else {
+                    return Ok(Some(json!({ key: before })));
+                };
+                self.settings.extras.pvp.parse_line(key, value);
+                let now = pvp_value(&self.settings.extras.pvp, key);
+                if now.as_deref() == Some(before.as_str()) && before != *value {
+                    return Err(format!("{key} stays {before}: it does not take {value}").into());
+                }
+                self.apply_settings();
+                ok()
+            }
+            "perf-mode" => {
+                if self.precise_tune {
+                    return Err("a benchmark is already running".into());
+                }
+                match arg(1)? {
+                    "on" => self.enter_perf_mode(),
+                    "off" => self.leave_perf_mode(false)?,
+                    other => return Err(format!("perf-mode on or off, not {other}").into()),
+                }
+                ok()
+            }
+            "autotune" => match arg(1)? {
+                "--cancel" => {
+                    if !horizon_client::benchmark::cancel_precise() {
+                        return Err("no precise auto-tune is running".into());
+                    }
+                    ok()
+                }
+                "--keep" if self.precise_tune => {
+                    self.leave_perf_mode(false)?;
+                    self.settings.save(&Self::options_path());
+                    ok()
+                }
+                "--precise" => {
+                    let target = words.get(2).map(|w| w.parse::<f64>()).transpose()?;
+                    let passes = words.get(3).map_or(Ok(3), |w| w.parse::<usize>())?;
+                    self.start_precise_autotune(target, passes)?;
+                    ok()
+                }
+                _ => Err("usage: autotune --precise [FPS [PASSES]] | autotune --cancel".into()),
+            },
+            "close-world" => {
+                self.require_world()?;
+                self.close_world()?;
+                ok()
+            }
+            "notice" => {
+                let text = line.trim_start().strip_prefix("notice").unwrap_or("");
+                self.system_message(horizon_client::text::Text::literal(text.trim()));
+                ok()
+            }
             "bench" => {
                 let seconds: f64 = arg(1)?.parse()?;
                 // `Duration::from_secs_f64` panics on a negative, NaN or huge number.
@@ -1974,6 +2072,144 @@ impl Game<'_> {
             }
         }
         self.save_game()
+    }
+
+    fn enter_perf_mode(&mut self) {
+        let s = &mut self.settings;
+        if self.perf_mode.is_none() {
+            self.perf_mode = Some(PerfMode {
+                vsync: s.vsync,
+                max_fps: s.max_fps,
+                inactivity_fps_limit: s.inactivity_fps_limit.clone(),
+                no_pause: self.options.no_pause,
+                graphics: s.horizon.clone(),
+            });
+        }
+        s.vsync = false;
+        s.max_fps = 260;
+        s.inactivity_fps_limit = "minimized".into();
+        s.horizon.battery = false;
+        s.horizon.dynamic_resolution = false;
+        self.options.no_pause = true;
+        self.apply_settings();
+    }
+
+    pub(super) fn put_back_settings(&mut self, all_graphics: bool) -> bool {
+        let Some(saved) = self.perf_mode.take() else {
+            return false;
+        };
+        let s = &mut self.settings;
+        s.vsync = saved.vsync;
+        s.max_fps = saved.max_fps;
+        s.inactivity_fps_limit = saved.inactivity_fps_limit;
+        self.options.no_pause = saved.no_pause;
+        if all_graphics {
+            s.horizon = saved.graphics;
+        } else {
+            s.horizon.battery = saved.graphics.battery;
+            s.horizon.dynamic_resolution = saved.graphics.dynamic_resolution;
+            let unchanged = horizon_client::graphics::Graphics {
+                preset: s.horizon.preset,
+                terrain_pipeline: s.horizon.terrain_pipeline,
+                present_mode: s.horizon.present_mode,
+                low_latency: s.horizon.low_latency,
+                resolution_scale: s.horizon.resolution_scale,
+                ..saved.graphics.clone()
+            } == s.horizon;
+            if unchanged && s.horizon.preset == horizon_client::graphics::Preset::Custom {
+                s.horizon.preset = saved.graphics.preset;
+            }
+        }
+        true
+    }
+
+    fn leave_perf_mode(&mut self, all_graphics: bool) -> Result<()> {
+        let pipeline = self.settings.horizon.terrain_pipeline;
+        if self.put_back_settings(all_graphics) {
+            self.apply_settings();
+            self.follow_terrain_pipeline(pipeline)?;
+        }
+        Ok(())
+    }
+
+    fn follow_terrain_pipeline(
+        &mut self,
+        before: horizon_client::graphics::TerrainPipelineMode,
+    ) -> Result<()> {
+        if self.settings.horizon.terrain_pipeline == before
+            || self.options.paced_by_split
+            || self.options.split_guest
+        {
+            return Ok(());
+        }
+        self.rebuild_renderer()
+    }
+
+    pub(super) fn start_precise_autotune(
+        &mut self,
+        target_fps: Option<f64>,
+        passes: usize,
+    ) -> Result<()> {
+        if horizon_client::benchmark::precise_running()
+            || self.precise_tune
+            || super::graphics_tuning::running()
+            || self.options.benchmark.is_some()
+        {
+            return Err("a benchmark is already running".into());
+        }
+        if self.perf_mode.is_some() {
+            return Err("turn perf-mode off first".into());
+        }
+        if self.options.paced_by_split || self.options.split_guest {
+            return Err("the precise auto-tune does not run in splitscreen".into());
+        }
+        if self.remote.is_some() && self.integrated.is_none() {
+            return Err("leave the server before the precise auto-tune".into());
+        }
+        if target_fps.is_some_and(|fps| !fps.is_finite() || fps <= 0.0) {
+            return Err("the target frame rate must be more than 0".into());
+        }
+        if !(2..=20).contains(&passes) {
+            return Err("the precise auto-tune takes 2 to 20 passes".into());
+        }
+        let game_dir = std::env::current_dir()?;
+        let candidates = horizon_client::benchmark::precise_candidates(
+            &self.settings.horizon,
+            self.settings.extras.dynamic_lights,
+        );
+        self.enter_perf_mode();
+        self.precise_tune = true;
+        let sender = self
+            .control
+            .get_or_insert_with(horizon_client::control::Server::local)
+            .sender();
+        horizon_client::benchmark::precise_autotune(
+            sender, candidates, target_fps, passes, game_dir,
+        );
+        Ok(())
+    }
+
+    fn finish_precise_autotune(&mut self) {
+        if !self.precise_tune
+            || self.pending_save.is_some()
+            || horizon_client::benchmark::precise_running()
+        {
+            return;
+        }
+        self.precise_tune = false;
+        if self.perf_mode.is_some() {
+            if let Err(e) = self.leave_perf_mode(true) {
+                log::warn!("Horizon: the settings before the precise auto-tune: {e}");
+            }
+            self.settings.save(&Self::options_path());
+        }
+        if self
+            .control
+            .as_ref()
+            .is_some_and(|c| c.path().as_os_str().is_empty())
+        {
+            self.control = None;
+        }
     }
 
     fn require_world(&self) -> Result<()> {
@@ -2281,6 +2517,11 @@ impl Game<'_> {
                 .map(|e| self.shown_name_tags(glam::DVec3::from_array(e))),
         });
         status["lod"] = lod;
+        status["world"] = self
+            .integrated
+            .as_ref()
+            .map(|i| i.save_folder.clone())
+            .into();
         // Why `frames` stands still, if it does (#19436).
         let not_drawn = self.renderer.as_ref().and_then(|r| r.not_drawn());
         status["not_drawn"] = not_drawn.map(|n| n.as_str()).into();
@@ -2334,6 +2575,15 @@ impl Game<'_> {
         status["input"] = input;
         status
     }
+}
+
+fn pvp_value(pvp: &horizon_client::pvp::Pvp, key: &str) -> Option<String> {
+    let mut text = String::new();
+    pvp.serialize(&mut text);
+    text.lines()
+        .filter_map(|l| l.split_once(':'))
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| v.to_owned())
 }
 
 fn latency_json(s: horizon_client::latency::Summary) -> Value {

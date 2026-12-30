@@ -173,6 +173,7 @@ pub enum H {
     /// Preferred solid-terrain pipeline (`Graphics::terrain_pipeline`): Auto, MDI or Mesh Shaders.
     TerrainPipeline,
     TranslucentBatching,
+    PreciseAutotune,
 }
 
 /// How the game's window fills the screen: vanilla's Fullscreen and Exclusive Fullscreen, whose
@@ -518,6 +519,14 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
         (
             Page::Performance,
             vec![
+                (
+                    "Auto-tune",
+                    vec![h(
+                        H::PreciseAutotune,
+                        None,
+                        "Leaves the world and tests settings, 30 minutes or more. Press again to cancel.",
+                    )],
+                ),
                 (
                     "Power",
                     vec![h(
@@ -1218,6 +1227,7 @@ impl H {
             H::RayTracing => labelled("Ray Tracing", g.ray_tracing.label()),
             // A press across the row, as Calibrate...: the list it opens shows the pick.
             H::ShaderPacks => Text::literal(lang::get("Shader Packs...")),
+            H::PreciseAutotune => Text::literal(lang::get("Precise Auto-tune")),
             H::GraphicsApi => labelled("Graphics API", g.api.label()),
             H::TerrainPipeline => labelled(
                 "Terrain Pipeline",
@@ -1698,7 +1708,7 @@ impl Item {
     fn has_default(self) -> bool {
         !matches!(
             self,
-            Item::Horizon(H::Preset | H::HdrCalibrate | H::ShaderPacks)
+            Item::Horizon(H::Preset | H::HdrCalibrate | H::ShaderPacks | H::PreciseAutotune)
                 | Item::Vanilla(Opt::ExclusiveMode)
                 | Item::Benchmark(_)
         )
@@ -1709,7 +1719,8 @@ impl Item {
             && self.slider(s).is_none()
             && !matches!(
                 self,
-                Item::Horizon(H::HdrCalibrate | H::ShaderPacks) | Item::Benchmark(_)
+                Item::Horizon(H::HdrCalibrate | H::ShaderPacks | H::PreciseAutotune)
+                    | Item::Benchmark(_)
             )
     }
     /// On/off settings and their value.
@@ -2165,6 +2176,7 @@ impl Screen for GraphicsScreen {
             Item::Horizon(H::HdrCalibrate) => vec![Output::Push(OptionsPage::HdrCalibration)],
             // The list of either kind, as the Shaders page opens it from anywhere.
             Item::Horizon(H::ShaderPacks) => open_shader_packs(s),
+            Item::Horizon(H::PreciseAutotune) => vec![Output::Event(Event::PreciseAutotune)],
             _ => {
                 item.cycle(s, back, self.framebuffer, &self.output);
                 vec![Output::Event(Event::Changed)]
