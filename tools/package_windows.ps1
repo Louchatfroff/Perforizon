@@ -10,7 +10,7 @@ $Asset = "Perforizon-windows-x64.zip"
 
 if (-not $SkipBuild) {
     if ($StaticCrt) { $env:RUSTFLAGS = "-C target-feature=+crt-static" }
-    cargo build --profile $Profile --locked -p horizon-perforizon --bin horizon-perforizon -p horizon-ctl --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server
+    cargo build --profile $Profile --locked -p horizon-perforizon --bin horizon-perforizon -p horizon-ctl --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server -p horizon-media --bin perforizon-captions
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
     Copy-Item -Force "target\$Profile\horizon-perforizon.exe" "target\$Profile\horizon-client.exe"
 }
@@ -31,6 +31,10 @@ Copy-Item (Join-Path $Root "NOTICE") (Join-Path $Stage "NOTICE.txt")
 Copy-Item (Join-Path $Root "THIRD_PARTY_NOTICES.md") $Stage
 Copy-Item (Join-Path $Root "LICENSES") $Stage -Recurse
 Copy-Item (Join-Path $Root "LICENSE") $Stage
+$Captions = Join-Path $Stage "captions"
+New-Item -ItemType Directory -Force $Captions | Out-Null
+Copy-Item -Force (Join-Path $Out "perforizon-captions.exe"), (Join-Path $Root "crates\horizon-media\captions-host.ps1"), (Join-Path $Root "docs\youtube-captions.md") $Captions
+Copy-Item -Force -Recurse (Join-Path $Root "crates\horizon-media\extension") $Captions
 
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Lines = Get-ChildItem $Stage -File -Recurse | Sort-Object FullName | ForEach-Object {

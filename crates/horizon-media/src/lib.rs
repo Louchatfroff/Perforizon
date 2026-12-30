@@ -1,7 +1,10 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
+pub mod captions;
 pub mod lrc;
 mod lrclib;
+#[cfg(windows)]
+pub mod pipe;
 #[cfg(windows)]
 mod smtc;
 
@@ -21,7 +24,9 @@ use smtc::Player;
 
 const POLL: Duration = Duration::from_millis(500);
 const SETTLE: Duration = Duration::from_secs(1);
+const CAPTION_ROWS: usize = 4;
 const KEY: &str = "mediaPlayer";
+const CAPTIONS_KEY: &str = "mediaCaptions";
 
 #[derive(Clone, Debug)]
 pub struct NowPlaying {
@@ -217,6 +222,7 @@ impl Hooks for Media {
     fn client_started(&self, client: &hooks::Client) {
         if !client.automated {
             start();
+            captions::listen();
         }
     }
 }
@@ -238,27 +244,33 @@ impl Store for Setting {
         "horizon-extras.txt"
     }
     fn owns(&self, key: &str) -> bool {
-        key == KEY
+        key == KEY || key == CAPTIONS_KEY
     }
     fn defaults(&self) {
         if first_player() {
             set_enabled(false);
+            captions::set_enabled(false);
         }
     }
-    fn load(&self, _key: &str, value: &str) {
+    fn load(&self, key: &str, value: &str) {
         if let Ok(on) = value.parse()
             && first_player()
         {
-            set_enabled(on);
+            if key == CAPTIONS_KEY {
+                captions::set_enabled(on);
+            } else {
+                set_enabled(on);
+            }
         }
     }
     fn save(&self, line: &mut dyn FnMut(&str, &str)) {
         if first_player() {
-            line(KEY, if enabled() { "true" } else { "false" });
+            line(KEY, &enabled().to_string());
+            line(CAPTIONS_KEY, &captions::enabled().to_string());
         }
     }
     fn is_default(&self) -> bool {
-        !enabled() || !first_player()
+        !(enabled() || captions::enabled()) || !first_player()
     }
 }
 
@@ -281,15 +293,27 @@ impl Page for Section {
                 label: "horizon.media.enabled",
                 on: enabled(),
             });
+            rows.push(Row::Toggle {
+                label: "horizon.media.captions",
+                on: captions::enabled(),
+            });
         }
     }
     fn act(&self, row: usize, act: Act) {
-        if row == 0 && first_player() && matches!(act, Act::Press | Act::PressBack) {
-            set_enabled(!enabled());
+        if first_player() && matches!(act, Act::Press | Act::PressBack) {
+            match row {
+                0 => set_enabled(!enabled()),
+                1 => captions::set_enabled(!captions::enabled()),
+                _ => {}
+            }
         }
     }
-    fn tooltip(&self, _row: usize) -> Option<Label> {
-        Some(Label::Key("horizon.media.enabled.tooltip"))
+    fn tooltip(&self, row: usize) -> Option<Label> {
+        Some(Label::Key(if row == 0 {
+            "horizon.media.enabled.tooltip"
+        } else {
+            "horizon.media.captions.tooltip"
+        }))
     }
 }
 
@@ -377,9 +401,10 @@ impl Page for Center {
         }
     }
     fn act(&self, row: usize, act: Act) {
-        if row == 0 {
+        if row < 2 {
             return SECTION.act(row, act);
         }
+        let row = row - 1;
         if let (5, Act::Slide(at)) = (row, &act) {
             *seek() = Some(*at);
             return;
@@ -392,10 +417,10 @@ impl Page for Center {
     fn tooltip(&self, row: usize) -> Option<Label> {
         let track = now_playing();
         match row {
-            0 => SECTION.tooltip(row),
-            1 => track.map(|t| Label::Value(t.title)),
-            2 => track.map(|t| Label::Value(t.artist)),
-            6 => track?
+            0 | 1 => SECTION.tooltip(row),
+            2 => track.map(|t| Label::Value(t.title)),
+            3 => track.map(|t| Label::Value(t.artist)),
+            7 => track?
                 .line_at(Instant::now())
                 .map(|line| Label::Value(line.to_owned())),
             _ => None,
@@ -408,17 +433,11 @@ pub struct Hud;
 
 impl hud::Layer for Hud {
     fn draw(&self, canvas: &mut dyn Canvas) {
-        let Some(track) = now_playing().filter(|t| t.playing) else {
+        let now = Instant::now();
+        let track = now_playing().filter(|t| t.playing);
+        let lines = hud_lines(canvas, track.as_ref(), captions::current(now), now);
+        if lines.is_empty() {
             return;
-        };
-        let max = canvas.size().0 / 2.0;
-        let mut name = track.title.clone();
-        if !track.artist.is_empty() {
-            name = format!("{name} - {}", track.artist);
-        }
-        let mut lines = vec![(fit(canvas, &name, max), 0xFFAA_AAAA)];
-        if let Some(line) = track.line_at(Instant::now()).filter(|l| !l.is_empty()) {
-            lines.push((fit(canvas, line, max), 0xFFFF_FFFF));
         }
         let w = lines
             .iter()
@@ -436,10 +455,58 @@ impl hud::Layer for Hud {
     }
 }
 
+fn hud_lines(
+    canvas: &dyn Canvas,
+    track: Option<&NowPlaying>,
+    caption: Option<String>,
+    now: Instant,
+) -> Vec<(String, u32)> {
+    let max = canvas.size().0 / 2.0;
+    let mut lines = Vec::new();
+    if let Some(track) = track {
+        let mut name = track.title.clone();
+        if !track.artist.is_empty() {
+            name = format!("{name} - {}", track.artist);
+        }
+        lines.push((fit(canvas, &name, max), 0xFFAA_AAAA));
+    }
+    if let Some(caption) = caption {
+        let rows = wrap(canvas, &caption, max);
+        lines.extend(rows.into_iter().map(|row| (row, 0xFFFF_FFFF)));
+    } else if let Some(line) = track.and_then(|t| t.line_at(now)).filter(|l| !l.is_empty()) {
+        lines.push((fit(canvas, line, max), 0xFFFF_FFFF));
+    }
+    lines
+}
+
+fn wrap(canvas: &dyn Canvas, text: &str, max: f32) -> Vec<String> {
+    let mut rows = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() && rows.len() < CAPTION_ROWS {
+        let mut end = fit(canvas, rest, max).len();
+        if end == 0 {
+            break;
+        }
+        if end < rest.len()
+            && !rest[end..].starts_with(' ')
+            && let Some(space) = rest[..end].rfind(' ')
+        {
+            end = space;
+        }
+        rows.push(rest[..end].to_owned());
+        rest = rest[end..].trim_start();
+    }
+    rows
+}
+
 fn fit(canvas: &dyn Canvas, text: &str, max: f32) -> String {
-    let mut out: String = text.chars().take(128).collect();
-    while canvas.text_width(&out) > max && out.pop().is_some() {}
-    out
+    let ends: Vec<usize> = text
+        .char_indices()
+        .map(|(at, c)| at + c.len_utf8())
+        .take(128)
+        .collect();
+    let kept = ends.partition_point(|&end| canvas.text_width(&text[..end]) <= max);
+    text[..kept.checked_sub(1).map_or(0, |last| ends[last])].to_owned()
 }
 
 #[cfg(test)]
@@ -511,5 +578,71 @@ mod tests {
             command(3, &Act::Press, &track, None),
             Some(Command::Pause)
         ));
+    }
+
+    struct Screen;
+
+    impl Canvas for Screen {
+        fn size(&self) -> (f32, f32) {
+            (24.0, 24.0)
+        }
+        fn tr(&self, key: &str) -> String {
+            key.to_owned()
+        }
+        fn text_width(&self, text: &str) -> f32 {
+            text.chars().count() as f32
+        }
+        fn text(&mut self, _x: f32, _y: f32, _text: &str, _argb: u32, _shadow: bool) {}
+        fn fill(&mut self, _x: f32, _y: f32, _w: f32, _h: f32, _argb: u32) {}
+        fn place(&mut self, _corner: Corner, _w: f32, _h: f32) -> Option<(f32, f32)> {
+            None
+        }
+    }
+
+    #[test]
+    fn a_caption_takes_the_place_of_the_lyric() {
+        let at = Instant::now();
+        let track = NowPlaying {
+            title: "title".into(),
+            artist: String::new(),
+            playing: true,
+            duration: Duration::ZERO,
+            position: Duration::ZERO,
+            at,
+            rate: 1.0,
+            lyrics: Arc::new(lrc::parse("[00:00.00]lyric")),
+        };
+        let shown = |track, caption: Option<&str>| -> Vec<String> {
+            let lines = hud_lines(&Screen, track, caption.map(str::to_owned), at);
+            lines.into_iter().map(|(text, _)| text).collect()
+        };
+        assert_eq!(shown(Some(&track), None), ["title", "lyric"]);
+        assert_eq!(
+            shown(Some(&track), Some("hello big wide world")),
+            ["title", "hello big", "wide world"]
+        );
+        assert_eq!(shown(None, Some("abcdefghijklmn")), ["abcdefghijkl", "mn"]);
+        assert_eq!(
+            shown(None, Some(&"\u{e9}".repeat(13))),
+            ["\u{e9}".repeat(12), "\u{e9}".to_owned()]
+        );
+        assert_eq!(shown(None, Some(&"word ".repeat(40))).len(), 4);
+        assert!(shown(None, None).is_empty());
+    }
+
+    #[test]
+    fn captions_have_their_own_switch_and_start_off() {
+        assert!(!captions::enabled());
+        SETTING.defaults();
+        assert!(SETTING.is_default());
+        SETTING.load(CAPTIONS_KEY, "yes");
+        assert!(!captions::enabled());
+        SETTING.load(CAPTIONS_KEY, "true");
+        assert!(captions::enabled() && !enabled() && !SETTING.is_default());
+        let mut saved = Vec::new();
+        SETTING.save(&mut |key, value| saved.push(format!("{key}:{value}")));
+        assert_eq!(saved, ["mediaPlayer:false", "mediaCaptions:true"]);
+        SETTING.defaults();
+        assert!(!captions::enabled() && SETTING.is_default());
     }
 }
