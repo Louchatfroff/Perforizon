@@ -20,13 +20,9 @@ const SMALLEST: usize = 32;
 const LARGEST: usize = 1024;
 const FAILED: u32 = u32::MAX;
 
-
-
 thread_local! {
     static MOTION: RefCell<Motion> = const { RefCell::new(Motion::new()) };
 }
-
-
 
 #[derive(Clone, Copy)]
 struct Screen {
@@ -93,8 +89,6 @@ impl Motion {
         (x != 0 || y != 0).then_some((x as f64, y as f64))
     }
 }
-
-
 
 fn read(message: &MSG) -> Option<RAWINPUT> {
     let mut report = RAWINPUT::default();
@@ -176,8 +170,6 @@ pub fn hook() -> impl FnMut(*const c_void) -> bool + 'static {
 pub fn take() -> Option<(f64, f64)> {
     MOTION.with_borrow_mut(Motion::take)
 }
-
-
 
 #[cfg(test)]
 mod tests {

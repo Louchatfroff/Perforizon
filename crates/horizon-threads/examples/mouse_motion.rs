@@ -15,9 +15,11 @@ fn main() {
             .and_then(|n| n.parse::<u64>().ok())
             .filter(|n| (1..=limit).contains(n))
     };
-    let (Some(title), Some(rate), Some(seconds)) =
-        (args.first().filter(|t| !t.is_empty()), number(1, 8000), number(2, 600))
-    else {
+    let (Some(title), Some(rate), Some(seconds)) = (
+        args.first().filter(|t| !t.is_empty()),
+        number(1, 8000),
+        number(2, 600),
+    ) else {
         eprintln!("{USAGE}");
         std::process::exit(2);
     };
@@ -73,8 +75,6 @@ fn main() {
         sent as f64 / elapsed
     );
 }
-
-
 
 #[cfg(not(windows))]
 fn main() {

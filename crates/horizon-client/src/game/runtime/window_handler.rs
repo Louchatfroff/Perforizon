@@ -20,8 +20,6 @@ pub(super) fn deliver_raw_motion(app: &mut impl ApplicationHandler, event_loop: 
     }
 }
 
-
-
 impl Game<'_> {
     /// Record the request without saving or entering other mod hooks from this hook.
     pub(super) fn request_client_quit(&self) -> bool {
@@ -783,10 +781,12 @@ impl ApplicationHandler for Game<'_> {
             return;
         }
         debug_keys::warm_debug_cpu();
-        self.hidden_cursor = Some(event_loop.create_custom_cursor(
-            winit::window::CustomCursor::from_rgba(vec![0, 0, 0, 0], 1, 1, 0, 0)
-                .expect("the transparent cursor is a valid one-pixel image"),
-        ));
+        self.hidden_cursor = Some(
+            event_loop.create_custom_cursor(
+                winit::window::CustomCursor::from_rgba(vec![0, 0, 0, 0], 1, 1, 0, 0)
+                    .expect("the transparent cursor is a valid one-pixel image"),
+            ),
+        );
         // The Window constructor: created fullscreen when options.txt or --fullscreen says so.
         let fullscreen = self.settings.fullscreen || self.options.fullscreen;
         let size = self.options.window_size.map(f64::from);

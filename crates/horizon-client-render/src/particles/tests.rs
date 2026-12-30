@@ -1955,8 +1955,6 @@ fn a_registered_provider_moves_its_particle_from_the_packed_atlas() {
     );
 }
 
-
-
 fn tuned(change: impl FnOnce(&mut tuning::Tuning)) -> Option<tuning::Tuning> {
     let mut tuning = tuning::Tuning::NEUTRAL;
     change(&mut tuning);

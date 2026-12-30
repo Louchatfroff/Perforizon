@@ -22,8 +22,6 @@ fn shown_duration(
     (ticks as f32 * 100.0 / f32::from(speed)).round().max(1.0) as i32
 }
 
-
-
 fn side(left: bool) -> f32 {
     if left { -1.0 } else { 1.0 }
 }
@@ -113,8 +111,6 @@ pub(in crate::game) fn held_pose(
     placed(held, left, arm, m)
 }
 
-
-
 impl Game<'_> {
     pub(in crate::game) fn pvp_shown_swing(&self) -> &SwingState {
         if self.settings.extras.pvp.ported.fakes_swing() {
@@ -164,8 +160,6 @@ impl Game<'_> {
         }
     }
 }
-
-
 
 #[cfg(test)]
 mod tests {

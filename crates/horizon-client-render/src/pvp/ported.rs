@@ -63,8 +63,6 @@ const HIT_EFFECTS: &[(&str, &str)] = &[
     ("real_damage", "Real damage"),
 ];
 
-
-
 macro_rules! ported {
     ($($field:ident, $opt:ident, $key:literal, $kind:expr;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,8 +161,6 @@ impl Default for Ported {
     }
 }
 
-
-
 pub(super) const ROWS: &[(&str, &[Opt])] = &[
     (
         "horizon.pvp.header.world",
@@ -251,8 +247,6 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
     ),
 ];
 
-
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Held {
     pub scale: f32,
@@ -273,8 +267,6 @@ impl Held {
     };
 }
 
-
-
 fn colour(v: i16) -> Option<Colour> {
     match v {
         1.. => Colour::ALL.get(v as usize).copied(),
@@ -287,8 +279,6 @@ fn argb(v: i16) -> Option<u32> {
 fn share(v: i16) -> f32 {
     f32::from(v) / 100.0
 }
-
-
 
 impl Ported {
     fn get(mut self, opt: Opt) -> i16 {

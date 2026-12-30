@@ -130,13 +130,7 @@ fn merged_solid_faces_cover_the_same_cells_with_the_same_look() {
         assert!(mesh.solid.len() / 4 < quads / 2, "{narrow}");
         assert_eq!(mesh.solid_greedy.len(), mesh.solid.len() / 4);
         let mut cells = Vec::new();
-        for (quad, &[u, w]) in mesh
-            .solid
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(&mesh.solid_greedy)
-        {
+        for (quad, &[u, w]) in mesh.solid.as_chunks::<4>().0.iter().zip(&mesh.solid_greedy) {
             if [u, w] == [1, 1] {
                 unit_cells(quad, block_uv(quad, [32768.0; 2]), &mut cells);
                 continue;

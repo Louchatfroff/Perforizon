@@ -187,9 +187,7 @@ impl Game<'_> {
         // These settings change the mesh itself, so resident sections need rebuilding.
         let leaf_culling = self.effective_leaf_culling();
         let (s, st) = (&self.settings, &self.streaming);
-        let greedy_meshing = s
-            .horizon
-            .greedy_meshing_effective(s.extras.dynamic_lights);
+        let greedy_meshing = s.horizon.greedy_meshing_effective(s.extras.dynamic_lights);
         let prev_greedy = horizon_client_render::mesher::greedy_meshing();
         let greedy_water = s.horizon.greedy_water_effective(s.extras.dynamic_lights);
         let prev_water = horizon_client_render::mesher::greedy_water();

@@ -34,13 +34,9 @@ pub(super) fn bow_arms() -> bool {
     BOW_ARMS.load(Ordering::Relaxed)
 }
 
-
-
 pub(super) fn block_pitch(pitch: f32) -> f32 {
     pitch * 0.5 - std::f32::consts::PI / 5.0
 }
-
-
 
 pub(super) fn armour_overlay(overlay: u32, hurt: bool) -> u32 {
     if hurt && matches!(overlay, 0 | super::render::ARMOR_GLINT) {
@@ -49,8 +45,6 @@ pub(super) fn armour_overlay(overlay: u32, hurt: bool) -> u32 {
         overlay
     }
 }
-
-
 
 pub fn body_yaw(body: f32, look: f32, target: f32) -> f32 {
     use crate::camera::wrap_degrees;
@@ -64,8 +58,6 @@ pub fn body_yaw(body: f32, look: f32, target: f32) -> f32 {
     }
 }
 
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,7 +68,10 @@ mod tests {
         let glint_only = super::super::render::ARMOR_GLINT_ONLY;
         assert_eq!(armour_overlay(glint, false), glint);
         assert_eq!(armour_overlay(0, false), 0);
-        assert_eq!((armour_overlay(0, true), armour_overlay(glint, true)), (1, 1));
+        assert_eq!(
+            (armour_overlay(0, true), armour_overlay(glint, true)),
+            (1, 1)
+        );
         assert_eq!(armour_overlay(glint_only, true), glint_only);
     }
 

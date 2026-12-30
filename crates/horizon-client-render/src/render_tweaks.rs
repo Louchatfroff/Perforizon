@@ -21,8 +21,6 @@ pub fn change_world_border(look: &World, status: BorderStatus, state: &mut Borde
     }
 }
 
-
-
 pub fn hooked_on_camera(
     look: &World,
     hooked_in: Option<u32>,
@@ -32,8 +30,6 @@ pub fn hooked_on_camera(
     look.hide_hooked_bobber && first_person && hooked_in == Some(camera)
 }
 
-
-
 pub fn vertex_colour(argb: Option<u32>, vanilla: u32) -> u32 {
     let Some(argb) = argb else {
         return vanilla;
@@ -41,8 +37,6 @@ pub fn vertex_colour(argb: Option<u32>, vanilla: u32) -> u32 {
     let [_, r, g, b] = argb.to_be_bytes();
     u32::from_le_bytes([r, g, b, (vanilla >> 24) as u8])
 }
-
-
 
 #[cfg(test)]
 mod tests {

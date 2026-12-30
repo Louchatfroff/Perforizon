@@ -25,12 +25,7 @@ pub mod low_latency {
         false
     }
     pub fn drawing(_: &wgpu::Device) {}
-    pub fn presenting(
-        _: &wgpu::Device,
-        _: &wgpu::Surface<'_>,
-        _: Option<(Instant, fn(Instant))>,
-    ) {
-    }
+    pub fn presenting(_: &wgpu::Device, _: &wgpu::Surface<'_>, _: Option<(Instant, fn(Instant))>) {}
     pub fn presented(_: &wgpu::Device) {}
 }
 

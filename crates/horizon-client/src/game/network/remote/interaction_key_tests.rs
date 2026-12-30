@@ -185,7 +185,10 @@ fn shown_swings_send_the_same_packets_and_keep_the_real_swing() {
         (sent, real.unwrap())
     };
     let vanilla = run(false);
-    assert_eq!(vanilla.0.iter().filter(|p| p.ends_with(":punch")).count(), 1);
+    assert_eq!(
+        vanilla.0.iter().filter(|p| p.ends_with(":punch")).count(),
+        1
+    );
     assert_eq!(run(true), vanilla);
 }
 

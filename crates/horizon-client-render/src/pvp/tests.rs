@@ -389,8 +389,6 @@ fn shield_chat_fluids_and_frame_colours_reach_the_look() {
     assert!(overlays.hide_scores && overlays.small_titles && !overlays.hide_scoreboard);
 }
 
-
-
 #[test]
 fn particle_options_reach_the_engine_only_when_one_changes_a_particle() {
     let mut pvp = Pvp::default();
@@ -421,8 +419,6 @@ fn particle_options_reach_the_engine_only_when_one_changes_a_particle() {
     }
     assert_eq!(read, pvp.ported);
 }
-
-
 
 #[test]
 fn held_item_options_are_none_until_one_is_set() {

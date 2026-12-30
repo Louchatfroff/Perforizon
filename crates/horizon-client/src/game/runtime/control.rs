@@ -2340,8 +2340,6 @@ fn latency_json(s: horizon_client::latency::Summary) -> Value {
     json!({ "average": s.average, "worst": s.worst, "median": s.median, "p99": s.p99 })
 }
 
-
-
 /// PCI vendor IDs of the GPU makers players have (Apple's is wgpu's Metal value).
 fn vendor_name(id: u32) -> String {
     match id {

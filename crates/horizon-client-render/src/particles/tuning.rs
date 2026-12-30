@@ -45,8 +45,6 @@ impl Family {
     }
 }
 
-
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tune {
     pub amount: f32,
@@ -70,8 +68,6 @@ impl Tune {
         1.0 - ((life - self.fade_start) / (1.0 - self.fade_start)).clamp(0.0, 1.0)
     }
 }
-
-
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tuning {
@@ -121,8 +117,6 @@ impl Tuning {
         self.full_bright && Family::of(ty) != Family::Blocks
     }
 }
-
-
 
 impl ParticleEngine {
     pub(super) fn thins_out(&mut self, ty: ParticleType) -> bool {

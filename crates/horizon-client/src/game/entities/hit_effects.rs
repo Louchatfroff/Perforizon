@@ -18,13 +18,9 @@ pub(in crate::game) struct HitEffects {
     waiting: Option<(i32, [bool; 2], Instant)>,
 }
 
-
-
 fn missing(always: [bool; 2], critical: bool, enchanted: bool) -> [bool; 2] {
     [always[0] && !critical, always[1] && !enchanted]
 }
-
-
 
 impl Game<'_> {
     fn always_hit_effects(&self) -> [bool; 2] {
@@ -90,8 +86,6 @@ impl Game<'_> {
         }
     }
 }
-
-
 
 #[cfg(test)]
 mod tests {

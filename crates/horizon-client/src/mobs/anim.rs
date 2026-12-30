@@ -1492,8 +1492,7 @@ fn vanilla_setup(
             h.no_blow = m.anim.swing_animation.kind == 0;
             h.left_main = m.main_arm_left();
             if super::old_looks::block_arm() {
-                let not_shield =
-                    |id: Option<&str>| id.is_some_and(|id| id != "minecraft:shield");
+                let not_shield = |id: Option<&str>| id.is_some_and(|id| id != "minecraft:shield");
                 let main_side = usize::from(h.left_main);
                 h.old_block[main_side] = not_shield(m.extra.main_hand_id());
                 h.old_block[1 - main_side] = not_shield(m.extra.off_hand_id());

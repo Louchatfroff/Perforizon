@@ -154,8 +154,6 @@ impl Default for World {
     }
 }
 
-
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Border {
     pub colour: Option<u32>,

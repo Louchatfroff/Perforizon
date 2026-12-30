@@ -13,12 +13,8 @@ const SCREEN_SLICE: Duration = Duration::from_millis(20);
 const SCREEN_LIMIT: Duration = Duration::from_secs(1);
 const SCREEN_QUEUE: usize = 64;
 
-
-
 static LIVE: RwLock<Option<Live>> = RwLock::new(None);
 static NEXT: AtomicU64 = AtomicU64::new(1);
-
-
 
 fn next() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
@@ -31,8 +27,6 @@ fn nanos(duration: Duration) -> u64 {
 fn read() -> RwLockReadGuard<'static, Option<Live>> {
     LIVE.read().unwrap_or_else(PoisonError::into_inner)
 }
-
-
 
 #[repr(C)]
 struct Numbered {
@@ -63,8 +57,6 @@ struct Live {
     reflex: Option<Reflex>,
     device: wgpu::Device,
 }
-
-
 
 impl Reflex {
     fn new(instance: &ash::Instance, raw: &ash::Device) -> Option<Self> {
@@ -168,8 +160,6 @@ impl Drop for Live {
     }
 }
 
-
-
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Features {
     pub(crate) present_id: bool,
@@ -236,8 +226,6 @@ pub fn device_extensions(adapter: &wgpu::Adapter, screen: bool, paced: bool) -> 
     names
 }
 
-
-
 pub fn forget(device: &wgpu::Device) {
     let mut live = LIVE.write().unwrap_or_else(PoisonError::into_inner);
     if live.as_ref().is_some_and(|live| live.device == *device) {
@@ -280,8 +268,6 @@ fn allow_pacing(surface: &wgpu::Surface<'_>) {
     ));
     unsafe { hal.set_next_swapchain_create_chain(info.cast()) };
 }
-
-
 
 pub fn sleep(device: &wgpu::Device, boost: Option<bool>) -> bool {
     let live = read();
@@ -413,8 +399,6 @@ pub fn presenting(
         );
     }
 }
-
-
 
 struct Shown {
     generation: u64,

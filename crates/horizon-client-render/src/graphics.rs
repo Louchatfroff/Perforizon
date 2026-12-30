@@ -359,8 +359,6 @@ impl LowLatencyMode {
     }
 }
 
-
-
 /// What the frame limiter does in the last half millisecond before a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Pacing {
@@ -1632,10 +1630,7 @@ impl Graphics {
         text += &format!("msaa4x:{}\n", bool_text(self.msaa4x));
         text += &format!("latencyHud:{}\n", bool_text(self.latency_hud));
         text += &format!("lowLatency:{}\n", self.low_latency.name());
-        text += &format!(
-            "bufferedRawInput:{}\n",
-            bool_text(self.buffered_raw_input)
-        );
+        text += &format!("bufferedRawInput:{}\n", bool_text(self.buffered_raw_input));
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
         text
     }

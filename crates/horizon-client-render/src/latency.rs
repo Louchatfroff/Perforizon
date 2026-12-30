@@ -70,8 +70,6 @@ fn state() -> std::sync::MutexGuard<'static, Window> {
     lock(&STATE)
 }
 
-
-
 pub(crate) fn plan(settings: &Graphics) {
     TO_SCREEN.store(settings.latency_hud, Ordering::Relaxed);
     PACED.store(settings.low_latency.paced().is_some(), Ordering::Relaxed);
@@ -93,9 +91,6 @@ pub(crate) fn shown(input: Instant) {
 pub fn screen_summary() -> Option<Summary> {
     lock(&SCREEN).summary()
 }
-
-
-
 
 pub fn mark_input() {
     state().pending.get_or_insert_with(Instant::now);

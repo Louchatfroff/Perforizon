@@ -709,8 +709,7 @@ impl Game<'_> {
                 }
                 // tickHeadTurn: ease toward the target, within 50 degrees of the head.
                 if old_walk {
-                    m.body_yaw =
-                        horizon_client::mobs::old_looks::body_yaw(m.body_yaw, yaw, target);
+                    m.body_yaw = horizon_client::mobs::old_looks::body_yaw(m.body_yaw, yaw, target);
                 } else {
                     m.body_yaw += wrap(target - m.body_yaw) * 0.3;
                     let diff = wrap(yaw - m.body_yaw);
