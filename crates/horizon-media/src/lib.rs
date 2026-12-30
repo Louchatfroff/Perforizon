@@ -500,9 +500,13 @@ fn wrap(canvas: &dyn Canvas, text: &str, max: f32) -> Vec<String> {
 }
 
 fn fit(canvas: &dyn Canvas, text: &str, max: f32) -> String {
-    let mut out: String = text.chars().take(128).collect();
-    while canvas.text_width(&out) > max && out.pop().is_some() {}
-    out
+    let ends: Vec<usize> = text
+        .char_indices()
+        .map(|(at, c)| at + c.len_utf8())
+        .take(128)
+        .collect();
+    let kept = ends.partition_point(|&end| canvas.text_width(&text[..end]) <= max);
+    text[..kept.checked_sub(1).map_or(0, |last| ends[last])].to_owned()
 }
 
 #[cfg(test)]
@@ -618,6 +622,10 @@ mod tests {
             ["title", "hello big", "wide world"]
         );
         assert_eq!(shown(None, Some("abcdefghijklmn")), ["abcdefghijkl", "mn"]);
+        assert_eq!(
+            shown(None, Some(&"\u{e9}".repeat(13))),
+            ["\u{e9}".repeat(12), "\u{e9}".to_owned()]
+        );
         assert_eq!(shown(None, Some(&"word ".repeat(40))).len(), 4);
         assert!(shown(None, None).is_empty());
     }

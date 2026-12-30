@@ -4,7 +4,7 @@ This option shows, in the game, the captions that YouTube already displays in yo
 
 **Warning:** the YouTube terms of service may not allow this. The terms put limits on software that reads the content of the site. Read the terms before you use this option. You use it at your own risk.
 
-**Test status:** the unit tests operate. Nobody has tried the full chain with a real YouTube page, a real browser and the game.
+**Test status:** the unit tests pass. Nobody has tried the full chain with a real YouTube page, a real browser and the game.
 
 ## How it operates
 

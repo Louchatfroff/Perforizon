@@ -52,7 +52,7 @@ fn hidden(c: char) -> bool {
             | '\u{2060}'..='\u{206F}'
             | '\u{E000}'..='\u{F8FF}'
             | '\u{FEFF}'
-            | '\u{F0000}'..
+            | '\u{E0000}'..
     )
 }
 
@@ -213,6 +213,7 @@ mod tests {
         assert_eq!(clean("  a\n\tb \u{0} c  "), "a b c");
         assert_eq!(clean("\u{a7}cred \u{a7}lbold"), "cred lbold");
         assert_eq!(clean("a\u{202e}b\u{200b}c\u{2066}d\u{e000}e"), "abcde");
+        assert_eq!(clean("a\u{e0041}\u{e007f}b"), "ab");
         assert_eq!(clean("see https://a.test/x now"), "see now");
         assert_eq!(clean("see WWW.a.test or h\u{200b}ttp://b.test"), "see or");
         assert_eq!(
