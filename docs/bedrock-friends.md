@@ -24,11 +24,10 @@ design below:
   (and `--setup` for the sign-in), writes its `config.toml`, and reads its JSON-lines events from stdout. The
   Java broadcaster support was removed.
 
-**GPL boundary.** `perforizon-xbox-broadcast` is a port of MCXboxBroadcast and is licensed **GPL-3.0-only**. It is
-**not part of this MIT repository and not shipped with Horizon releases**; the crate neither links to it nor
-contains any of its code. The player installs it themselves (it is found next to the game executable, in the
-bridge's data folder, or at `xbox_exe`) and is responsible for its licence and for the Xbox terms-of-service risk
-(use a dedicated alternative Microsoft account). The coupling is a command line, a TOML file and a text stream.
+**Broadcaster.** `perforizon-xbox-broadcast` is a port of MCXboxBroadcast and is licensed **GPL-3.0-only**, as
+Perforizon is. Its source is in `xbox-broadcast/`, and the Windows package contains the executable next to the game,
+where the crate finds it (then in the bridge's data folder, or at `xbox_exe`). The crate does not link to it. The
+player is responsible for the Xbox terms-of-service risk (use a dedicated alternative Microsoft account). The coupling is a command line, a TOML file and a text stream.
 This is a description of the design, not legal advice. Whatever else in this document says "MCXboxBroadcast
 Standalone", read it as that program. The NAT facts of section 2 still apply: the broadcaster provides no NAT
 traversal, the friend's UDP must reach Geyser.

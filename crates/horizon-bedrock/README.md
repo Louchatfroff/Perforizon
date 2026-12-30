@@ -16,24 +16,21 @@ The crate has no dependency on `horizon-client`, no async runtime, only threads 
 Dependencies: `serde`, `serde_json`, `sha2`, `base64`, `aes`, `getrandom`, all already in Horizon's lock file.
 Off by default (`Config::enabled = false`).
 
-## The GPL boundary: the broadcaster is not part of this crate
+## The broadcaster is a separate program
 
-`perforizon-xbox-broadcast` is a Rust port of MCXboxBroadcast (GPL-3.0) and is licensed GPL-3.0-only. It lives
-in a separate, private repository, is **not shipped in this repository or in Horizon releases**, and this
-crate neither links to it nor contains any of its code. The only coupling is arm's-length:
+`perforizon-xbox-broadcast` is a Rust port of MCXboxBroadcast (GPL-3.0-only). Its source is in `xbox-broadcast/` at the
+root of the repository, and the Windows package contains the executable. This crate does not link to it. It uses:
 
-- the process is started from a path the user provides (`Config::xbox_exe`), or found as
-  `perforizon-xbox-broadcast(.exe)` next to the game executable, then in `data_dir`;
+- the path in `Config::xbox_exe`, or `perforizon-xbox-broadcast(.exe)` next to the game executable, then in `data_dir`;
 - the command line `--config <toml> --data-dir <dir>` (plus `--setup` for the sign-in) and the stdin close
   that stops it;
 - a TOML file this crate writes, whose key names are the program's own (`debug`, `[target]`, `[session]`,
   `[friends]`);
 - JSON lines on its standard output.
 
-The user installs the program themselves and accepts its licence and the Xbox terms-of-service risk (use a
-dedicated alternative Microsoft account). If the program is missing, Geyser still runs, the state is
-`Degraded` and the diagnosis `XboxBroadcasterMissing` says what to do. This is a description of the design,
-not legal advice.
+Use a dedicated alternative Microsoft account: the Xbox terms of service may not allow an automated account. If the
+program is missing, Geyser still runs, the state is `Degraded` and the diagnosis `XboxBroadcasterMissing` says what
+to do.
 
 ## Public API
 

@@ -10,10 +10,10 @@ Run this on a Linux computer with Docker, in the repository root:
 docker build -f packaging/server/perforizon/Dockerfile -t perforizon-server .
 ```
 
-For Bedrock friends, add the private Xbox broadcaster (BuildKit):
+For Bedrock friends, add the Xbox broadcaster (BuildKit):
 
 ```sh
-docker build --build-context bedrock=/path/to/bedrock-private -f packaging/server/perforizon/Dockerfile -t perforizon-server .
+docker build --build-context bedrock=xbox-broadcast -f packaging/server/perforizon/Dockerfile -t perforizon-server .
 ```
 
 Without that folder, the image has no broadcaster and Bedrock friends cannot start.

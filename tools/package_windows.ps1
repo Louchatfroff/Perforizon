@@ -13,6 +13,8 @@ if (-not $SkipBuild) {
     cargo build --profile $Profile --locked -p horizon-perforizon --bin horizon-perforizon -p horizon-ctl --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server -p horizon-media --bin perforizon-captions
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
     Copy-Item -Force "target\$Profile\horizon-perforizon.exe" "target\$Profile\horizon-client.exe"
+    cargo build --release --locked --manifest-path xbox-broadcast\Cargo.toml --target-dir target\xbox-broadcast
+    if ($LASTEXITCODE -ne 0) { throw "xbox-broadcast build failed" }
 }
 
 $Out = Join-Path $Root "target\$Profile"
@@ -31,6 +33,9 @@ Copy-Item (Join-Path $Root "NOTICE") (Join-Path $Stage "NOTICE.txt")
 Copy-Item (Join-Path $Root "THIRD_PARTY_NOTICES.md") $Stage
 Copy-Item (Join-Path $Root "LICENSES") $Stage -Recurse
 Copy-Item (Join-Path $Root "LICENSE") $Stage
+Copy-Item (Join-Path $Root "target\xbox-broadcast\release\perforizon-xbox-broadcast.exe") $Stage
+Copy-Item (Join-Path $Root "xbox-broadcast\README.md") (Join-Path $Stage "LICENSES\XBOX-BROADCAST.md")
+Copy-Item (Join-Path $Root "xbox-broadcast\LICENSES\Apache-2.0.txt") (Join-Path $Stage "LICENSES\Apache-2.0-CloudburstMC.txt")
 $Captions = Join-Path $Stage "captions"
 New-Item -ItemType Directory -Force $Captions | Out-Null
 Copy-Item -Force (Join-Path $Out "perforizon-captions.exe"), (Join-Path $Root "crates\horizon-media\captions-host.ps1"), (Join-Path $Root "docs\youtube-captions.md") $Captions

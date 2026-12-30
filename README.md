@@ -35,6 +35,15 @@
   <sub>*<a href="benchmarks/perf/windows-9800x3d-5080-2026-10-29.md">October 2026 benchmark</a> of Horizon v0.2.97 against Java Edition 26.3 with Sodium, Lithium, FerriteCore and ImmediatelyFast on a Ryzen 7 9800X3D with an RTX 5080. More computers on the <a href="https://playhorizon.dev/benchmarks">benchmarks page</a>.</sub>
 </p>
 
+<h2 align="center">Play with friends in Perforizon</h2>
+
+Perforizon adds two ways to invite friends. The two are off by default.
+
+- **Bedrock friends, from the Xbox friends list.** Perforizon shows your world as a session in the Xbox friends list, so that a friend on Bedrock can select it. Java 21 or later is necessary, with a second Microsoft account that is not your main account. The Xbox terms of service may not allow an automated account. Game traffic goes directly to your computer over UDP: some networks block it, and then you must forward the port. Refer to [Bedrock friends](docs/bedrock-friends.md).
+- **Java friends, with no port forwarding.** Open a world to LAN and start the ngrok tunnel from the world options. Your friends join with the address that the game shows. A free ngrok account and its authtoken are necessary, and ngrok can ask for a card to verify the account. Horizon invite codes also operate without port forwarding when a relay is available. Refer to [Play with Friends](docs/play-with-friends.md).
+
+These functions are new. No test with players on different networks is recorded for this version.
+
 <h2 align="center">Official SMP</h2>
 
 <p align="center">

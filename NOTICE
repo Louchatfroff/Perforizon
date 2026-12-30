@@ -7,6 +7,8 @@ The source is at https://github.com/Louchatfroff/Perforizon.
 
 - Code written for Perforizon, crates/horizon-bedrock included: GNU GPL,
   version 3 only.
+- xbox-broadcast: GNU GPL, version 3 only, port of MCXboxBroadcast with code
+  from MinecraftAuth and CloudburstMC/Network (xbox-broadcast/README.md).
 - Files that come from Horizon stay under the GNU LGPL, version 3 or later
   (LICENSES/LGPL-3.0.txt). Code merged before Horizon moved from MIT is also
   available under the MIT licence (LICENSES/MIT.txt).
