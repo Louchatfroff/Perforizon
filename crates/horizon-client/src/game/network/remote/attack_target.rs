@@ -22,6 +22,7 @@ impl Game<'_> {
             );
             self.remote_sweep_event(&kind, true);
             self.pvp_attacked(id, distance);
+            self.pvp_hit_effects(id);
             self.pvp_predict_hit(id, index);
             self.remote_player_attack(index);
         } else {

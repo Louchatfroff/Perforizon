@@ -21,6 +21,8 @@ use horizon_protocol::{
 use horizon_world::registry::BlockStateId;
 use mod_api::{SoundSource, client::particles::PositionSource};
 
+const LANDING_SPEED: f32 = 0.15;
+
 /// An explosion packet a guest's turn put off (`lan_explode`).
 pub(super) struct LanExplosion {
     center: [f64; 3],
@@ -605,6 +607,13 @@ impl Game<'_> {
         };
         // Combat feel Legacy draws a hit as 1.8.9 did: no sweep, no damage hearts.
         if self.pvp_hides_particle(options.ty) {
+            return;
+        }
+        if options.ty == ParticleType::Block
+            && self.settings.extras.pvp.ported.hide_landing_particles != 0
+            && p.dist == [0.0; 3]
+            && p.max_speed == [LANDING_SPEED; 3]
+        {
             return;
         }
         let (d, s) = (p.dist.map(f64::from), p.max_speed.map(f64::from));

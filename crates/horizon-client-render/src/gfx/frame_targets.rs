@@ -310,7 +310,7 @@ impl super::Renderer {
             if self.config.present_mode == wgpu::PresentMode::Fifo {
                 self.window.pre_present_notify();
             }
-            self.queue.present(surface);
+            self.present_here(surface, None);
         }
         if frame.generated.is_some() {
             self.frame_gen.stop();

@@ -38,6 +38,14 @@ The raw injection schema in `crates/horizon-mod-package/src/manifest.rs` is adap
 Copyright (c) 2026 levzzz, under the MIT license
 (`crates/horizon-mod-package/HORIZON_MIXINS_LICENSE`).
 
+## Ixeris
+
+`crates/horizon-threads/src/raw_mouse.rs` is translated from `RawInputHandlerGlfwWin32.java`
+(`handleRawInput`, `processRawInputBuffer`, `processCursor`) of
+[Ixeris](https://github.com/decce6/Ixeris) 4.7.1, at commit
+[e8a9ebee34ec](https://github.com/decce6/Ixeris/tree/e8a9ebee34ec5c9c420e070e888b5d500d744833),
+copyright decce, under the LGPL-3.0-only license (`LICENSES/LGPL-3.0.txt`).
+
 ## Code removed for its license
 
 Horizon once shipped three pieces of code under MIT that came from projects whose licenses don't allow that. All
@@ -338,6 +346,26 @@ licensed under the MIT license:
 > NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
 > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Render Tweaks
+
+`crates/horizon-client-render/src/render_tweaks.rs` translates to Rust how
+[Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks) (at `1d2c76f`) changes the world border and hides
+a bobber hooked on the player. Copyright (C) Microcontrollers, under the GNU LGPL, version 3
+(`LICENSES/LGPL-3.0.txt`).
+
+## Overflow Particles
+
+`crates/horizon-client-render/src/particles/tuning.rs` and `crates/horizon-client/src/game/entities/hit_effects.rs`
+translate to Rust how [Overflow Particles](https://github.com/Polyfrost/OverflowParticles) (at `6a60cf1`) changes the
+particles and adds hit effects. Copyright (C) Polyfrost, under the GNU GPL, version 3 (`LICENSES/GPL-3.0.txt`).
+
+## Overflow Animations
+
+`crates/horizon-client/src/game/entities/old_animations.rs` and `crates/horizon-client/src/mobs/old_looks.rs` translate
+to Rust some animations of [Overflow Animations](https://github.com/Polyfrost/OverflowAnimationsV2) (at `82141b6`).
+Copyright (C) 2024-2027 lowercasebtw, mixces and contributors, under the GNU GPL, version 3 or later
+(`LICENSES/GPL-3.0.txt`).
 
 ## FusionExamples
 

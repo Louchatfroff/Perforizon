@@ -3,6 +3,7 @@ use horizon_hooks::pages::{self as added, Act};
 use crate::{
     extras::Item,
     extras_ui::{self, act, added_shell_row, group_named, item_row, pages, steps},
+    graphics::LowLatencyMode,
     graphics_ui, lang,
     options_ui::{Event, Link, Page},
     pad_glyph::Glyphs,
@@ -30,6 +31,8 @@ pub(crate) enum CenterRow {
     Item(Item),
     Culling,
     Latency,
+    LowLatency,
+    RawInput,
     HudEditor,
     PvpPreset,
     Bedrock,
@@ -123,7 +126,28 @@ impl Screen for CenterScreen {
                 Value::Switch(s.horizon.latency_hud),
             )
             .about(lang::get("horizon.center.latency.tooltip")),
+            Row::new(
+                CenterRow::LowLatency,
+                lang::get("horizon.center.low_latency"),
+                Value::Choice(lang::get(match s.horizon.low_latency {
+                    LowLatencyMode::Off => "horizon.center.low_latency.off",
+                    LowLatencyMode::Queue => "horizon.center.low_latency.queue",
+                    LowLatencyMode::On => "horizon.center.low_latency.on",
+                    LowLatencyMode::Boost => "horizon.center.low_latency.boost",
+                })),
+            )
+            .about(lang::get("horizon.center.low_latency.tooltip")),
         ]);
+        if cfg!(windows) {
+            quick.push(
+                Row::new(
+                    CenterRow::RawInput,
+                    lang::get("horizon.center.raw_input"),
+                    Value::Switch(s.horizon.buffered_raw_input),
+                )
+                .about(lang::get("horizon.center.raw_input.tooltip")),
+            );
+        }
         let visual = vec![
             open(Page::Graphics, "options.video"),
             open(Page::GraphicsBenchmark, graphics_ui::Page::Benchmark.name())
@@ -232,6 +256,15 @@ impl Screen for CenterScreen {
             CenterRow::Item(item) => item.cycle(&mut s.extras, back),
             CenterRow::Culling => CULLING.cycle(s, back, self.framebuffer, &self.output),
             CenterRow::Latency => s.horizon.latency_hud = !s.horizon.latency_hud,
+            CenterRow::LowLatency => {
+                let all = LowLatencyMode::ALL;
+                let at = all.iter().position(|m| *m == s.horizon.low_latency);
+                let step = if back { all.len() - 1 } else { 1 };
+                s.horizon.low_latency = all[(at.unwrap_or(0) + step) % all.len()];
+            }
+            CenterRow::RawInput => {
+                s.horizon.buffered_raw_input = !s.horizon.buffered_raw_input;
+            }
             CenterRow::PvpPreset => pvp::apply_preset(s),
             CenterRow::HudEditor => return vec![Output::Event(Event::HudEditor)],
             CenterRow::Bedrock => return vec![Output::Event(Event::BedrockToggle)],
@@ -256,7 +289,11 @@ impl Screen for CenterScreen {
     }
     fn wheel_step(&mut self, s: &mut Settings, row: CenterRow, back: bool) -> Option<Vec<Output>> {
         let steps = match row {
-            CenterRow::Item(_) | CenterRow::Culling | CenterRow::Latency => true,
+            CenterRow::Item(_)
+            | CenterRow::Culling
+            | CenterRow::Latency
+            | CenterRow::LowLatency
+            | CenterRow::RawInput => true,
             CenterRow::Added(page, r) => steps(page, r),
             _ => false,
         };
@@ -298,6 +335,7 @@ mod tests {
                 CenterRow::Item(Item::DynamicLights),
                 CenterRow::Culling,
                 CenterRow::Latency,
+                CenterRow::LowLatency,
             ] {
                 let before = (s.extras.clone(), s.horizon.clone());
                 let outputs = click(&mut shell, &mut s, size, row);

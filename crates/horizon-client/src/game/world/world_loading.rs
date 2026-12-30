@@ -1893,7 +1893,12 @@ pub(super) fn make_streaming(
     horizon_client_render::mesher::set_greedy_meshing(
         settings
             .horizon
-            .greedy_meshing_effective(settings.smooth_lighting, settings.biome_blend),
+            .greedy_meshing_effective(settings.extras.dynamic_lights),
+    );
+    horizon_client_render::mesher::set_greedy_water(
+        settings
+            .horizon
+            .greedy_water_effective(settings.extras.dynamic_lights),
     );
     streaming.leaf_culling = settings
         .horizon

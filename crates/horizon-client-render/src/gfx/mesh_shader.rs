@@ -58,6 +58,8 @@ pub const ENV_VAR: &str = "HORIZON_MESH_SHADER";
 /// Optional override for `MESH_SLICE_QUADS` (`16` or `32`) for autotuning / A-B testing.
 pub const SLICE_QUADS_ENV_VAR: &str = "HORIZON_MESH_SLICE_QUADS";
 
+const ZERO_INIT_ENV_VAR: &str = "HORIZON_MESH_ZERO_INIT";
+
 /// Parameterized direct mesh shader workgroup/slice shape and primitive-culling config.
 pub use super::mesh_autotune::MeshTuneConfig;
 
@@ -1914,7 +1916,8 @@ pub(in crate::gfx) fn create_mesh_terrain_pipeline_with(
             entry_point: Some(mesh_entry),
             compilation_options: wgpu::PipelineCompilationOptions {
                 constants,
-                ..Default::default()
+                zero_initialize_workgroup_memory: std::env::var(ZERO_INIT_ENV_VAR).as_deref()
+                    != Ok("0"),
             },
         },
         primitive: wgpu::PrimitiveState {

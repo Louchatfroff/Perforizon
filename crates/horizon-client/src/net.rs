@@ -838,7 +838,7 @@ impl Session {
         let body = match packet.try_encode() {
             Ok(body) => body,
             Err(error) => {
-                eprintln!("[net] send refused: {error}");
+                log::warn!("[net] send refused: {error}");
                 return;
             }
         };

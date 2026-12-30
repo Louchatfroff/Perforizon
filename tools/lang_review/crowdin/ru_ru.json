@@ -1183,8 +1183,6 @@
   "Parallel Tick",
   "Shares your world's tick among threads. Auto: only while that is faster.",
   "Greedy Meshing",
-  "Merges matching opaque cube faces when Smooth Lighting is Off and Blend is 0.",
-  "Requires Smooth Lighting: Off and Biome Blend: 0.",
   "Simple Distant Chunks",
   "Ray Tracing",
   "Ray tracing for packs that use it: Auto as the pack asks, On always, Off never.",

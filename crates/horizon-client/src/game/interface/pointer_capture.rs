@@ -348,6 +348,10 @@ impl Game<'_> {
             self.captured = false;
             self.capture_mode = None;
         }
+        #[cfg(windows)]
+        if was_grabbed != self.captured {
+            let _ = horizon_threads::raw_mouse::take();
+        }
         // MouseHandler.grabMouse and releaseMouse: the mouse position is
         // the window's centre whenever the pointer's grab state changes, so
         // a screen opened from gameplay starts with the cursor in the middle
@@ -640,7 +644,10 @@ impl Game<'_> {
             return;
         }
         self.cursor_icon = effective;
-        if !self.internal_grab() && !self.captured && let Some(window) = self.window.clone() {
+        if !self.internal_grab()
+            && !self.captured
+            && let Some(window) = self.window.clone()
+        {
             self.apply_native_cursor(&window);
         }
     }
@@ -888,7 +895,10 @@ mod tests {
     fn a_captured_pointer_uses_the_transparent_cursor_and_release_uses_the_screen_cursor() {
         use horizon_client::widgets::Cursor;
 
-        assert_eq!(native_cursor(true, Cursor::PointingHand), NativeCursor::Hidden);
+        assert_eq!(
+            native_cursor(true, Cursor::PointingHand),
+            NativeCursor::Hidden
+        );
         assert_eq!(
             native_cursor(false, Cursor::PointingHand),
             NativeCursor::Screen(Cursor::PointingHand)

@@ -326,6 +326,39 @@ impl GraphicsApi {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum LowLatencyMode {
+    #[default]
+    Off,
+    Queue,
+    On,
+    Boost,
+}
+impl LowLatencyMode {
+    pub const ALL: [Self; 4] = [Self::Off, Self::Queue, Self::On, Self::Boost];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Queue => "queue",
+            Self::On => "on",
+            Self::Boost => "boost",
+        }
+    }
+    fn parse(s: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|m| m.name() == s)
+            .unwrap_or_default()
+    }
+    pub fn paced(self) -> Option<bool> {
+        match self {
+            Self::Off | Self::Queue => None,
+            Self::On => Some(false),
+            Self::Boost => Some(true),
+        }
+    }
+}
+
 /// What the frame limiter does in the last half millisecond before a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Pacing {
@@ -1030,9 +1063,10 @@ pub struct Graphics {
     pub leaf_culling: LeafCullingMode,
     /// Draw regular ice opaque in the solid pass, without its see-through texture.
     pub opaque_ice: bool,
-    /// Opt-in coplanar greedy meshing for near terrain (effective only when Smooth Lighting
-    /// is Off and Biome Blend is 0).
+    /// Opt-in coplanar greedy meshing for near terrain (effective only while Dynamic Lights
+    /// are off).
     pub greedy_meshing: bool,
+    pub greedy_water: bool,
     /// Cache settled shulker-box models.
     pub cache_shulker_boxes: bool,
     /// Cache sign-text geometry.
@@ -1080,6 +1114,8 @@ pub struct Graphics {
     /// and no preset sets it.
     pub parallel_tick: ParallelTickMode,
     pub latency_hud: bool,
+    pub low_latency: LowLatencyMode,
+    pub buffered_raw_input: bool,
     pub overlay: Overlay,
     /// World resolution as a percentage of the window's (50..=200).
     pub resolution_scale: u32,
@@ -1179,12 +1215,15 @@ impl Default for Graphics {
             cave_culling: true,
             gpu_culling: GpuCullingMode::Off,
             latency_hud: false,
+            low_latency: LowLatencyMode::Off,
+            buffered_raw_input: false,
             entity_culling: EntityCullingMode::Off,
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
             leaf_culling: LeafCullingMode::Off,
             opaque_ice: false,
             greedy_meshing: false,
+            greedy_water: false,
             // The caches leave the picture as it is, so they are on unless the player turns one off.
             cache_shulker_boxes: true,
             cache_signs: true,
@@ -1332,6 +1371,7 @@ impl Graphics {
                 "leafCulling" => g.leaf_culling = LeafCullingMode::parse(value),
                 "opaqueIce" => g.opaque_ice = flag(g.opaque_ice),
                 "greedyMeshing" => g.greedy_meshing = flag(g.greedy_meshing),
+                "greedyWater" => g.greedy_water = flag(g.greedy_water),
                 "parallelTick" => g.parallel_tick = ParallelTickMode::parse(value),
                 "blockEntityCache" => {
                     let enabled = flag(false);
@@ -1369,6 +1409,8 @@ impl Graphics {
                 "weather" => g.weather = flag(g.weather),
                 "animatedTextures" => g.animated_textures = flag(g.animated_textures),
                 "latencyHud" => g.latency_hud = flag(g.latency_hud),
+                "lowLatency" => g.low_latency = LowLatencyMode::parse(value),
+                "bufferedRawInput" => g.buffered_raw_input = flag(g.buffered_raw_input),
                 "ditherCutoutMips" => g.dither_cutout_mips = flag(g.dither_cutout_mips),
                 "simpleDistantChunks" => {
                     let chunks = number(g.simple_distant_chunks);
@@ -1488,14 +1530,17 @@ impl Graphics {
         }
         g
     }
-    /// Whether near-terrain greedy meshing is active: requires opt-in (`greedy_meshing`),
-    /// Smooth Lighting off, and Biome Blend 0.
-    pub fn greedy_meshing_effective(&self, smooth_lighting: bool, biome_blend: i32) -> bool {
-        self.greedy_meshing && !smooth_lighting && biome_blend == 0
+    /// Whether near-terrain greedy meshing is active: requires opt-in (`greedy_meshing`) and
+    /// no Dynamic Lights, which light each vertex by its distance.
+    pub fn greedy_meshing_effective(&self, dynamic_lights: bool) -> bool {
+        self.greedy_meshing && !dynamic_lights
+    }
+    pub fn greedy_water_effective(&self, dynamic_lights: bool) -> bool {
+        self.greedy_water && !dynamic_lights
     }
     pub fn serialize(&self) -> String {
         let mut text = format!(
-            "settingsVersion:1\npreset:{}\nlodDistance:{}\nfarDetail:{}\ncaveCulling:{}\nentityCulling:{}\nentityCullingPrecheck:{}\nparticleCulling:{}\nleafCulling:{}\nopaqueIce:{}\ngreedyMeshing:{}\nblockEntityCacheShulkerBoxes:{}\nblockEntityCacheSigns:{}\nblockEntityCacheDecoratedPots:{}\nblockEntityCacheBells:{}\nblockEntityCacheChests:{}\nblockEntityCacheBanners:{}\nblockEntityCacheCopperGolemStatues:{}\nchunkUpdates:{}\nuploadBudgetKiB:{}\ntextureBudgetMiB:{}\npbrBudgetMiB:{}\nsky:{}\nfog:{}\nweather:{}\nanimatedTextures:{}\nditherCutoutMips:{}\nsimpleDistantChunks:{}\nsimpleDistantDecorations:{}\nsimpleDistantMobs:{}\npresentMode:{}\nframePacing:{}\nworkers:{}\noverlay:{}\nresolutionScale:{}\ndynamicResolution:{}\ntargetFps:{}\nfxaa:{}\ntaa:{}\nupscaling:{}\nupscalingSharpness:{}\nscreenshotQuality:{}\nframeGeneration:{}\nhdr:{}\nhdrPaperWhite:{}\nhdrPeak:{}\nhdrBlackLevel:{}\nhdrUiNits:{}\nhdrColorBoost:{}\nhdrLook:{}\nbatteryMode:{}\nshadowCache:{}\nrayTracing:{}\ngraphicsApi:{}\npickedShaderPack:{}\nbatchTranslucent:{}\ngpuCulling:{}\nparallelTick:{}\n",
+            "settingsVersion:1\npreset:{}\nlodDistance:{}\nfarDetail:{}\ncaveCulling:{}\nentityCulling:{}\nentityCullingPrecheck:{}\nparticleCulling:{}\nleafCulling:{}\nopaqueIce:{}\ngreedyMeshing:{}\ngreedyWater:{}\nblockEntityCacheShulkerBoxes:{}\nblockEntityCacheSigns:{}\nblockEntityCacheDecoratedPots:{}\nblockEntityCacheBells:{}\nblockEntityCacheChests:{}\nblockEntityCacheBanners:{}\nblockEntityCacheCopperGolemStatues:{}\nchunkUpdates:{}\nuploadBudgetKiB:{}\ntextureBudgetMiB:{}\npbrBudgetMiB:{}\nsky:{}\nfog:{}\nweather:{}\nanimatedTextures:{}\nditherCutoutMips:{}\nsimpleDistantChunks:{}\nsimpleDistantDecorations:{}\nsimpleDistantMobs:{}\npresentMode:{}\nframePacing:{}\nworkers:{}\noverlay:{}\nresolutionScale:{}\ndynamicResolution:{}\ntargetFps:{}\nfxaa:{}\ntaa:{}\nupscaling:{}\nupscalingSharpness:{}\nscreenshotQuality:{}\nframeGeneration:{}\nhdr:{}\nhdrPaperWhite:{}\nhdrPeak:{}\nhdrBlackLevel:{}\nhdrUiNits:{}\nhdrColorBoost:{}\nhdrLook:{}\nbatteryMode:{}\nshadowCache:{}\nrayTracing:{}\ngraphicsApi:{}\npickedShaderPack:{}\nbatchTranslucent:{}\ngpuCulling:{}\nparallelTick:{}\n",
             self.preset.name(),
             self.lod_distance,
             self.far_detail.name(),
@@ -1506,6 +1551,7 @@ impl Graphics {
             self.leaf_culling.name(),
             bool_text(self.opaque_ice),
             bool_text(self.greedy_meshing),
+            bool_text(self.greedy_water),
             bool_text(self.cache_shulker_boxes),
             bool_text(self.cache_signs),
             bool_text(self.cache_decorated_pots),
@@ -1583,6 +1629,8 @@ impl Graphics {
         }
         text += &format!("msaa4x:{}\n", bool_text(self.msaa4x));
         text += &format!("latencyHud:{}\n", bool_text(self.latency_hud));
+        text += &format!("lowLatency:{}\n", self.low_latency.name());
+        text += &format!("bufferedRawInput:{}\n", bool_text(self.buffered_raw_input));
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
         text
     }
@@ -1916,6 +1964,19 @@ mod tests {
     }
 
     #[test]
+    fn greedy_merging_waits_for_dynamic_lights_to_be_off() {
+        let off = Graphics::default();
+        assert!(!off.greedy_meshing_effective(false) && !off.greedy_water_effective(false));
+        let on = Graphics {
+            greedy_meshing: true,
+            greedy_water: true,
+            ..Default::default()
+        };
+        assert!(on.greedy_meshing_effective(false) && on.greedy_water_effective(false));
+        assert!(!on.greedy_meshing_effective(true) && !on.greedy_water_effective(true));
+    }
+
+    #[test]
     fn round_trips() {
         let g = Graphics {
             preset: Preset::Balanced,
@@ -1925,12 +1986,15 @@ mod tests {
             cave_culling: false,
             gpu_culling: GpuCullingMode::On,
             latency_hud: true,
+            low_latency: LowLatencyMode::Boost,
+            buffered_raw_input: true,
             entity_culling: EntityCullingMode::Synchronous,
             entity_culling_precheck: 128,
             particle_culling: ParticleCullingMode::Asynchronous,
             leaf_culling: LeafCullingMode::SolidAggressive,
             opaque_ice: true,
             greedy_meshing: true,
+            greedy_water: true,
             cache_shulker_boxes: true,
             cache_signs: true,
             cache_decorated_pots: true,

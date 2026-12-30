@@ -23,6 +23,20 @@ pub(super) fn leave_fullscreen_after(
     }
 }
 
+pub(super) fn game_loop(
+    buffered_raw_input: bool,
+) -> std::result::Result<EventLoop<()>, EventLoopError> {
+    let mut builder = EventLoop::builder();
+    #[cfg(windows)]
+    if buffered_raw_input {
+        use winit::platform::windows::EventLoopBuilderExtWindows;
+        builder.with_msg_hook(horizon_threads::raw_mouse::hook());
+    }
+    #[cfg(not(windows))]
+    let _ = buffered_raw_input;
+    builder.build()
+}
+
 pub(super) fn run_event_loop(mut game: Game<'_>) -> Result<()> {
     if game.options.headless {
         // No display to open winit's loop on: the game's own loop.
@@ -40,8 +54,9 @@ pub(super) fn run_event_loop(mut game: Game<'_>) -> Result<()> {
     // Before the event loop: AppKit starts napping apps once theirs runs.
     #[cfg(target_os = "macos")]
     app_nap::keep_away();
+    let buffered = game.settings.horizon.buffered_raw_input;
     let mut app = app_hook::app_for(game);
-    let result = EventLoop::new()?.run_app(&mut app);
+    let result = game_loop(buffered)?.run_app(&mut app);
     game = app.into_game();
     narrator::stop();
     leave_fullscreen_after(&result, &mut game.settings);

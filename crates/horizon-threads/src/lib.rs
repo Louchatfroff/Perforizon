@@ -29,6 +29,8 @@ pub mod process_job;
 pub mod process_memory;
 #[cfg(target_os = "linux")]
 pub mod profile;
+#[cfg(windows)]
+pub mod raw_mouse;
 #[cfg(target_os = "linux")]
 pub mod sampler;
 pub mod server_core;

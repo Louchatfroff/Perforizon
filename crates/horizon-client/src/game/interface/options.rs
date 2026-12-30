@@ -852,6 +852,7 @@ impl Game<'_> {
             }
             let scale = super::frame_autotune::world_scale(&s.horizon, &self.dynamic_resolution);
             super::frame_autotune::apply_world_post(r, &s.horizon, scale);
+            r.set_low_latency(s.horizon.low_latency);
             r.set_frame_generation(
                 s.horizon.frame_generation != horizon_client::graphics::FrameGeneration::Off,
             );

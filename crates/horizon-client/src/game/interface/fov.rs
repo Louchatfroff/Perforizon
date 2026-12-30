@@ -168,6 +168,13 @@ impl Game<'_> {
         horizon_client::mobs::anim::set_legacy_crouch_pose(
             cfg!(feature = "horizon-extras") && self.settings.extras.pvp.tweaks.legacy_crouch_pose,
         );
+        let ported = &self.settings.extras.pvp.ported;
+        horizon_client::mobs::old_looks::set(
+            ported.red_armour != 0,
+            ported.backwards_walk != 0,
+            ported.old_block_arm != 0,
+            ported.steady_bow_arms != 0,
+        );
         // A server's spectator camera on another entity: its eye height,
         // and its own field-of-view modifier when it is a player (vanilla's
         // `AbstractClientPlayer` branch), else 1; the zoom extra still

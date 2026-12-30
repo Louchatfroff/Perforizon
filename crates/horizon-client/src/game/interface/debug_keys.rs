@@ -485,11 +485,16 @@ impl Game<'_> {
             });
         let input = horizon_client::latency::summary()
             .filter(|_| self.settings.horizon.latency_hud)
-            .map_or(String::new(), |(average, worst)| {
-                format!(" input {average:.1} ms (max {worst:.1})")
+            .map_or(String::new(), |s| {
+                format!(" input {:.1} ms (max {:.1})", s.average, s.worst)
+            });
+        let screen = horizon_client::latency::screen_summary()
+            .filter(|_| self.settings.horizon.latency_hud)
+            .map_or(String::new(), |s| {
+                format!(" screen {:.1} ms (max {:.1})", s.average, s.worst)
             });
         d.priority(format!(
-            "{} fps{generated} T: {limit}{present} @{refresh}Hz{input}",
+            "{} fps{generated} T: {limit}{present} @{refresh}Hz{input}{screen}",
             self.fps.round() as i32,
         ));
     }

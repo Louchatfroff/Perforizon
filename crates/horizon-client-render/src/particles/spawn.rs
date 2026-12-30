@@ -50,6 +50,7 @@ impl ParticleEngine {
         let pending_before = self.pending.len();
         if let Some(mut particle) = self.make(options, p, v, seed) {
             self.made_counts[options.ty as usize] += 1;
+            particle.untuned = options.mod_particle.is_some();
             // Resource packs' Polytone particle modifiers (#11486), once as it spawns.
             if let Some(registry) = &self.polytone
                 && registry.modifies_particles()

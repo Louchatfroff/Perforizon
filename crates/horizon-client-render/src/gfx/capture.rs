@@ -79,6 +79,7 @@ fn copy(mesh: &SectionMesh) -> SectionMesh {
         narrow: mesh.narrow,
         narrow_sourced: mesh.narrow_sourced,
         translucent_packed: mesh.translucent_packed.clone(),
+        translucent_merged: mesh.translucent_merged,
         solid_tints: Vec::new(),
         solid_greedy: Vec::new(),
         merge: false,

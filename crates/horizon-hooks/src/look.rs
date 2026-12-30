@@ -42,6 +42,7 @@ pub struct Look {
     pub time_of_day: Option<i64>,
     /// The rain and thunder levels this player sees (0 to 1); `None` for the world's.
     pub weather: Option<(f32, f32)>,
+    pub world: World,
 }
 impl Default for Look {
     fn default() -> Self {
@@ -61,6 +62,7 @@ impl Default for Look {
             overlays: Overlays::default(),
             time_of_day: None,
             weather: None,
+            world: World::default(),
         }
     }
 }
@@ -117,6 +119,53 @@ pub struct Overlays {
     pub hide_boss_bars: bool,
     pub small_boss_bars: bool,
     pub tab_ping: bool,
+}
+
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct World {
+    pub hide_lightning: bool,
+    pub lightning: Option<u32>,
+    pub hide_fishing_line: bool,
+    pub fishing_line: Option<u32>,
+    pub fishing_line_width: f32,
+    pub hide_bobber: bool,
+    pub bobber: Option<u32>,
+    pub hide_hooked_bobber: bool,
+    pub border_still: Border,
+    pub border_growing: Border,
+    pub border_shrinking: Border,
+}
+impl Default for World {
+    fn default() -> Self {
+        Self {
+            hide_lightning: false,
+            lightning: None,
+            hide_fishing_line: false,
+            fishing_line: None,
+            fishing_line_width: 1.0,
+            hide_bobber: false,
+            bobber: None,
+            hide_hooked_bobber: false,
+            border_still: Border::default(),
+            border_growing: Border::default(),
+            border_shrinking: Border::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Border {
+    pub colour: Option<u32>,
+    pub opacity: f32,
+}
+impl Default for Border {
+    fn default() -> Self {
+        Self {
+            colour: None,
+            opacity: 1.0,
+        }
+    }
 }
 
 /// Each seat's look; a seat that never set one has vanilla's.
@@ -221,6 +270,9 @@ pub fn update(change: impl FnOnce(&mut Look)) {
     }
     if next.weather != before.weather {
         cur.weather = next.weather;
+    }
+    if next.world != before.world {
+        cur.world = next.world;
     }
 }
 

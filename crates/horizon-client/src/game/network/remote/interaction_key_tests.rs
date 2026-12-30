@@ -140,6 +140,60 @@ fn interaction_key_literal_matrix_preserves_actions_and_swing_independently() {
 
 #[test]
 #[ignore = "daily"]
+fn shown_swings_send_the_same_packets_and_keep_the_real_swing() {
+    let run = |shown: bool| {
+        let packets = Arc::new(Mutex::new(Vec::new()));
+        let mods = vec![mod_api::ModEntry::new(
+            "shown_swings",
+            Box::new(KeyControl {
+                cancel: false,
+                swing: true,
+                hand: Hand::Main,
+                calls: Default::default(),
+                packets: packets.clone(),
+            }),
+        )]
+        .into();
+        let mut real = None;
+        mod_platform::testing::with_mods(mods, || {
+            with_interaction_game(true, |game| {
+                let stone = game
+                    .pack
+                    .assets
+                    .registry
+                    .default_state("minecraft:stone")
+                    .unwrap();
+                game.world.set(0, 64, 0, stone).unwrap();
+                game.forced_hit = Some(hit());
+                if shown {
+                    let ported = &mut game.settings.extras.pvp.ported;
+                    ported.swing_speed = 25;
+                    ported.miss_swing = 1;
+                    ported.use_swing = 1;
+                }
+                game.clicks.miss_time = 5;
+                game.remote_start_attack();
+                assert!(game.swing.current.is_none());
+                assert_eq!(game.pvp_shown_swing().swinging(), shown);
+                game.clicks.miss_time = 0;
+                game.remote_start_attack();
+                game.tick_hand();
+                real = Some((game.swing, game.swings_started));
+            })
+        });
+        let sent = packets.lock().unwrap().clone();
+        (sent, real.unwrap())
+    };
+    let vanilla = run(false);
+    assert_eq!(
+        vanilla.0.iter().filter(|p| p.ends_with(":punch")).count(),
+        1
+    );
+    assert_eq!(run(true), vanilla);
+}
+
+#[test]
+#[ignore = "daily"]
 fn pick_keeps_packet_veto_and_never_swings() {
     for cancel in [false, true] {
         let packets = Arc::new(Mutex::new(Vec::new()));

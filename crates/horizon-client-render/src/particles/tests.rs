@@ -1954,3 +1954,95 @@ fn a_registered_provider_moves_its_particle_from_the_packed_atlas() {
         "uv {uv:?} outside the provider-chosen spark_b frame {b:?}"
     );
 }
+
+fn tuned(change: impl FnOnce(&mut tuning::Tuning)) -> Option<tuning::Tuning> {
+    let mut tuning = tuning::Tuning::NEUTRAL;
+    change(&mut tuning);
+    Some(tuning)
+}
+
+fn drawn(engine: &ParticleEngine) -> Vec<Vertex> {
+    let mut out = Vec::new();
+    engine.render(DVec3::ZERO, Quat::IDENTITY, 0.0, &|_| 0, &mut out);
+    out
+}
+
+#[test]
+fn the_particle_shield_hides_only_what_is_close() {
+    let mut engine = smoke_at(&[[0.0, 0.0, -0.5], [0.0, 0.0, -5.0]]);
+    assert_eq!(drawn(&engine).len(), 8);
+    engine.tuning = tuned(|t| t.shield = 1.4);
+    let far = drawn(&engine);
+    assert_eq!(far.len(), 4);
+    assert!(far.iter().all(|v| v.pos[2] < -4.0));
+}
+
+#[test]
+fn a_neutral_table_draws_the_same_quads() {
+    let mut engine = smoke_at(&[[0.0, 0.0, -5.0], [1.0, 0.0, -9.0]]);
+    let picture = |engine: &ParticleEngine| {
+        drawn(engine)
+            .iter()
+            .map(|v| (v.pos, v.color, v.light, v.layer))
+            .collect::<Vec<_>>()
+    };
+    let vanilla = picture(&engine);
+    engine.tuning = tuned(|_| {});
+    assert_eq!(picture(&engine), vanilla);
+}
+
+#[test]
+fn size_colour_fade_and_light_follow_the_family() {
+    let mut engine = smoke_at(&[[0.0, 0.0, -5.0]]);
+    engine.particles[0].age = 3;
+    engine.particles[0].lifetime = 4;
+    engine.particles[0].rgba = [1.0; 4];
+    let width = |v: &[Vertex]| {
+        let xs = v.iter().map(|v| v.pos[0]);
+        xs.clone().fold(f32::MIN, f32::max) - xs.fold(f32::MAX, f32::min)
+    };
+    let before = drawn(&engine);
+    engine.tuning = tuned(|t| {
+        t.full_bright = true;
+        t.families[tuning::Family::Smoke as usize] = tuning::Tune {
+            amount: 1.0,
+            scale: 2.0,
+            colour: Some([1.0, 0.0, 0.0]),
+            fade_start: 0.5,
+        };
+    });
+    let after = drawn(&engine);
+    assert!((width(&after) - 2.0 * width(&before)).abs() < 1e-4);
+    assert_eq!(after[0].color, 0x7F00_00FF);
+    assert_eq!(after[0].light, 240 | (240 << 8));
+    assert_ne!(after[0].layer & crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY, 0);
+    engine.particles[0].untuned = true;
+    assert_eq!(drawn(&engine)[0].color, before[0].color);
+}
+
+#[test]
+fn an_amount_thins_one_family_and_leaves_the_worlds_random_alone() {
+    let mut engine = empty_engine();
+    engine.requested = Some(Vec::new());
+    engine.tuning = tuned(|t| {
+        t.families[tuning::Family::Smoke as usize].amount = 0.5;
+        t.families[tuning::Family::Potions as usize].amount = 0.0;
+    });
+    let (mut level, mut own) = (engine.level_random.clone(), engine.random.clone());
+    for ty in [
+        ParticleType::Smoke,
+        ParticleType::Effect,
+        ParticleType::Crit,
+    ] {
+        for _ in 0..1000 {
+            engine.add(&ParticleOptions::simple(ty), [0.0; 3], [0.0; 3]);
+        }
+    }
+    let asked = engine.requested.take().unwrap();
+    let count = |ty| asked.iter().filter(|(o, ..)| o.ty == ty).count();
+    assert!((400..600).contains(&count(ParticleType::Smoke)));
+    assert_eq!(count(ParticleType::Effect), 0);
+    assert_eq!(count(ParticleType::Crit), 1000);
+    assert_eq!(engine.level_random.next_long(), level.next_long());
+    assert_eq!(engine.random.next_long(), own.next_long());
+}

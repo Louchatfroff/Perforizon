@@ -1485,7 +1485,7 @@ impl Game<'_> {
                 .iter()
                 .find(|g| g.conn == conn)
                 .map(|g| g.name.clone());
-            eprintln!(
+            log::warn!(
                 "Player {} tried to set invalid beacon effects",
                 name.unwrap_or_default()
             );

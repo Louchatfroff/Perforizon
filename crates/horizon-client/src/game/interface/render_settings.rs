@@ -187,10 +187,10 @@ impl Game<'_> {
         // These settings change the mesh itself, so resident sections need rebuilding.
         let leaf_culling = self.effective_leaf_culling();
         let (s, st) = (&self.settings, &self.streaming);
-        let greedy_meshing = s
-            .horizon
-            .greedy_meshing_effective(s.smooth_lighting, s.biome_blend);
+        let greedy_meshing = s.horizon.greedy_meshing_effective(s.extras.dynamic_lights);
         let prev_greedy = horizon_client_render::mesher::greedy_meshing();
+        let greedy_water = s.horizon.greedy_water_effective(s.extras.dynamic_lights);
+        let prev_water = horizon_client_render::mesher::greedy_water();
         let reload = (
             s.biome_blend,
             s.smooth_lighting,
@@ -199,6 +199,7 @@ impl Game<'_> {
             s.horizon.opaque_ice,
             leaf_culling,
             greedy_meshing,
+            greedy_water,
             s.horizon.simple_distant_chunks,
         ) != (
             st.biome_blend,
@@ -208,6 +209,7 @@ impl Game<'_> {
             st.opaque_ice,
             st.leaf_culling,
             prev_greedy,
+            prev_water,
             st.distant_detail.from,
         );
         self.streaming.biome_blend = self.settings.biome_blend;
@@ -220,6 +222,7 @@ impl Game<'_> {
         if greedy_meshing != prev_greedy {
             horizon_client_render::mesher::set_greedy_meshing(greedy_meshing);
         }
+        horizon_client_render::mesher::set_greedy_water(greedy_water);
         horizon_client_render::mesher::set_distant_merging(self.streaming.distant_detail.from > 0);
         if reload {
             self.all_sections_changed();

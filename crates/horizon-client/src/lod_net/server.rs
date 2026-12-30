@@ -101,7 +101,7 @@ impl Wire for PlayerSender {
         });
         match packet.try_encode() {
             Ok(body) => PlayerSender::send(self, body),
-            Err(error) => eprintln!("[lan] far terrain send refused: {error}"),
+            Err(error) => log::warn!("[lan] far terrain send refused: {error}"),
         }
     }
     fn backlog(&self) -> usize {

@@ -631,7 +631,7 @@ impl Game<'_> {
                     let Some(host) = self.lan.as_ref() else {
                         return;
                     };
-                    eprintln!(
+                    log::warn!(
                         "{} tried to set an invalid carried item",
                         host.hub.guests[gi].name
                     );
@@ -848,7 +848,7 @@ impl Game<'_> {
                 };
                 let play = host.play.entry(conn).or_default();
                 if play.creative_drops >= 1480 {
-                    eprintln!(
+                    log::warn!(
                         "Player {} was dropping items too fast in creative mode, ignoring.",
                         host.hub.guests[gi].name
                     );
@@ -1336,7 +1336,7 @@ impl Game<'_> {
                     let Some(host) = self.lan.as_ref() else {
                         return;
                     };
-                    eprintln!(
+                    log::warn!(
                         "Player {} tried to change game mode to {} without required permissions",
                         host.hub.guests[gi].name,
                         name.plain()
@@ -1598,7 +1598,7 @@ impl Game<'_> {
             let g = &host.hub.guests[gi];
             let conn = g.conn;
             let reason = format!("Invalid packet: count {} is not in 1..={max}", s.count);
-            eprintln!("{} sent an invalid creative stack: {reason}", g.name);
+            log::warn!("{} sent an invalid creative stack: {reason}", g.name);
             host.hub
                 .kick(conn, horizon_protocol::text::literal(&reason));
             return false;

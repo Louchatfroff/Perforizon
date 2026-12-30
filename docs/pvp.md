@@ -12,7 +12,8 @@ The reach widget measures your own last hit and never changes reach.
 Three options do see further than vanilla would at that moment, and some strict servers ban fog or light
 changes: clear water and clear lava (below), and a fixed time of day, whose sky light brightens a night.
 They are off by default; check a server's rules before turning them on there.
-Each feature is built from what it visibly does, never from another client's or mod's code.
+Most features are built from what they visibly do. The ones translated from a mod are in files of their own, which
+name the mod's author and licence, and in `THIRD_PARTY_NOTICES.md`.
 
 The **Combat help and effects** options go further than these limits. All are off by default. Some can get you
 **banned**, so check a server's rules before you turn them on:
@@ -248,6 +249,63 @@ Set in `pvp/assist.rs`, read by the engine from `Look::overlays`.
 | Hide titles, Small titles | `hideTitles`, `smallTitles` | Titles and subtitles are not drawn, or are at half size. The action bar does not change. |
 | Hide boss bars, Small boss bars | `hideBossBars`, `smallBossBars` | Boss bars are not drawn, or are at half size. |
 | Ping numbers in the player list | `tabPing` | The latency in milliseconds in place of the bars: green below 150, yellow below 300, then red. The bars stay where the number does not fit. A mod that draws the column itself comes first. |
+
+## World effects (each default off)
+
+Set in `pvp/ported.rs`, read by the engine from `Look::world`. Code: `render_tweaks.rs`, translated from Render Tweaks.
+Only the drawing changes.
+
+| Option | Key | What it does |
+|---|---|---|
+| Lightning bolts | `hideLightning`, `lightningColour` | Not drawn, or in another colour. The sky's flash and the thunder stay. |
+| Fishing lines | `hideFishingLine`, `fishingLineColour`, `fishingLineWidth` (10-500%) | Not drawn, in another colour, or wider. |
+| Bobbers | `hideBobber`, `bobberColour` | Not drawn, or tinted. |
+| Hide a bobber hooked on you | `hideHookedBobber` | In first person only. It clears your view: check a server's rules. |
+| World border | `border{Still,Growing,Shrinking}Colour`, `border{Still,Growing,Shrinking}Opacity` (0-100%) | Its colour and opacity in each state. At 0% it is not drawn, and only the red edges of the screen warn you. |
+
+Left out on purpose: hidden grass and plants (they would show a player who hides there), and block fire below its height.
+
+## Particles (each default off)
+
+Set in `pvp/ported.rs`. `Ported::particles` gives the engine its table (`particles/tuning.rs`), or none while every
+particle option is vanilla's: the engine then does no more work than one check. Your hits' extra particles are in
+`game/entities/hit_effects.rs`. Both files are translated from Overflow Particles. Only the drawing changes, no packet is
+sent, and native mods' and resource packs' own particles keep their look.
+
+| Option | Key | What it does |
+|---|---|---|
+| Particle shield | `particleShield` (0-50 tenths of a block) | Particles this close to your eyes are not drawn. |
+| Bright particles | `particleBright` | Particles ignore the light, except block particles. |
+| Hide my potion particles | `hideOwnPotions` | Your own effects' particles, in first person only. |
+| Hide running or landing particles | `hideRunningParticles`, `hideLandingParticles` | The block particles under a runner or a hard landing. |
+| Always show critical or enchanted hit particles | `alwaysCritical`, `alwaysEnchanted`, `hitEffectsOn` (`every_hit`, `hurt_before`, `real_damage`) | Adds the particles your hit did not have. They then tell you nothing about the hit. |
+| Hits, potions, explosions, smoke, blocks, others | `{hits,potions,explosions,smoke,blocks,other}Particle{Amount,Size,Colour,Fade}` | The share drawn (0-100%), the size (50-500%), a tint, and where in their life they start to fade. `particleReplaceColour` replaces the colour instead of tinting it. |
+
+Left out on purpose: particles that go through blocks, and block particles bigger or in greater number than vanilla's (they
+could show where a player is), and blend modes.
+
+## Animations (each default off)
+
+Set in `pvp/ported.rs`, translated from Overflow Animations: `game/entities/old_animations.rs` (the hand) and
+`mobs/old_looks.rs` (players). Only the picture changes. The real swing (`Game::swing`) keeps its timing and its packets;
+the options below draw a second one (`PvpState::shown_swing`).
+
+| Option | Key | What it does |
+|---|---|---|
+| Held item size, position and angles | `heldSize` (25-200%), `heldSide`, `heldHeight`, `heldDepth` (hundredths of a block), `heldPitch`, `heldYaw`, `heldRoll` (degrees) | First person only. Maps and the empty hand do not follow. |
+| Swing speed shown | `swingSpeed` (25-400%), `swingIgnoresHaste`, `swingIgnoresFatigue` | The time between two hits stays. |
+| No swing movement or rotation, no hand sway | `swingStays`, `swingKeepsAngle`, `handStays` | First person only. |
+| Swing while you use an item | `useSwing` | Drawn while attack is held on a block. No block breaks. |
+| Swing after a missed hit | `missSwing` | Drawn for the clicks ignored in the 10 ticks after a miss. |
+| Red armour when hurt | `redArmour` | Its glint is hidden while it is red. |
+| Hearts blink only when hurt | `heartsBlinkHurt` | |
+| Block outline in all game modes | `outlineAlways` | Adventure and Spectator too. |
+| Old backwards walk | `backwardsWalk` | You and other players, not a replay's camera player. |
+| Old block arm | `oldBlockArm` | Third person, not for shields. |
+| Steady bow arms | `steadyBowArms` | Third person: no sway, swing or crouch on the arms. |
+
+Left out on purpose: what changes the game or the view (mining reset on use, sneak eye height, camera position), the mod's
+server functions, and hit particles for a click that did not hit.
 
 ## PvP preset
 

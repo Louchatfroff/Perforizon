@@ -1378,8 +1378,6 @@
   "horizon.extras.title_banner_mode.both": "Обидва ефекти",
   "horizon.extras.title_banner_mode.tooltip": "Залиште головне меню без дій на хвилину й подивіться, на що здатна Rust Edition. Якщо вимкнути цей параметр, логотип залишатиметься нерухомим.",
   "Greedy Meshing": "Об’єднання граней",
-  "Merges matching opaque cube faces when Smooth Lighting is Off and Blend is 0.": "Об’єднує суміжні однакові непрозорі грані кубів, якщо плавне освітлення вимкнено, а змішування біомів дорівнює 0.",
-  "Requires Smooth Lighting: Off and Biome Blend: 0.": "Потрібно вимкнути плавне освітлення й установити змішування біомів на 0.",
   "Simple Distant Chunks": "Спрощені віддалені чанки",
   "Farther chunks lose small plants, see-through leaves and soft lighting.": "У віддалених чанках зникають дрібні рослини, прозорість листя та м’яке освітлення.",
   "Simple Distant Decorations": "Спрощені віддалені декорації",

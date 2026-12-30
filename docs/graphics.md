@@ -61,7 +61,7 @@ Every preset also turns on the optimizations that leave the picture as it is: as
 | | hide block-break particles, dynamic lights, fullbright, Better Grass ([extras.md](extras.md)) | `horizon-extras.txt` |
 | | sky, fog, weather, animated textures, distant plant dither (`ditherCutoutMips`, off by default: cutouts from 64 texels up) | `horizon-graphics.txt` |
 | Performance | chunk builder | `options.txt` |
-| | battery mode, far detail, LOD disk cache, simple distant chunks ([below](#simple-distant-chunks)), chunk updates and upload budget per frame, worker threads, parallel tick, cave culling, GPU culling, entity and particle culling modes, leaf culling, opaque ice, greedy meshing | `horizon-graphics.txt` |
+| | battery mode, far detail, LOD disk cache, simple distant chunks ([below](#simple-distant-chunks)), chunk updates and upload budget per frame, worker threads, parallel tick, cave culling, GPU culling, entity and particle culling modes, leaf culling, opaque ice, greedy meshing, greedy water ([below](#greedy-meshing)) | `horizon-graphics.txt` |
 | Shaders | **Shader Packs...**: the list of shader packs, [Horizon's `.hshader` ones](shaders.md) and classic `shaders/` folder ones, and the picked pack's options; shadow cache; ray tracing (Auto, On, Off) | `horizon-graphics.txt`, the pack's own options file |
 | Advanced | graphics API, terrain pipeline, translucent batching, and the block-entity caches (shulker boxes, signs, decorated pots, bells, chests, banners, copper golem statues) | `horizon-graphics.txt` |
 | HDR | HDR, calibration, black level, peak brightness, paper white, UI brightness, look | `horizon-graphics.txt` |
@@ -159,6 +159,14 @@ A mob is near again once it is four blocks inside the distance.
 Under a shader pack or ray tracing, lighting stays smooth, textures stay varied and nothing is merged.
 
 A chunk meshes this way once it is more than the distance plus two chunks away, and in full again when it comes within the distance. A chunk that only moves away keeps its full mesh until something else meshes it again, so memory is saved on chunks first meshed far off and never more is used than with the setting off.
+
+## Greedy meshing
+
+**Greedy Meshing** (Performance, off by default, `greedyMeshing` in `horizon-graphics.txt`) merges neighbouring opaque cube faces of near chunks into larger ones. It merges only faces with the same texture, orientation, tint and light in all their corners, so it works with Smooth Lighting and Biome Blend: a face with a shaded corner stays as it is. Single pixels can show along the merged edges.
+
+**Greedy Water** (Performance, off by default, `greedyWater`) does the same for still water. It merges only in sections where the still surface is the only see-through geometry, at one height, and only where water is drawn from compact records: not under a `shaders/` pack, ray tracing, a pack that draws terrain itself or the visibility buffer.
+
+Both are inactive while Dynamic Lights are on, because those light each corner by its distance. No preset changes them. A change meshes the chunks again.
 
 ## Distant terrain
 

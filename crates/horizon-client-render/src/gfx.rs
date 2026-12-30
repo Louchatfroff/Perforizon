@@ -2168,6 +2168,8 @@ pub struct Renderer {
     /// Splitscreen: the caller waits for the GPU once every player has submitted
     /// (`wait_in_flight`), so one player's work overlaps the GPU drawing another's.
     pub paced_elsewhere: bool,
+    low_latency: crate::graphics::LowLatencyMode,
+    latency_paced: bool,
     /// Which steps of the first frame on this device still go to the log
     /// (see `startup_step`).
     first_frame: FirstFrame,
@@ -3722,6 +3724,7 @@ impl Renderer {
             }
             None => {
                 let _step = crate::spans::startup::step("renderer.open_device");
+                crate::latency::plan(settings);
                 open_device(
                     &mut target,
                     offscreen,
@@ -6011,6 +6014,8 @@ impl Renderer {
             frame_export: None,
             in_flight: std::collections::VecDeque::new(),
             paced_elsewhere: false,
+            low_latency: settings.low_latency,
+            latency_paced: false,
             first_frame: if previous.is_none() {
                 FirstFrame::Acquire
             } else {
@@ -7345,7 +7350,7 @@ impl Renderer {
             let _queries = output_apply::SURFACE_QUERY
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            surface.configure(device, config);
+            horizon_hdr::low_latency::configure(device, surface, config);
         }
         let memory = pollster::block_on(memory.pop());
         if let Some(e) = memory.or(pollster::block_on(validation.pop())) {
@@ -8700,6 +8705,9 @@ impl Renderer {
             }
         };
         if surface_frame.is_some() {
+            if self.latency_paced {
+                horizon_hdr::low_latency::drawing(&self.device);
+            }
             self.acquire_validation_failures = 0;
             self.frame_gen.paused = false;
         }
@@ -14335,6 +14343,7 @@ impl Renderer {
         // What an external upscaler runs ahead of the encoder's rest.
         let mut head = self.world_post.take_head();
         let mut input = crate::latency::take_input();
+        let shown = input;
         let (encoder, surface_frame, after) = if !exporting
             && readback.is_none()
             && !self.cube.has_drawn()
@@ -14345,9 +14354,13 @@ impl Renderer {
             && !first_frame
             && !reconfigure
             && self.hdr_marker.is_none()
+            && !self.latency_paced
             && (surface_frame.is_none() || self.config.present_mode != wgpu::PresentMode::Fifo)
         {
             let offscreen = surface_frame.is_none();
+            if !offscreen && self.queue.threaded() {
+                self.number_present(shown);
+            }
             // Occlusion culling's results, GPU culling's statistics and a shader pack's centre
             // depth are read back as soon as the frame is submitted, as here.
             let culling = self.after_submit();
@@ -14540,7 +14553,7 @@ impl Renderer {
                 startup_step(format_args!("presenting the first frame"));
                 device::log_presenting(&self.info, self.config.present_mode);
             }
-            self.queue.present(surface_frame);
+            self.present_here(surface_frame, shown);
             if self.hdr.is_some()
                 && let Some(marker) = self.hdr_marker.take()
             {

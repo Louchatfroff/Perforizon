@@ -1378,8 +1378,6 @@
   "horizon.extras.title_banner_mode.both",
   "horizon.extras.title_banner_mode.tooltip",
   "Greedy Meshing",
-  "Merges matching opaque cube faces when Smooth Lighting is Off and Blend is 0.",
-  "Requires Smooth Lighting: Off and Biome Blend: 0.",
   "Simple Distant Chunks",
   "Farther chunks lose small plants, see-through leaves and soft lighting.",
   "Simple Distant Decorations",

@@ -303,6 +303,15 @@ fn every_option_and_value_has_its_english_text() {
     for header in rows().into_iter().filter_map(Result::err) {
         assert!(en.get(header).is_some(), "{header}");
     }
+    for opt in Opt::ALL {
+        let Some(ported::Kind::Choice(all)) = ported::kind(*opt) else {
+            continue;
+        };
+        for (name, english) in all {
+            let key = format!("horizon.pvp.choice.{name}");
+            assert_eq!(en.get(&key), Some(*english), "{key}");
+        }
+    }
     for c in Corner::ALL {
         let key = format!("horizon.pvp.corner.{}", c.name());
         assert_eq!(en.get(&key), Some(c.label()), "{key}");
@@ -378,4 +387,51 @@ fn shield_chat_fluids_and_frame_colours_reach_the_look() {
     pvp.assist.small_titles = true;
     let overlays = pvp.look().overlays;
     assert!(overlays.hide_scores && overlays.small_titles && !overlays.hide_scoreboard);
+}
+
+#[test]
+fn particle_options_reach_the_engine_only_when_one_changes_a_particle() {
+    let mut pvp = Pvp::default();
+    assert_eq!(pvp.ported.particles(), None);
+    assert!(pvp.ported.parse("hideLightning", "true"));
+    assert!(pvp.ported.parse("particleReplaceColour", "true"));
+    assert_eq!(pvp.ported.particles(), None);
+    for (key, value) in [
+        ("particleShield", "14"),
+        ("potionsParticleAmount", "30"),
+        ("blocksParticleSize", "400"),
+        ("smokeParticleColour", "red"),
+        ("hitEffectsOn", "real_damage"),
+    ] {
+        assert!(pvp.ported.parse(key, value), "{key}");
+    }
+    let tuning = pvp.ported.particles().unwrap();
+    assert_eq!(tuning.shield, 1.4);
+    assert_eq!(tuning.families[1].amount, 0.3);
+    assert_eq!(tuning.families[4].scale, 1.0);
+    assert_eq!(tuning.families[3].colour, Some([1.0, 0.0, 0.0]));
+    let mut saved = String::new();
+    pvp.ported.serialize(&mut saved);
+    let mut read = Ported::default();
+    for line in saved.lines() {
+        let (key, value) = line.split_once(':').unwrap();
+        assert!(read.parse(key, value), "{line}");
+    }
+    assert_eq!(read, pvp.ported);
+}
+
+#[test]
+fn held_item_options_are_none_until_one_is_set() {
+    let mut pvp = Pvp::default();
+    assert_eq!(pvp.ported.held(), None);
+    assert!(!pvp.ported.fakes_swing());
+    assert!(pvp.ported.parse("swingSpeed", "50"));
+    assert_eq!(pvp.ported.held(), None);
+    assert!(pvp.ported.fakes_swing());
+    assert!(pvp.ported.parse("heldSide", "-25"));
+    assert!(pvp.ported.parse("heldPitch", "500"));
+    let held = pvp.ported.held().unwrap();
+    assert_eq!(held.offset, [-0.25, 0.0, 0.0]);
+    assert_eq!(held.rotation, [180.0, 0.0, 0.0]);
+    assert_eq!(Opt::HeldSide.value(&pvp).as_deref(), Some("-0.25"));
 }
