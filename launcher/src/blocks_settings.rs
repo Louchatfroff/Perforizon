@@ -300,6 +300,8 @@ impl Launcher {
                     ))
                     .child(group("Launcher", "monitor"))
                     .child(self.launcher_theme_row(cx))
+                    .child(self.style_row(cx))
+                    .child(self.colours_row(cx))
                     .child(self.accent_row(cx))
                     .child(self.home_background_row(cx))
                     .child(self.language_row(cx))

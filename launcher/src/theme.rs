@@ -6,6 +6,8 @@ use gpui::{rgb, Hsla, WindowAppearance};
 use horizon_launcher::backend::{Appearance, Settings};
 use horizon_launcher::themes::{self, Accent};
 use horizon_theme as tokens;
+use horizon_theme::cover::Swatch;
+use horizon_theme::style::{self, Pane, Scheme};
 use std::time::Duration;
 
 pub use tokens::night::{self, Night};
@@ -81,6 +83,8 @@ pub struct Theme {
     pub scene: bool,
     /// The solid plates' 1 px edge, when the theme draws one (Hypr Neon's night).
     pub edge: Option<u32>,
+    pub pane: Option<&'static Pane>,
+    pub ground: Option<u32>,
 }
 
 /// The light appearance's look: the soft accent (links, ticks, the sliders) is the accent
@@ -145,9 +149,22 @@ pub fn pinned_dark(choice: Appearance) -> Option<bool> {
 /// theme is one look: Horizon's own is the night (an old light appearance became Taiga when the
 /// settings were read).
 pub fn from_settings(settings: &Settings, system: WindowAppearance) -> Theme {
-    let mut theme = Theme::for_appearance(Appearance::Dark, settings.accent, system);
+    with_colours(settings, None, system)
+}
+
+pub fn with_colours(
+    settings: &Settings,
+    live: Option<Swatch>,
+    system: WindowAppearance,
+) -> Theme {
+    let pane = settings
+        .style()
+        .pane()
+        .filter(|_| !settings.performance());
+    let accent = live.map_or(settings.accent, |s| Accent::from_rgb(s.accent));
+    let mut theme = Theme::for_appearance(Appearance::Dark, accent, system);
     if let Some(picked) = themes::theme(settings.theme.as_deref()) {
-        theme = theme.with_launcher_theme(picked);
+        theme = theme.with_launcher_theme(picked, pane.is_some());
     }
     // Performance mode keeps a painted sky's colours and drops what drifts over it.
     // Its plates go solid too: no blurred copy of the sky to sample.
@@ -155,8 +172,36 @@ pub fn from_settings(settings: &Settings, system: WindowAppearance) -> Theme {
         theme.night.art.mood = night::Mood::Plain;
         theme.look.own_sky = false;
     }
-    theme.with_glass(settings.glass_tint(), settings.glass_blur())
+    let theme = theme.with_glass(settings.glass_tint(), settings.glass_blur());
+    if live.is_none() && pane.is_none() {
+        return theme;
+    }
+    let swatch = live.unwrap_or_else(|| {
+        let accent = accent.rgb();
+        Swatch {
+            tint: if theme.scene { accent } else { theme.night.card },
+            ..Swatch::of(accent)
+        }
+    });
+    theme.dressed(swatch, pane)
 }
+
+
+
+const LEAST_INK: f32 = 0.8;
+const SECTION: f32 = 0.95;
+
+pub fn lifted(ink: f32) -> f32 {
+    let least = tokens::glass::ink::PLACEHOLDER;
+    if (least..1.).contains(&ink) {
+        LEAST_INK + (1. - LEAST_INK) * (ink - least) / (1. - least)
+    } else {
+        ink
+    }
+}
+
+
+
 
 impl Theme {
     /// The pinned look (`pinned_dark`: dark unless the player picked another), the system's when
@@ -164,14 +209,14 @@ impl Theme {
     /// A launcher theme from Settings: its sky, or its whole palette when it brings one (dark,
     /// whatever the look it was asked on), keeping the player's Glass and
     /// Blur.
-    pub fn with_launcher_theme(mut self, picked: &themes::Theme) -> Self {
+    pub fn with_launcher_theme(mut self, picked: &themes::Theme, styled: bool) -> Self {
         let Some(night) = picked.palette else {
             self.night.sky = picked.sky;
             return self;
         };
         let night = *night;
         let accent = self.accent_choice;
-        if picked.look != themes::Look::Solid {
+        if picked.look != themes::Look::Solid || styled {
             // The same glass pages as Horizon's own: only the skies, the plates and the accent
             // change, so a theme never changes how a page is laid out or works.
             let mut themed = Self::from(accent.apply(night.blocks()), night, accent).glass(accent);
@@ -181,7 +226,7 @@ impl Theme {
             }
             // The painted skies (and an OLED night's, with its edge) replace the sunset too; the
             // plates frost them as they would it, so Glass and Blur apply.
-            if matches!(picked.look, themes::Look::Painted | themes::Look::Oled) {
+            if picked.look != themes::Look::Glass {
                 themed.scene = false;
                 themed.look.own_sky = true;
             }
@@ -222,6 +267,81 @@ impl Theme {
         }
         self
     }
+
+    fn dressed(mut self, swatch: Swatch, pane: Option<&'static Pane>) -> Self {
+        use tokens::glass::{fill, ink, mix_oklab, ON_LIGHT};
+        let dark = self.dark;
+        let white = if dark { 0xffffff } else { ON_LIGHT };
+        let raised = |ground: u32| night::over(white, fill::ACTIVE, ground);
+        let ground = if let Some(pane) = pane {
+            let worst = crate::glass::worst_behind(dark);
+            let first = Scheme::new(swatch, pane.veil, dark, worst);
+            let reads = |alpha: f32| {
+                let ground = raised(night::over(first.veil, alpha, worst));
+                let text = night::over(white, LEAST_INK, ground);
+                tokens::contrast(text, ground) >= style::TEXT_CONTRAST
+            };
+            let alpha = (0..100)
+                .map(|step| first.veil_alpha + step as f32 * 0.01)
+                .find(|&alpha| alpha >= 1. || reads(alpha))
+                .unwrap_or(1.)
+                .min(1.);
+            self.look.plate = first.veil;
+            self.look.plate_alpha = alpha;
+            self.look.blur = pane.blur;
+            self.look.own_sky = !(self.scene && dark);
+            self.pane = Some(pane);
+            raised(night::over(first.veil, alpha, worst))
+        } else if self.glass {
+            let behind = if dark { 0xffffff } else { 0x000000 };
+            raised(night::over(self.look.plate, SECTION, behind))
+        } else {
+            raised(self.night.card)
+        };
+        self.ground = Some(ground);
+
+
+
+        let accent = style::readable(swatch.accent, ground, style::CONTROL_CONTRAST);
+        let soft = if dark {
+            mix_oklab(swatch.accent, 0xffffff, 0.52)
+        } else {
+            swatch.accent
+        };
+        let soft = style::readable(soft, ground, style::TEXT_CONTRAST);
+        let label = style::label_on(accent);
+        self.look.accent = accent;
+        self.look.accent_soft = soft;
+        self.look.on_accent = label;
+        self.accent = c(soft);
+        self.on_accent = c(label);
+        self.face = c(accent);
+        self.on_face = c(label);
+        if !self.glass {
+            self.face_bevel = c(mix_oklab(accent, 0xffffff, 0.8));
+            self.face_lip = c(mix_oklab(accent, 0x000000, 0.7));
+            self.night.accent = accent;
+            self.night.accent_hi = soft;
+            self.night.on_accent = label;
+        }
+
+
+
+        if pane.is_some() {
+            let status = |dark_one: u32, light_one: u32| {
+                let colour = if dark { dark_one } else { light_one };
+                c(style::readable(colour, ground, style::TEXT_CONTRAST))
+            };
+            self.danger = status(tokens::glass::DANGER, 0xdc2626);
+            self.success = status(tokens::glass::LIVE, 0x15803d);
+            self.warn = status(tokens::glass::WARN, 0xb45309);
+            self.ink_soft = c(white).opacity(lifted(ink::SOFT));
+            self.muted = c(white).opacity(lifted(ink::QUIET));
+        }
+        self
+    }
+
+
 
     pub fn for_appearance(choice: Appearance, accent: Accent, system: WindowAppearance) -> Self {
         let system_dark = !matches!(
@@ -315,6 +435,8 @@ impl Theme {
             glass: false,
             scene: true,
             edge: None,
+            pane: None,
+            ground: None,
         }
     }
 }
@@ -382,6 +504,64 @@ mod tests {
             assert!(label >= 4.5, "{id}: label {label:.2}");
         }
     }
+
+    #[test]
+    fn every_style_and_colour_reads_on_every_theme() {
+        use horizon_theme::cover::Swatch;
+        use horizon_theme::style::{Style, CONTROL_CONTRAST, TEXT_CONTRAST};
+        let covers = [0x000000, 0xffffff, 0x808080, 0x6b4bff, 0xf5e663, 0x0a1a40, 0xe01020];
+        let ids = horizon_launcher::themes::THEMES
+            .iter()
+            .map(|t| Some(t.id.to_owned()))
+            .chain([None]);
+        for id in ids {
+            for style in Style::ALL {
+                let settings = Settings {
+                    theme: id.clone(),
+                    style: Some(style.name().into()),
+                    ..Settings::default()
+                };
+                let fixed = from_settings(&settings, WindowAppearance::Dark);
+                assert_eq!(fixed.pane, style.pane());
+                assert_eq!(fixed.ground.is_some(), style != Style::Current);
+                for cover in covers {
+                    let theme = super::with_colours(
+                        &settings,
+                        Some(Swatch::of(cover)),
+                        WindowAppearance::Dark,
+                    );
+                    let ground = theme.ground.expect("live colours are checked");
+                    let look = theme.look;
+                    let name = format!("{id:?} {} {cover:06x}", style.name());
+                    assert!(tokens::contrast(look.accent, ground) >= CONTROL_CONTRAST, "{name}");
+                    assert!(tokens::contrast(look.accent_soft, ground) >= TEXT_CONTRAST, "{name}");
+                    assert!(
+                        tokens::contrast(look.on_accent, look.accent) >= TEXT_CONTRAST,
+                        "{name}"
+                    );
+                    if theme.pane.is_some() {
+                        assert!(theme.glass, "{name}");
+                        let least = super::lifted(tokens::glass::ink::PLACEHOLDER);
+                        let text = tokens::night::over(0xffffff, least, ground);
+                        assert!(tokens::contrast(text, ground) >= TEXT_CONTRAST, "{name}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn performance_mode_draws_the_current_look() {
+        let settings = Settings {
+            style: Some("frosted".into()),
+            performance: Some(true),
+            ..Settings::default()
+        };
+        let theme = from_settings(&settings, WindowAppearance::Dark);
+        assert!(theme.pane.is_none() && theme.ground.is_none());
+    }
+
+
 
     /// Dark content plates over the sunset are mostly opaque, darker than the text they hold.
     #[test]

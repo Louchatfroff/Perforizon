@@ -11,6 +11,7 @@ use gpui::{
 };
 use horizon_launcher::effects::Effects;
 use horizon_theme::glass::{fill, ink, radius, Glass};
+use horizon_theme::style;
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -27,6 +28,8 @@ thread_local! {
     static LIGHT: Cell<bool> = const { Cell::new(false) };
     /// The player's flourishes ([`effects`]).
     static EFFECTS: Cell<Effects> = const { Cell::new(Effects::ALL) };
+    static STYLED: Cell<bool> = const { Cell::new(false) };
+    static GROUND: Cell<Option<u32>> = const { Cell::new(None) };
     /// How many [`hover_back`] layers this frame has built so far: the next one's name.
     static BACKS: Cell<usize> = const { Cell::new(0) };
     /// Whether the pointer is on each [`hover_back`] layer.
@@ -46,6 +49,22 @@ pub fn set_light(light: bool) {
 pub fn light() -> bool {
     LIGHT.get()
 }
+
+pub fn set_ground(styled: bool, ground: Option<u32>) {
+    STYLED.set(styled);
+    GROUND.set(ground);
+}
+
+
+
+fn status(colour: u32) -> Hsla {
+    color(match GROUND.get() {
+        Some(ground) => style::readable(colour, ground, style::TEXT_CONTRAST),
+        None => colour,
+    })
+}
+
+
 
 /// A solid control's fill (`SOLID`'s white, the sliders' knob): white, or the ink in light.
 pub fn paper() -> Hsla {
@@ -67,7 +86,7 @@ pub fn on_paper() -> Hsla {
 
 /// The look's green (`--live`): darker in light, to read on white plates.
 pub fn live() -> Hsla {
-    color(if light() {
+    status(if light() {
         0x15803d
     } else {
         horizon_theme::glass::LIVE
@@ -76,7 +95,7 @@ pub fn live() -> Hsla {
 
 /// The look's amber (`--warn`).
 pub fn warn() -> Hsla {
-    color(if light() {
+    status(if light() {
         0xb45309
     } else {
         horizon_theme::glass::WARN
@@ -85,7 +104,7 @@ pub fn warn() -> Hsla {
 
 /// The look's red (`--danger`).
 pub fn danger() -> Hsla {
-    color(if light() {
+    status(if light() {
         0xdc2626
     } else {
         horizon_theme::glass::DANGER
@@ -332,6 +351,11 @@ pub fn glows(shadows: Vec<gpui::BoxShadow>) -> Vec<gpui::BoxShadow> {
 /// White at `a`: the dark look's ink and fills. In light, the ink at `a`, so every part keeps
 /// its weight on the light plates.
 pub fn white(a: f32) -> Hsla {
+    let a = if STYLED.get() {
+        crate::theme::lifted(a)
+    } else {
+        a
+    };
     if light() {
         color(INK).opacity(a)
     } else {
@@ -512,6 +536,15 @@ fn lift_glow(t: f32) -> Vec<gpui::BoxShadow> {
 
 /// The accent's lighter end, for the primary button's gradient (the mockup's `--accent2`).
 pub fn accent2() -> u32 {
+    if GROUND.get().is_some() {
+        let look = look();
+        let away = if look.on_accent == 0xffffff {
+            0x000000
+        } else {
+            0xffffff
+        };
+        return horizon_theme::glass::mix_oklab(look.accent, away, 0.8);
+    }
     horizon_theme::glass::mix_oklab(look().accent, 0xffffff, 0.25)
 }
 
@@ -975,7 +1008,7 @@ pub fn menu_row(
 /// card under it.
 pub fn popover(width: f32) -> Div {
     crate::glass::glass_plate(radius::POPOVER)
-        .shadow_lg()
+        .when(!crate::glass::styled(), |d| d.shadow_lg())
         .w(px(width))
         .p(px(POPOVER_PADDING))
         .flex()
@@ -998,6 +1031,9 @@ pub fn scrim() -> Hsla {
 /// A dialog's plate, round at `radius` (`hzl-glass` over the scrim): its piece of the scene
 /// under the scrim's dimming, then the plates' white. The content goes after it.
 pub fn dialog_plate(radius: f32) -> Div {
+    if crate::glass::styled() {
+        return crate::glass::glass_plate(radius);
+    }
     let layer = |c: Hsla| {
         div()
             .absolute()

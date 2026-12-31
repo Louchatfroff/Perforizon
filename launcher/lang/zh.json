@@ -2377,5 +2377,19 @@
   "Open sign-in page": "Open sign-in page",
   "Friends over the internet": "通过互联网联机的好友",
   "Friends on Bedrock Edition can join. They sign in with Microsoft.": "使用基岩版的好友可以加入。他们需要用 Microsoft 账户登录。",
-  "Gives friends a public address. Save your ngrok token on the server page after you create it.": "为好友提供公网地址。创建后请在服务器页面保存你的 ngrok 令牌。"
+  "Gives friends a public address. Save your ngrok token on the server page after you create it.": "为好友提供公网地址。创建后请在服务器页面保存你的 ngrok 令牌。",
+  "Current": "当前",
+  "Liquid": "液态",
+  "Frosted": "磨砂",
+  "Colours": "颜色",
+  "Fixed": "固定",
+  "Changing": "渐变",
+  "Album cover": "专辑封面",
+  "Liquid and Frosted set their own glass and blur.": "“液态”和“磨砂”使用各自的玻璃和模糊设置。",
+  "Liquid draws clear panels with a bright edge. Frosted draws soft panels that hide more of the sky.": "“液态”绘制带明亮边缘的通透面板。“磨砂”绘制更柔和、更能遮住天空的面板。",
+  "The launcher keeps the accent colour you pick.": "启动器保持你选择的强调色。",
+  "Reduced motion is on, so the launcher keeps your accent colour.": "已开启减少动态效果，因此启动器保持你的强调色。",
+  "The accent colour moves slowly through all hues while the window is in front.": "窗口位于前台时，强调色会缓慢经过所有色相。",
+  "Album colours need Windows. The launcher keeps your accent colour here.": "专辑颜色需要 Windows。在这里，启动器保持你的强调色。",
+  "The colours come from the cover of the music that plays. The cover stays on this computer. Without a cover, your accent colour is used.": "颜色取自正在播放的音乐的封面。封面只留在这台电脑上。没有封面时使用你的强调色。"
 }

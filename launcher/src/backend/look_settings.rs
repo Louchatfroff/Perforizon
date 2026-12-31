@@ -69,6 +69,20 @@ mod tests {
     }
 
     #[test]
+    fn style_and_colours_are_kept_and_unknown_ones_draw_the_current_look() {
+        use horizon_theme::style::{Colours, Style};
+        let s = Settings::parse(r#"{"style": "liquid", "colours": "album"}"#);
+        assert_eq!((s.style(), s.colours()), (Style::Liquid, Colours::Album));
+        let s = Settings::parse(r#"{"style": "newer", "colours": 3, "game_args": "--x"}"#);
+        assert_eq!((s.style(), s.colours()), (Style::Current, Colours::Fixed));
+        assert_eq!((s.game_args.as_str(), s.style.as_deref()), ("--x", Some("newer")));
+        let saved = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(!saved.contains("\"style\"") && !saved.contains("\"colours\""));
+    }
+
+
+
+    #[test]
     fn effects_keep_their_good_flags_and_a_bad_effects_loses_nothing_else() {
         let s =
             Settings::parse(r#"{"effects": {"glow": false, "sheen": "no"}, "game_args": "--x"}"#);

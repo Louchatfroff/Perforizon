@@ -2014,5 +2014,19 @@
   "Open sign-in page": "Ouvrir la page de connexion",
   "Friends over the internet": "Amis par internet",
   "Friends on Bedrock Edition can join. They sign in with Microsoft.": "Les amis sur Bedrock Edition peuvent rejoindre. Ils se connectent avec Microsoft.",
-  "Gives friends a public address. Save your ngrok token on the server page after you create it.": "Donne une adresse publique à vos amis. Enregistrez votre jeton ngrok sur la page du serveur après sa création."
+  "Gives friends a public address. Save your ngrok token on the server page after you create it.": "Donne une adresse publique à vos amis. Enregistrez votre jeton ngrok sur la page du serveur après sa création.",
+  "Current": "Actuel",
+  "Liquid": "Liquid",
+  "Frosted": "Givre",
+  "Colours": "Couleurs",
+  "Fixed": "Fixes",
+  "Changing": "Changeantes",
+  "Album cover": "Pochette d'album",
+  "Liquid and Frosted set their own glass and blur.": "Liquid et Givre règlent eux-mêmes le verre et le flou.",
+  "Liquid draws clear panels with a bright edge. Frosted draws soft panels that hide more of the sky.": "Liquid affiche des panneaux clairs avec un bord lumineux. Givre affiche des panneaux doux qui cachent plus le ciel.",
+  "The launcher keeps the accent colour you pick.": "Le lanceur garde la couleur d'accent que vous choisissez.",
+  "Reduced motion is on, so the launcher keeps your accent colour.": "Les animations sont réduites : le lanceur garde votre couleur d'accent.",
+  "The accent colour moves slowly through all hues while the window is in front.": "La couleur d'accent parcourt lentement toutes les teintes quand la fenêtre est au premier plan.",
+  "Album colours need Windows. The launcher keeps your accent colour here.": "Les couleurs de l'album nécessitent Windows. Ici, le lanceur garde votre couleur d'accent.",
+  "The colours come from the cover of the music that plays. The cover stays on this computer. Without a cover, your accent colour is used.": "Les couleurs viennent de la pochette de la musique en cours. La pochette reste sur cet ordinateur. Sans pochette, votre couleur d'accent est utilisée."
 }

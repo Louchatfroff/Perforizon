@@ -8,6 +8,7 @@ use gpui::{
     Pixels, Point,
 };
 use horizon_launcher::themes::{self, Accent};
+use horizon_theme::style::{Colours, Style};
 use std::path::PathBuf;
 
 /// Settings' two sliders of the glass look (the mockup's `Slider`).
@@ -67,6 +68,8 @@ fn thumb_centre(f: f32, width: f32) -> f32 {
 fn look_unused(theme: &crate::theme::Theme, performance: bool) -> Option<&'static str> {
     if performance {
         Some("Performance mode draws solid panels, without glass or blur.")
+    } else if theme.pane.is_some() {
+        Some("Liquid and Frosted set their own glass and blur.")
     } else if !theme.look.own_sky && (!theme.scene || !theme.dark) {
         Some("This theme's night draws solid panels, without glass or blur.")
     } else {
@@ -83,7 +86,11 @@ impl Launcher {
     /// The theme Settings ask for, under the window's own light or dark: the player's look,
     /// under the launcher theme's sky if they picked one.
     pub(super) fn settings_theme(&self, window: &Window) -> Theme {
-        crate::theme::from_settings(&self.settings, window.appearance())
+        crate::theme::with_colours(
+            &self.settings,
+            self.colours.swatch(),
+            window.appearance(),
+        )
     }
 
     /// Picks a launcher theme: the accent picked under the theme left is kept for it, and the
@@ -210,6 +217,91 @@ impl Launcher {
         );
         ui::setting_row_stacked(tr("Theme"), note, cards.into_any_element())
     }
+
+    pub(super) fn style_row(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme;
+        let this = cx.entity().downgrade();
+        let picker = segments(
+            "look-style",
+            &[
+                (Style::Current, "Current"),
+                (Style::Liquid, "Liquid"),
+                (Style::Frosted, "Frosted"),
+            ],
+            self.settings.style(),
+            &t,
+            move |choice, _, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.settings.style =
+                        (choice != Style::default()).then(|| choice.name().to_owned());
+                    this.save_settings();
+                    this.restyle = true;
+                    cx.notify();
+                });
+            },
+        );
+        let note = if self.settings.performance() {
+            "Performance mode draws solid panels, without glass or blur."
+        } else {
+            "Liquid draws clear panels with a bright edge. Frosted draws soft panels that hide more of the sky."
+        };
+        index_row(
+            0,
+            tr("Style"),
+            Some(div().child(tr(note)).into_any_element()),
+            Some(picker.into_any_element()),
+            &t,
+        )
+    }
+
+    pub(super) fn colours_row(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme;
+        let this = cx.entity().downgrade();
+        let colours = self.settings.colours();
+        let picker = segments(
+            "look-colours",
+            &[
+                (Colours::Fixed, "Fixed"),
+                (Colours::Changing, "Changing"),
+                (Colours::Album, "Album cover"),
+            ],
+            colours,
+            &t,
+            move |choice, _, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.settings.colours =
+                        (choice != Colours::default()).then(|| choice.name().to_owned());
+                    this.save_settings();
+                    this.restyle = true;
+                    cx.notify();
+                });
+            },
+        );
+        let note = match colours {
+            Colours::Fixed => "The launcher keeps the accent colour you pick.",
+            Colours::Changing if motion::still() => {
+                "Reduced motion is on, so the launcher keeps your accent colour."
+            }
+            Colours::Changing => {
+                "The accent colour moves slowly through all hues while the window is in front."
+            }
+            Colours::Album if !horizon_media::covers::available() => {
+                "Album colours need Windows. The launcher keeps your accent colour here."
+            }
+            Colours::Album => {
+                "The colours come from the cover of the music that plays. The cover stays on this computer. Without a cover, your accent colour is used."
+            }
+        };
+        index_row(
+            0,
+            tr("Colours"),
+            Some(div().child(tr(note)).into_any_element()),
+            Some(picker.into_any_element()),
+            &t,
+        )
+    }
+
+
 
     /// Reduced motion: follow the system's, hold everything still, or keep it moving.
     pub(super) fn motion_row(&mut self, cx: &mut Context<Self>) -> Div {
@@ -905,6 +997,8 @@ fn reset_look(s: &mut Settings) {
     s.appearance = Default::default();
     s.accent = Accent::VIOLET;
     s.theme = None;
+    s.style = None;
+    s.colours = None;
     s.glass = None;
     s.blur = None;
     s.background = None;
@@ -960,6 +1054,14 @@ mod tests {
         assert!(!unused("sunrise", false));
         assert!(!unused("hypr_neon", false));
         assert!(unused("hypr_neon", true));
+        for style in ["liquid", "frosted"] {
+            let settings = Settings {
+                style: Some(style.into()),
+                ..Default::default()
+            };
+            let t = crate::theme::from_settings(&settings, gpui::WindowAppearance::Dark);
+            assert!(look_unused(&t, false).is_some(), "{style}");
+        }
     }
 
     #[test]
@@ -967,6 +1069,8 @@ mod tests {
         let mut s = Settings {
             accent: Accent::custom(120.),
             theme: Some("nord".into()),
+            style: Some("liquid".into()),
+            colours: Some("album".into()),
             glass: Some(3.),
             blur: Some(9.),
             background: Some("mine.png".into()),
@@ -980,6 +1084,7 @@ mod tests {
         reset_look(&mut s);
         assert_eq!(s.accent, Accent::VIOLET);
         assert!(s.theme_accents.is_empty());
+        assert_eq!((s.style(), s.colours()), (Style::Current, Colours::Fixed));
         assert_eq!(
             (s.theme, s.glass, s.blur, s.background),
             (None, None, None, None)

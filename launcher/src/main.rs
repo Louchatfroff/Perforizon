@@ -64,6 +64,7 @@ mod jar_launch;
 mod language_page;
 mod launch_page;
 mod line_edit;
+mod live_colours;
 mod location_page;
 mod markdown;
 mod mcp;
@@ -484,6 +485,7 @@ struct Launcher {
     sheet_tab: glass_sheet::SheetTab,
     /// The glass look's colours for the player's accent (`horizon_theme::glass`).
     look: horizon_theme::glass::Glass,
+    colours: live_colours::LiveColours,
     /// Where the mouse went down to close a menu by pressing outside it, so that the
     /// same press, ending on the menu's own button, doesn't open it again.
     menu_closed_at: Option<Point<Pixels>>,

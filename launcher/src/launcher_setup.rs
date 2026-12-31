@@ -237,6 +237,7 @@ impl Launcher {
             rail: Default::default(),
             sheet_tab: Default::default(),
             look: horizon_theme::glass::Glass::default_look(),
+            colours: Default::default(),
             menu_closed_at: None,
             wardrobe: None,
             wardrobes_aside: Vec::new(),

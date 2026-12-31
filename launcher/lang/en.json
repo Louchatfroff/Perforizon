@@ -2262,5 +2262,19 @@
   "Open sign-in page": "Open sign-in page",
   "Friends over the internet": "Friends over the internet",
   "Friends on Bedrock Edition can join. They sign in with Microsoft.": "Friends on Bedrock Edition can join. They sign in with Microsoft.",
-  "Gives friends a public address. Save your ngrok token on the server page after you create it.": "Gives friends a public address. Save your ngrok token on the server page after you create it."
+  "Gives friends a public address. Save your ngrok token on the server page after you create it.": "Gives friends a public address. Save your ngrok token on the server page after you create it.",
+  "Current": "Current",
+  "Liquid": "Liquid",
+  "Frosted": "Frosted",
+  "Colours": "Colours",
+  "Fixed": "Fixed",
+  "Changing": "Changing",
+  "Album cover": "Album cover",
+  "Liquid and Frosted set their own glass and blur.": "Liquid and Frosted set their own glass and blur.",
+  "Liquid draws clear panels with a bright edge. Frosted draws soft panels that hide more of the sky.": "Liquid draws clear panels with a bright edge. Frosted draws soft panels that hide more of the sky.",
+  "The launcher keeps the accent colour you pick.": "The launcher keeps the accent colour you pick.",
+  "Reduced motion is on, so the launcher keeps your accent colour.": "Reduced motion is on, so the launcher keeps your accent colour.",
+  "The accent colour moves slowly through all hues while the window is in front.": "The accent colour moves slowly through all hues while the window is in front.",
+  "Album colours need Windows. The launcher keeps your accent colour here.": "Album colours need Windows. The launcher keeps your accent colour here.",
+  "The colours come from the cover of the music that plays. The cover stays on this computer. Without a cover, your accent colour is used.": "The colours come from the cover of the music that plays. The cover stays on this computer. Without a cover, your accent colour is used."
 }
