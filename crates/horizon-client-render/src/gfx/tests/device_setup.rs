@@ -4,11 +4,17 @@ use super::*;
 fn windows_vulkan_uses_wide_terrain_unless_explicitly_enabled() {
     use wgpu::Backend::{Dx12, Vulkan};
 
-    assert!(!packed_wanted(Vulkan, true, None));
-    assert!(packed_wanted(Vulkan, true, Some("1")));
-    assert!(packed_wanted(Dx12, true, None));
-    assert!(packed_wanted(Vulkan, false, None));
-    assert!(!packed_wanted(Vulkan, false, Some("0")));
+    use TerrainLayoutMode::{Auto, Compact, Wide};
+
+    assert!(!packed_wanted(Vulkan, true, None, Auto));
+    assert!(packed_wanted(Vulkan, true, Some("1"), Auto));
+    assert!(packed_wanted(Dx12, true, None, Auto));
+    assert!(packed_wanted(Vulkan, false, None, Auto));
+    assert!(!packed_wanted(Vulkan, false, Some("0"), Auto));
+    assert!(packed_wanted(Vulkan, true, None, Compact));
+    assert!(!packed_wanted(Dx12, true, None, Wide));
+    assert!(packed_wanted(Vulkan, true, Some("1"), Wide));
+    assert!(!packed_wanted(Vulkan, true, Some("0"), Compact));
 }
 
 #[test]

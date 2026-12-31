@@ -904,6 +904,56 @@ pub fn gpu_culling_lost() -> bool {
     GPU_CULLING_LOST.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TerrainLayoutMode {
+    #[default]
+    Auto,
+    Compact,
+    Wide,
+}
+impl TerrainLayoutMode {
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Compact, Self::Wide];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Compact => "compact",
+            Self::Wide => "wide",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Automatic",
+            Self::Compact => "Compact",
+            Self::Wide => "Wide",
+        }
+    }
+    pub fn parse(value: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|mode| mode.name().eq_ignore_ascii_case(value.trim()))
+            .unwrap_or_default()
+    }
+}
+
+
+
+static TERRAIN_LAYOUT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+
+
+pub fn set_terrain_layout(mode: TerrainLayoutMode) {
+    TERRAIN_LAYOUT.store(mode as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+
+
+pub fn terrain_layout() -> TerrainLayoutMode {
+    TerrainLayoutMode::ALL
+        [usize::from(TERRAIN_LAYOUT.load(std::sync::atomic::Ordering::Relaxed))]
+}
+
+
+
 /// Preferred solid-terrain rendering pipeline (`terrainPipeline` in `horizon-graphics.txt`).
 /// Applies at the next start (`HORIZON_MESH_SHADER` overrides when set).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -1229,6 +1279,7 @@ pub struct Graphics {
     pub api: GraphicsApi,
     /// Preferred solid-terrain rendering pipeline (`TerrainPipelineMode`, next start).
     pub terrain_pipeline: TerrainPipelineMode,
+    pub terrain_layout: TerrainLayoutMode,
     /// Backend hold after a GPU search watchdog timeout (`gfx::safe_start`): applied in memory
     /// without overwriting [`Graphics::api`] (`graphicsApi`) in `horizon-graphics.txt`, and
     /// dropped when the graphics driver changes (`watchdog_driver`) or `api` is changed.
@@ -1331,6 +1382,7 @@ impl Default for Graphics {
             ray_tracing: RayTracingMode::Auto,
             api: GraphicsApi::Auto,
             terrain_pipeline: TerrainPipelineMode::Auto,
+            terrain_layout: TerrainLayoutMode::Auto,
             watchdog_api: None,
             watchdog_driver: None,
             lost_drivers: Vec::new(),
@@ -1560,6 +1612,7 @@ impl Graphics {
                 "batchTranslucent" => g.translucent_batching = flag(g.translucent_batching),
                 "graphicsApi" => g.api = GraphicsApi::from_name(value).unwrap_or_default(),
                 "terrainPipeline" => g.terrain_pipeline = TerrainPipelineMode::parse(value),
+                "terrainLayout" => g.terrain_layout = TerrainLayoutMode::parse(value),
                 "watchdogApi" => g.watchdog_api = GraphicsApi::from_name(value),
                 "lostDriver" => g.lost_drivers.push(value.to_owned()),
                 "watchdogDriver" => g.watchdog_driver = Some(value.to_owned()),
@@ -1616,10 +1669,10 @@ impl Graphics {
     /// Whether near-terrain greedy meshing is active: requires opt-in (`greedy_meshing`) and
     /// no Dynamic Lights, which light each vertex by its distance.
     pub fn greedy_meshing_effective(&self, dynamic_lights: bool) -> bool {
-        self.greedy_meshing && !dynamic_lights
+        self.greedy_meshing && !dynamic_lights && self.terrain_layout != TerrainLayoutMode::Wide
     }
     pub fn greedy_water_effective(&self, dynamic_lights: bool) -> bool {
-        self.greedy_water && !dynamic_lights
+        self.greedy_water && !dynamic_lights && self.terrain_layout != TerrainLayoutMode::Wide
     }
     pub fn serialize(&self) -> String {
         let mut text = format!(
@@ -1721,6 +1774,7 @@ impl Graphics {
         text += &format!("eventThread:{}\n", bool_text(self.event_thread));
         text += &format!("asyncLogger:{}\n", bool_text(self.async_logger));
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
+        text += &format!("terrainLayout:{}\n", self.terrain_layout.name());
         text += &format!("mergeCtmBlocks:{}\n", bool_text(self.merge_ctm_blocks));
         text += &format!("minMeshDistance:{}\n", self.min_mesh_distance);
         text += &format!("meshCpuCulling:{}\n", bool_text(self.mesh_cpu_culling));
@@ -1743,6 +1797,7 @@ impl Graphics {
             half_res_occlusion: self.mesh_half_res_occlusion,
             single_upload: self.mesh_single_upload,
         });
+        set_terrain_layout(self.terrain_layout);
     }
 
 
@@ -2087,6 +2142,11 @@ mod tests {
         };
         assert!(on.greedy_meshing_effective(false) && on.greedy_water_effective(false));
         assert!(!on.greedy_meshing_effective(true) && !on.greedy_water_effective(true));
+        let wide = Graphics {
+            terrain_layout: TerrainLayoutMode::Wide,
+            ..on
+        };
+        assert!(!wide.greedy_meshing_effective(false) && !wide.greedy_water_effective(false));
     }
 
     #[test]
@@ -2176,6 +2236,7 @@ mod tests {
             ray_tracing: RayTracingMode::On,
             api: GraphicsApi::Dx12,
             terrain_pipeline: TerrainPipelineMode::Flat,
+            terrain_layout: TerrainLayoutMode::Compact,
             watchdog_api: Some(GraphicsApi::OpenGl),
             lost_drivers: vec!["Vulkan 10de:25a9 NVIDIA GPU".into(), "Gl gpu".into()],
             watchdog_driver: Some("Dx12 10de:25a9 NVIDIA GeForce RTX 2050; ; 32.0.16.2124".into()),

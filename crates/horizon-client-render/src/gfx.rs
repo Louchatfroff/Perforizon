@@ -7,7 +7,7 @@ use crate::{
     },
     environment::Sky,
     fast_hash::FxHashMap,
-    graphics::GraphicsApi,
+    graphics::{GraphicsApi, TerrainLayoutMode},
     hud::{HudBatch, HudRenderer},
     mesher::{Part as Quads, SectionMesh, Sides, TerrainVertex, Vertex, narrow, packed},
     section_mask::SectionMask,
@@ -689,13 +689,32 @@ fn translucent_split(batching: bool, flat_draws: bool, terrain: bool, shadow: bo
 
 /// Windows Vulkan drivers on both GeForce and Radeon have drawn corrupt terrain
 /// after travelling (#28198). Keep the wide layout there until the cause is isolated.
-fn packed_wanted(backend: wgpu::Backend, windows: bool, setting: Option<&str>) -> bool {
-    match setting {
-        Some("0") => false,
-        Some("1") => true,
+fn packed_wanted(
+    backend: wgpu::Backend,
+    windows: bool,
+    setting: Option<&str>,
+    layout: TerrainLayoutMode,
+) -> bool {
+    match (setting, layout) {
+        (Some("0"), _) => false,
+        (Some("1"), _) | (_, TerrainLayoutMode::Compact) => true,
+        (_, TerrainLayoutMode::Wide) => false,
         _ => !(windows && backend == wgpu::Backend::Vulkan),
     }
 }
+
+
+
+fn packed_setting(backend: wgpu::Backend, layout: TerrainLayoutMode) -> bool {
+    packed_wanted(
+        backend,
+        cfg!(windows),
+        std::env::var("HORIZON_PACKED_QUADS").ok().as_deref(),
+        layout,
+    )
+}
+
+
 
 fn packed_for_merging() -> bool {
     static REFUSED: std::sync::LazyLock<bool> =
@@ -2268,6 +2287,7 @@ pub struct Renderer {
     ray_scene: Option<rt::scene::RayScene>,
     /// The compact layout is allowed (`HORIZON_PACKED_QUADS`, `set_packed_layout`).
     packed_on: bool,
+    layout_mode: TerrainLayoutMode,
     /// The visibility buffer for flat frames' solid terrain (`visbuffer`,
     /// `HORIZON_VISBUFFER=1`).
     visbuf: Option<visbuffer::Visbuffer>,
@@ -5820,11 +5840,9 @@ impl Renderer {
         };
         // The solid quads in the compact layout where every pass reads it; the first world
         // frames settle it for the picked pack (`follow_packed_layout`).
-        let packed_on = packed_wanted(
-            info.backend,
-            cfg!(windows),
-            std::env::var("HORIZON_PACKED_QUADS").ok().as_deref(),
-        );
+        let layout_mode = settings.terrain_layout;
+        crate::graphics::set_terrain_layout(layout_mode);
+        let packed_on = packed_setting(info.backend, layout_mode);
         let packed_quads = flat.is_some() && !pack_starts_wide && packed_on;
         packed::pack_quads(packed_quads);
         // The visibility buffer's ids name 24-byte records.
@@ -6004,7 +6022,7 @@ impl Renderer {
         if previous.is_none() {
             if cfg!(windows) && info.backend == wgpu::Backend::Vulkan && !packed_on {
                 startup_step(format_args!(
-                    "using wide terrain vertices on Windows Vulkan (#28198, HORIZON_PACKED_QUADS=1 to opt in to compact quads)"
+                    "using wide terrain vertices on Windows Vulkan (#28198, Terrain Layout: Compact to opt in to compact quads)"
                 ));
             }
             startup_step(format_args!(
@@ -6085,6 +6103,7 @@ impl Renderer {
             look_groups: None,
             world_held: false,
             packed_on,
+            layout_mode,
             cull_on: cull.is_some(),
             sides_on: true,
             gpu_culling: None,

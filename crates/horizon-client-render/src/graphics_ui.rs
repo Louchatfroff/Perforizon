@@ -12,7 +12,7 @@ use crate::{
         HdrMode, HdrSetup as Setup, LOD_DISK_CACHE_STEPS, LeafCullingMode, Overlay, Pacing,
         ParallelTickMode, ParticleCullingMode, PresentMode, Preset, RayTracingMode,
         SIMPLE_DECORATION_STEPS, SIMPLE_DISTANT_MOBS_STEPS, SIMPLE_DISTANT_STEPS,
-        TerrainPipelineMode, Upscaling, lod_disk_cache_label,
+        TerrainLayoutMode, TerrainPipelineMode, Upscaling, lod_disk_cache_label,
     },
     graphics_style::Cost,
     lang,
@@ -188,6 +188,7 @@ pub enum H {
     GraphicsApi,
     /// Preferred solid-terrain pipeline (`Graphics::terrain_pipeline`): Auto, MDI or Mesh Shaders.
     TerrainPipeline,
+    TerrainLayout,
     TranslucentBatching,
     MeshCpuCulling,
     MeshHalfResOcclusion,
@@ -785,6 +786,11 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             H::TerrainPipeline,
                             Saves,
                             "Solid terrain draw path: Auto picks the fastest on your GPU. Next start.",
+                        ),
+                        h(
+                            H::TerrainLayout,
+                            Saves,
+                            "Compact is faster. On Windows with Vulkan it can show corrupt terrain.",
                         ),
                         h(
                             H::TranslucentBatching,
@@ -1414,6 +1420,7 @@ impl H {
                     other => other.label(),
                 },
             ),
+            H::TerrainLayout => labelled("Terrain Layout", g.terrain_layout.label()),
             // Greyed out where the device can't (`Item::blocked`): Off, as it is there, while
             // the saved value waits for a device that can.
             H::TranslucentBatching => labelled(
@@ -1621,6 +1628,9 @@ impl H {
                     back,
                 );
             }
+            H::TerrainLayout => {
+                g.terrain_layout = step(&TerrainLayoutMode::ALL, g.terrain_layout, back)
+            }
             H::TranslucentBatching => g.translucent_batching = !g.translucent_batching,
             H::MeshCpuCulling => g.mesh_cpu_culling = !g.mesh_cpu_culling,
             H::MeshHalfResOcclusion => g.mesh_half_res_occlusion = !g.mesh_half_res_occlusion,
@@ -1751,6 +1761,7 @@ fn graphics_key_item(key: &str) -> Option<H> {
         "shadowCache" => H::ShadowCache,
         "rayTracing" => H::RayTracing,
         "graphicsApi" => H::GraphicsApi,
+        "terrainLayout" => H::TerrainLayout,
         "batchTranslucent" => H::TranslucentBatching,
         "meshCpuCulling" => H::MeshCpuCulling,
         "meshHalfResOcclusion" => H::MeshHalfResOcclusion,
@@ -1878,6 +1889,11 @@ impl Item {
             ) if !s.horizon.gnetum.enabled => Some("Requires HUD Caching: On."),
             Item::Horizon(H::TekstStringQuads) if !s.horizon.tekst => {
                 Some("Requires Text Caching: On.")
+            }
+            Item::Horizon(H::GreedyMeshing | H::GreedyWater)
+                if s.horizon.terrain_layout == TerrainLayoutMode::Wide =>
+            {
+                Some("Requires Terrain Layout: Automatic or Compact.")
             }
             Item::Horizon(
                 H::AggressiveGreedy
@@ -2123,6 +2139,7 @@ impl Item {
                         | H::RayTracing
                         | H::GraphicsApi
                         | H::TerrainPipeline
+                        | H::TerrainLayout
                         | H::TranslucentBatching
                         | H::MeshCpuCulling
                         | H::MeshHalfResOcclusion

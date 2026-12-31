@@ -192,7 +192,10 @@ pub struct Candidate {
 
 pub fn precise_candidates(graphics: &Graphics, dynamic_lights: bool) -> Vec<Candidate> {
     candidates(graphics, |key, value| match (key, value) {
-        ("greedyMeshing" | "greedyWater", _) => !dynamic_lights,
+        ("greedyMeshing" | "greedyWater", _) => {
+            !dynamic_lights
+                && graphics.terrain_layout != crate::graphics::TerrainLayoutMode::Wide
+        }
         ("gpuCulling", "true") => crate::graphics::gpu_culling_offer().reason().is_none(),
         ("terrainPipeline", "flat") => crate::graphics::flat_pipeline_offered(),
         ("terrainPipeline", "mesh") => {

@@ -1268,6 +1268,12 @@ impl Renderer {
         if self.world_held {
             return;
         }
+        let layout = crate::graphics::terrain_layout();
+        let switched = layout != self.layout_mode;
+        if switched {
+            self.layout_mode = layout;
+            self.packed_on = packed_setting(self.adapter.get_info().backend, layout);
+        }
         let pack = self.pack_post.as_ref().and_then(|p| p.1.as_ref()).is_some();
         // The ray scene and `[displacement]`'s grid store a quad's corners with UVs in 16 bits:
         // no repeats.
@@ -1307,7 +1313,7 @@ impl Renderer {
         packed::pack_quads(want);
         let laid_out = self.sections.values().any(|s| s.packed)
             || self.lods.values().any(|t| t.holds_packed());
-        if !want && laid_out || want && !self.packed_on && !self.sections.is_empty() {
+        if !want && laid_out || want && (switched || !self.packed_on) && !self.sections.is_empty() {
             self.sections_dropped = true;
             self.clear_sections(self.layout);
         }

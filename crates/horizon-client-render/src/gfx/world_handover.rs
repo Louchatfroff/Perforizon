@@ -105,6 +105,7 @@ impl Renderer {
             indices,
             index_quads,
             packed_on,
+            layout_mode,
             packed_quads,
             narrow_quads,
             water_records,
