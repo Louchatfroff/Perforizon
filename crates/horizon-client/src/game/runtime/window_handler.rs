@@ -683,6 +683,18 @@ impl Game<'_> {
             self.pending_dropped_files.clear();
             return;
         }
+        if self.window.is_some()
+            && !self.export_held()
+            && !synthesizes_the_frame(
+                self.options.offscreen,
+                self.options.paced_by_split,
+                self.has_scripted_frames(),
+                self.frame_drawn,
+            )
+            && let Some(r) = &mut self.renderer
+        {
+            r.pace_latency();
+        }
         self.flush_dropped_files();
         self.input_frame();
         horizon_client::spans::time("pads", || self.poll_pads(event_loop));
@@ -720,9 +732,6 @@ impl Game<'_> {
                     input_trace::InputOrigin::Game,
                 );
             } else {
-                if let Some(r) = &mut self.renderer {
-                    r.pace_latency();
-                }
                 horizon_client::event_thread::request_redraw(w);
             }
         } else if self.options.headless {
@@ -999,7 +1008,7 @@ impl LoopApp for Game<'_> {
             self.mouse.on_move(0.0, 0.0, x, y, true, true);
             self.last_input = Instant::now();
             if self.settings.horizon.latency_hud {
-                horizon_client::latency::mark_input();
+                horizon_client::latency::mark_motion();
             }
         }
     }

@@ -2382,6 +2382,11 @@ impl Game<'_> {
                     .map(latency_json),
                 "low_latency": self.settings.horizon.low_latency.name(),
                 "low_latency_paced": r.latency_paced(),
+                "latency_comparison": self
+                    .settings
+                    .horizon
+                    .latency_hud
+                    .then(|| latency_comparison_json(r)),
                 "msaa_requested": r.msaa_requested(),
                 "msaa_samples": r.msaa_samples(),
                 "drawn_sections": r.drawn_sections,
@@ -2588,6 +2593,31 @@ fn pvp_value(pvp: &horizon_client::pvp::Pvp, key: &str) -> Option<String> {
 
 fn latency_json(s: horizon_client::latency::Summary) -> Value {
     json!({ "average": s.average, "worst": s.worst, "median": s.median, "p99": s.p99 })
+}
+
+fn latency_comparison_json(renderer: &horizon_client::gfx::Renderer) -> Value {
+    let modes: Vec<Value> = horizon_client::latency::comparison()
+        .into_iter()
+        .map(|mode| {
+            json!({
+                "low_latency": mode.low_latency.name(),
+                "frame_warp": mode.frame_warp,
+                "input_latency_ms": latency_json(mode.input),
+                "screen_latency_ms": mode.screen.map(latency_json),
+            })
+        })
+        .collect();
+    let driver = renderer.latency_timings().map(|t| {
+        json!({
+            "total": t.total,
+            "simulation": t.simulation,
+            "submit": t.submit,
+            "driver": t.driver,
+            "queue": t.queue,
+            "gpu": t.gpu,
+        })
+    });
+    json!({ "modes": modes, "driver_ms": driver })
 }
 
 /// PCI vendor IDs of the GPU makers players have (Apple's is wgpu's Metal value).

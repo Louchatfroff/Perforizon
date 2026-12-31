@@ -316,7 +316,9 @@ pub fn open_vulkan_device_with_extensions(
     let mut present_id = ash::vk::PhysicalDevicePresentIdFeaturesKHR::default().present_id(true);
     let mut present_wait =
         ash::vk::PhysicalDevicePresentWaitFeaturesKHR::default().present_wait(true);
+    let mut anti_lag = crate::anti_lag::Features::new(true);
     let open = {
+        let mut anti_lag = Some(&mut anti_lag);
         let mut addresses = Some(&mut addresses);
         // Safety: only read and opened from here; dropped before wgpu takes ownership.
         let hal = unsafe { adapter.as_hal::<Vulkan>() }?;
@@ -387,6 +389,12 @@ pub fn open_vulkan_device_with_extensions(
                             {
                                 let info = std::mem::take(args.create_info);
                                 *args.create_info = info.push_next(present_wait);
+                            }
+                            if *cstr == crate::anti_lag::NAME
+                                && let Some(anti_lag) = anti_lag.take()
+                            {
+                                let info = std::mem::take(args.create_info);
+                                *args.create_info = info.push_next(anti_lag);
                             }
                         }
                     },

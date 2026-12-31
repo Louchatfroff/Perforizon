@@ -2169,6 +2169,7 @@ pub struct Renderer {
     pub paced_elsewhere: bool,
     low_latency: crate::graphics::LowLatencyMode,
     latency_paced: bool,
+    latency_limit: u32,
     /// Which steps of the first frame on this device still go to the log
     /// (see `startup_step`).
     first_frame: FirstFrame,
@@ -6023,6 +6024,7 @@ impl Renderer {
             paced_elsewhere: false,
             low_latency: settings.low_latency,
             latency_paced: false,
+            latency_limit: 0,
             first_frame: if previous.is_none() {
                 FirstFrame::Acquire
             } else {
@@ -8382,6 +8384,9 @@ impl Renderer {
         output: output::EffectiveOutput,
     ) -> Result<bool> {
         debug_assert_eq!(output.encoding, self.hdr.as_ref().map(|hdr| hdr.output));
+        if self.latency_paced {
+            horizon_hdr::low_latency::simulated(&self.device);
+        }
         // Its steps as spans (HORIZON_SPIKES): each lap names the step that just ended.
         let mut laps = crate::spans::laps();
         let landing = Instant::now();
@@ -14200,6 +14205,7 @@ impl Renderer {
         }
         // What an external upscaler runs ahead of the encoder's rest.
         let mut head = self.world_post.take_head();
+        crate::latency::set_mode(self.latency_mode(), false);
         let mut input = crate::latency::take_input();
         let shown = input;
         let (encoder, surface_frame, after) = if !exporting

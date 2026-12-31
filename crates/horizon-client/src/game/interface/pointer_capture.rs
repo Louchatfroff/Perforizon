@@ -50,6 +50,9 @@ impl Game<'_> {
         {
             self.look_turn(xo, yo);
         }
+        if let Some(r) = &self.renderer {
+            r.latency_sampled();
+        }
     }
     /// A look from any device, in `Entity.turn` units: the tutorial's "look
     /// around" step hears it and Horizon's zoom slows it, for the mouse and a

@@ -12054,7 +12054,7 @@ impl Game<'_> {
                             .frame(&r.gpu_times, presented_elapsed.filter(|_| !exporting));
                         r.gpu_times.clear();
                     }
-                    if !exporting {
+                    if !exporting && !(rendered && self.driver_limits(framerate_limit.value)) {
                         self.limit_frame(framerate_limit.value);
                     }
                     self.update_pause_state();

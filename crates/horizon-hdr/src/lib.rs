@@ -4,10 +4,22 @@
 //! of an scRGB swapchain.
 
 #[cfg(not(target_vendor = "apple"))]
+mod anti_lag;
+#[cfg(not(target_vendor = "apple"))]
 pub mod low_latency;
 pub mod vulkan_interop;
 #[cfg(target_os = "linux")]
 pub mod wayland;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timings {
+    pub total: f32,
+    pub simulation: f32,
+    pub submit: f32,
+    pub driver: f32,
+    pub queue: f32,
+    pub gpu: f32,
+}
 
 #[cfg(target_vendor = "apple")]
 pub mod low_latency {
@@ -21,9 +33,14 @@ pub mod low_latency {
     ) {
         surface.configure(device, config);
     }
-    pub fn sleep(_: &wgpu::Device, _: Option<bool>) -> bool {
+    pub fn sleep(_: &wgpu::Device, _: Option<bool>, _: u32) -> bool {
         false
     }
+    pub fn timings(_: &wgpu::Device) -> Option<crate::Timings> {
+        None
+    }
+    pub fn sampled(_: &wgpu::Device) {}
+    pub fn simulated(_: &wgpu::Device) {}
     pub fn drawing(_: &wgpu::Device) {}
     pub fn presenting(_: &wgpu::Device, _: &wgpu::Surface<'_>, _: Option<(Instant, fn(Instant))>) {}
     pub fn presented(_: &wgpu::Device) {}

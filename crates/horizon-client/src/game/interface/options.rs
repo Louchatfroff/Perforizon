@@ -1076,6 +1076,14 @@ impl Game<'_> {
     pub(super) fn skips_render(&self, limit: i32) -> bool {
         limit == 0 && self.options.frames.is_none() && self.options.world_frames.is_none()
     }
+    pub(super) fn driver_limits(&mut self, limit: i32) -> bool {
+        self.options.frames.is_none()
+            && !self.options.paced_by_split
+            && self
+                .renderer
+                .as_mut()
+                .is_some_and(|r| r.driver_limits(limit))
+    }
     /// `Minecraft.runTick`'s frame limiter: `FramerateLimiter.limitDisplayFPS`
     /// below 260 frames per second, sleeping then spin-waiting until the
     /// frame's slot ends (not in scripted frame-count runs). A skipped frame
