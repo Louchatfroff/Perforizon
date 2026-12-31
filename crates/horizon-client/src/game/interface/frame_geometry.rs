@@ -23,7 +23,9 @@ impl Game<'_> {
             None => stages.push((pos, stage)),
         };
         if let Some(m) = &self.mining
-            && let Some(stage) = m.stage()
+            && let Some(stage) = m
+                .stage()
+                .and_then(|s| s.checked_sub(u8::from(self.settings.extras.pvp.ported.old_cracks != 0)))
         {
             add(m.pos, u32::from(stage));
         }
@@ -187,7 +189,9 @@ impl Game<'_> {
                 light,
                 eye.map(|c| c.floor() as i32),
                 m,
-                horizon_client::block_entity_render::diffuse_lights(self.dim == Dim::Nether),
+                horizon_client::block_entity_render::diffuse_lights(
+                    self.dim == Dim::Nether && self.nether_lighting(),
+                ),
                 std::mem::take(out),
             )
             .animated(self.animation_time());
@@ -211,15 +215,33 @@ impl Game<'_> {
             return;
         };
         let z_rot = if left { -0.1 } else { 0.1 };
+        let ported = &self.settings.extras.pvp.ported;
+        let lower = slim && ported.thin_arm_place != 0;
+        let red = ported.red_hand != 0
+            && self
+                .player
+                .as_ref()
+                .is_some_and(|p| p.health.hurt_animation_time > 0 || p.health.dead_or_dying());
         let pose = |p: &horizon_client::mobs::Part| {
             let mut pose = p.pose;
             pose[3] = 0.0;
             pose[4] = 0.0;
             pose[5] = if p.name == arm.name { z_rot } else { 0.0 };
+            if lower && p.name == arm.name {
+                pose[1] += 0.5;
+            }
             pose
         };
         let arm_start = out.len();
-        horizon_client::mobs::render_model(arm, m, &pose, [r.u0, r.v0, r.u1, r.v1], light, 0, out);
+        horizon_client::mobs::render_model(
+            arm,
+            m,
+            &pose,
+            [r.u0, r.v0, r.u1, r.v1],
+            light,
+            u32::from(red),
+            out,
+        );
         if let Some(handle) = dynamic_handle {
             let glint_uv = horizon_client::gfx::encode_dynamic_texture_handle(handle);
             for v in &mut out[arm_start..] {
@@ -281,6 +303,13 @@ impl Game<'_> {
         // for every item but spears).
         let shown_swing = *self.pvp_shown_swing();
         let held_look = self.settings.extras.pvp.ported.held();
+        let places = self.settings.extras.pvp.ported.places();
+        let hand_follows = self.settings.extras.pvp.ported.hand_follows != 0;
+        let use_shown = self.settings.extras.pvp.ported.one_use == 0
+            || (self.right && self.screen == Screen::Playing);
+        let old_cast = places
+            .as_ref()
+            .is_some_and(|p| matches!(p.rod, 1 | 2) && self.hook.is_some());
         let swing = shown_swing.animation(a);
         let attacks = Hand::BOTH.map(|h| {
             if shown_swing.attack_hand() == h {
@@ -388,8 +417,14 @@ impl Game<'_> {
                     continue;
                 }
                 // renderPlayerArm
-                let m = to_world
+                let mut m = to_world
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
+                if hand_follows && let Some(held) = &held_look {
+                    m = to_world
+                        * horizon_client::old_item_places::hand(held, left)
+                        * to_world.inverse()
+                        * m;
+                }
                 runs.push((out.len() as u32, 0));
                 self.mark_hand_material(out.len(), None);
                 self.first_person_arm(left, m, packed, a, &mut out);
@@ -432,14 +467,15 @@ impl Game<'_> {
             let mut owner = self.player_owner(Some(&stack));
             // The other hand may hold an equal stack: only the used
             // hand's item is in use, only the main hand's selected.
-            owner.using_this_item &= used_hand == Some(hand);
+            owner.using_this_item &= used_hand == Some(hand) && use_shown;
             if hand == Hand::Off {
                 owner.is_selected = false;
                 owner.is_carried = false;
             }
             // The hand renderer's copy of the main hand stack.
             owner.fishing_cast_with_this_item =
-                self.main_hand_rod() && self.cast_rod() == Some(&stack);
+                (self.main_hand_rod() && self.cast_rod() == Some(&stack))
+                    || (old_cast && self.can_cast_rod(&stack));
             let using = owner.using_this_item && owner.use_item_remaining_ticks > 0;
             let ticks_used =
                 owner.use_duration as f32 - (owner.use_item_remaining_ticks as f32 - a + 1.0);
@@ -493,7 +529,19 @@ impl Game<'_> {
                 _ => ItemPose::Swing,
             };
             let item_pose = |attack| {
-                horizon_client::first_person::item_pose(left, inverse_height, attack, pose)
+                let drawn =
+                    horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
+                match &places {
+                    Some(places) => horizon_client::old_item_places::posed(
+                        places,
+                        &stack.item,
+                        left,
+                        inverse_height,
+                        pose,
+                        drawn,
+                    ),
+                    None => drawn,
+                }
             };
             let look_pose = |swings_already, draw: &dyn Fn(f32) -> glam::Mat4| match &held_look {
                 Some(held) => super::old_animations::held_pose(
@@ -531,6 +579,7 @@ impl Game<'_> {
                 horizon_client::cit::Hand::Main
             };
             let state = self.resolve_item_in_hand(&stack, context, Some(&owner), seed, cit_hand);
+            let mut already_old = false;
             // Combat feel Legacy: 1.8.9's pose for a flat item drawn with vanilla's display.
             if self.pvp_legacy_look()
                 && !state.layers.is_empty()
@@ -550,12 +599,21 @@ impl Game<'_> {
                     )
                 };
                 if let Some(legacy) = legacy_pose(attack) {
+                    already_old = true;
                     let swings_already = block || matches!(pose, ItemPose::Block);
                     m = to_world
                         * look_pose(swings_already, &|attack| {
                             legacy_pose(attack).unwrap_or(legacy)
                         });
                 }
+            }
+            if let Some(places) = places.as_ref().filter(|_| !already_old) {
+                m *= horizon_client::old_item_places::first_person(
+                    places,
+                    &stack.item,
+                    &state,
+                    left,
+                );
             }
             runs.push((out.len() as u32, item_id));
             self.mark_hand_material(out.len(), Some(&stack.item));
@@ -779,10 +837,15 @@ impl Game<'_> {
                     continue;
                 }
                 self.mark_entity(out.len(), &m.kind.id);
-                horizon_client::fire_render::flames(
-                    [at.x, at.y, at.z],
+                let (width, height) = horizon_client::mobs::old_looks::flame_size(
+                    &*m.kind.id == "minecraft:player",
                     m.width(),
                     m.height(),
+                );
+                horizon_client::fire_render::flames(
+                    [at.x, at.y, at.z],
+                    width,
+                    height,
                     camera,
                     fire_yaw,
                     &self.gui.atlas.sprites,
@@ -824,10 +887,24 @@ impl Game<'_> {
                 )
             }) && !self.own_flames_hidden()
             {
-                horizon_client::fire_render::flames(
-                    [feet.x, feet.y, feet.z],
+                let ported = &self.settings.extras.pvp.ported;
+                let raise = if ported.high_flames == 0 {
+                    0.0
+                } else {
+                    let crouching = p.pose == horizon_client::pose::Pose::Crouching;
+                    horizon_client::mobs::old_looks::flame_raise(
+                        ported.sneak_version == 1 && crouching,
+                    ) * self.player_model.as_ref().map_or(1.0, |m| m.model_scale())
+                };
+                let (width, height) = horizon_client::mobs::old_looks::flame_size(
+                    true,
                     p.dimensions.width,
                     p.dimensions.height,
+                );
+                horizon_client::fire_render::flames(
+                    [feet.x, feet.y + f64::from(raise), feet.z],
+                    width,
+                    height,
                     camera,
                     fire_yaw,
                     &self.gui.atlas.sprites,

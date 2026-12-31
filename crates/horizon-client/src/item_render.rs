@@ -115,9 +115,16 @@ impl Glint {
     /// the shader samples the dedicated glint texture with vanilla's
     /// repeating `GlintSampler`, so the UVs stay unwrapped.
     pub fn uv(&self, model: [f32; 2]) -> [f32; 2] {
-        let ticks = Self::ticks(self.millis, self.speed);
-        let offset0 = (ticks % 110_000) as f32 / 110_000.0;
-        let offset1 = (ticks % 30_000) as f32 / 30_000.0;
+        let [offset0, offset1] =
+            if self.scale == 8.0 && crate::old_screen::on(crate::old_screen::ITEM_GLINT) {
+                crate::old_screen::glint_offsets(self.millis, self.speed)
+            } else {
+                let ticks = Self::ticks(self.millis, self.speed);
+                [
+                    (ticks % 110_000) as f32 / 110_000.0,
+                    (ticks % 30_000) as f32 / 30_000.0,
+                ]
+            };
         let angle = std::f32::consts::PI / 18.0;
         let (sin, cos) = angle.sin_cos();
         [

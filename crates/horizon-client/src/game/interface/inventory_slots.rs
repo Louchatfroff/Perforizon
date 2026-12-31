@@ -141,6 +141,7 @@ impl Game<'_> {
         y: f32,
         count_text: Option<String>,
     ) {
+        use horizon_client::old_screen;
         // GuiGraphicsExtractor.itemDecorations, laid out at the origin and
         // moved to (x, y): the damage bar, the cooldown shade and the count.
         let info = self.items().get(&stack.item);
@@ -158,7 +159,14 @@ impl Game<'_> {
             horizon_client::bundle::Contents::of(self.items(), stack)
                 .and_then(|contents| contents.bar())
         } else {
-            hud_overlays::damage_bar(stack.effective_damage(info), max_damage)
+            let damage = stack.effective_damage(info);
+            hud_overlays::damage_bar(damage, max_damage).map(|(width, colour)| {
+                if old_screen::on(old_screen::DURABILITY) {
+                    (width, old_screen::durability_colour(damage, max_damage))
+                } else {
+                    (width, colour)
+                }
+            })
         };
         // Client-only: a mod may replace or hide the bar vanilla just chose.
         self.native_item_bar(stack, &mut bar);
@@ -367,6 +375,13 @@ impl Game<'_> {
             if canceled {
                 return;
             }
+        }
+        if horizon_client::old_screen::on(horizon_client::old_screen::SLOT_HOVER) {
+            if front {
+                let white = horizon_client::hud::rgba(255, 255, 255, 128);
+                batch.fill(&self.gui.atlas, x, y, 16.0, 16.0, white);
+            }
+            return;
         }
         let sprite = if front {
             "gui/sprites/container/slot_highlight_front"

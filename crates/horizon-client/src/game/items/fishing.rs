@@ -1768,7 +1768,8 @@ impl Game<'_> {
         let right = forward.cross(glam::DVec3::Y).normalize_or_zero();
         let up = right.cross(forward).normalize_or_zero();
         let s = 0.25;
-        let look = self.world_look();
+        let mut look = self.world_look();
+        look.hide_hooked_bobber |= self.server_hides_bobber();
         let own_id = self.own_entity_id() as u32;
         let first_person = self.camera_type.is_first_person();
         let color = render_tweaks::vertex_colour(look.bobber, 0xFFFF_FFFF);
@@ -1883,8 +1884,23 @@ impl Game<'_> {
             self.pvp_shown_swing().animation(alpha as f32).sqrt() * std::f32::consts::PI,
         ));
         let feet = self.previous_position.lerp(p.position, alpha);
-        let eye = glam::DVec3::new(feet.x, feet.y + f64::from(p.dimensions.eye_height), feet.z);
+        let version = self.settings.extras.pvp.ported.rod_version;
+        let eye_height = if version == 0 {
+            p.dimensions.eye_height
+        } else {
+            mod_api::client::camera::lerp(
+                alpha as f32,
+                self.view.eye_height_old,
+                self.view.eye_height,
+            )
+        };
+        let eye = glam::DVec3::new(feet.x, feet.y + f64::from(eye_height), feet.z);
         if self.camera_type.is_first_person() {
+            let (aside, up_by) = match version {
+                1 => (0.0, 0.05),
+                2 => (0.15, 0.05),
+                _ => (0.0, -0.1),
+            };
             let fov = self.settings.fov as i32 as f32;
             // Camera.getNearPlane(fov).getPointOnPlane(invert * 0.525, -0.1).
             let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
@@ -1893,8 +1909,8 @@ impl Game<'_> {
             let forward = glam::DVec3::from_array(view_vector(self.yaw, self.pitch));
             let left = -forward.cross(glam::DVec3::Y).normalize_or_zero();
             let up = forward.cross(left).normalize_or_zero();
-            let point = forward * 0.05 + up * (height * -0.1)
-                - left * (height * aspect * f64::from(invert * 0.525));
+            let point = forward * 0.05 + up * (height * up_by)
+                - left * (height * aspect * f64::from(invert * 0.525 + aside));
             let point = point * (960.0 / f64::from(fov));
             // Vec3.yRot(swing * 0.5), then xRot(-swing * 0.7).
             let (s, c) = (
@@ -1925,7 +1941,13 @@ impl Game<'_> {
             );
             // `LivingEntity.getScale` is a float in vanilla.
             let scale = p.attribute_value("minecraft:scale").unwrap_or(1.0) as f32;
-            Some(eye + rod_hand_offset(invert, body, p.pose == Pose::Crouching, scale))
+            let crouching = p.pose == Pose::Crouching && version != 1;
+            let mut hand = rod_hand_offset(invert, body, crouching, scale);
+            if version == 1 {
+                let (sin, cos) = f64::from(body).to_radians().sin_cos();
+                hand += glam::DVec3::new(-sin, 0.0, cos) * (0.05 * f64::from(scale));
+            }
+            Some(eye + hand)
         }
     }
 }
@@ -2834,7 +2856,8 @@ impl Game<'_> {
         };
         let hooks = self.remote_hooks.iter();
         let hooks = hooks.filter(|h| !self.render_canceled(h.id));
-        let look = self.world_look();
+        let mut look = self.world_look();
+        look.hide_hooked_bobber |= self.server_hides_bobber();
         let own_id = self.own_entity_id() as u32;
         let first_person = self.camera_type.is_first_person();
         let hooks = hooks.filter(move |h| {

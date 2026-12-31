@@ -370,20 +370,22 @@ licensed under the MIT license:
 ## Render Tweaks
 
 `crates/horizon-client-render/src/render_tweaks.rs` translates to Rust how
-[Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks) (at `1d2c76f`) changes the world border and hides
-a bobber hooked on the player. Copyright (C) Microcontrollers, under the GNU LGPL, version 3
+[Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks) (at `1d2c76f`) changes the world border, hides a
+bobber hooked on the player, cuts block fire and removes the shading. Copyright (C) Microcontrollers, under the GNU LGPL, version 3
 (`LICENSES/LGPL-3.0.txt`).
 
 ## Overflow Particles
 
-`crates/horizon-client-render/src/particles/tuning.rs` and `crates/horizon-client/src/game/entities/hit_effects.rs`
-translate to Rust how [Overflow Particles](https://github.com/Polyfrost/OverflowParticles) (at `6a60cf1`) changes the
+`crates/horizon-client-render/src/particles/tuning.rs`, `crates/horizon-client-render/src/pvp/particle_types.rs`,
+`crates/horizon-client-render/src/gfx/particle_blend.rs`, `crates/horizon-client-render/src/gfx/particle_blend.wgsl` and
+`crates/horizon-client/src/game/entities/hit_effects.rs` translate to Rust how [Overflow Particles](https://github.com/Polyfrost/OverflowParticles) (at `6a60cf1`) changes the
 particles and adds hit effects. Copyright (C) Polyfrost, under the GNU GPL, version 3 (`LICENSES/GPL-3.0.txt`).
 
 ## Overflow Animations
 
-`crates/horizon-client/src/game/entities/old_animations.rs` and `crates/horizon-client/src/mobs/old_looks.rs` translate
-to Rust some animations of [Overflow Animations](https://github.com/Polyfrost/OverflowAnimationsV2) (at `82141b6`).
+`crates/horizon-client/src/game/entities/old_animations.rs`, `crates/horizon-client/src/old_item_places.rs`,
+`crates/horizon-client-render/src/old_screen.rs`, `crates/horizon-client/src/game/network/server_looks.rs` and
+`crates/horizon-client/src/mobs/old_looks.rs` translate to Rust animations and looks of [Overflow Animations](https://github.com/Polyfrost/OverflowAnimationsV2) (at `82141b6`).
 Copyright (C) 2024-2027 lowercasebtw, mixces and contributors, under the GNU GPL, version 3 or later
 (`LICENSES/GPL-3.0.txt`).
 

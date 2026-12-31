@@ -617,9 +617,21 @@ impl Game<'_> {
             return;
         }
         let (d, s) = (p.dist.map(f64::from), p.max_speed.map(f64::from));
+        let own_box = (options.ty == ParticleType::EntityEffect
+            && self.settings.extras.pvp.ported.hide_own_potions != 0
+            && self.camera_type.is_first_person())
+        .then(|| {
+            self.player
+                .as_ref()
+                .map(|player| player.bounds().inflate(Vec3::new(1.0, 0.5, 1.0)))
+        })
+        .flatten();
         // ClientLevel.addParticle: the camera's 32 blocks and the Particles
         // option, unless the packet or the type overrides the limiter.
-        let add = |particles: &mut horizon_client::particles::ParticleEngine, at, v| {
+        let add = |particles: &mut horizon_client::particles::ParticleEngine, at: [f64; 3], v| {
+            if own_box.is_some_and(|b| b.contains(Vec3::new(at[0], at[1], at[2]))) {
+                return;
+            }
             particles.add_with(&options, at, v, p.override_limiter, p.always_show);
         };
         if p.count == 0 {

@@ -705,6 +705,16 @@ fn animate_at(
             random: engine.random().clone(),
         });
     }
+    if level
+        && crate::old_screen::void_dust()
+        && ctx.is_air(pos)
+        && next_int(engine.random(), 8) > y
+    {
+        let r = engine.random();
+        let at = pos.map(|v| f64::from(v) + f64::from(r.next_float()));
+        add(engine, T::Mycelium, at, [0.0; 3]);
+        return;
+    }
     // A Polytone block modifier's `disable_particles` stops the block's own animate tick.
     if !engine.polytone_disables_particles(state) {
         block_animate_tick(tables, engine, ctx, state, pos, center);

@@ -357,12 +357,12 @@ fn legacy_hand_does_not_dip_after_a_hit() {
         old_off: 1.0,
     };
     let mut legacy = modern;
-    modern.tick_with(false, 0.0, [false; 2], false);
-    legacy.tick_with(false, 0.0, [false; 2], true);
+    modern.tick_with(false, 0.0, [false; 2], false, 0.4);
+    legacy.tick_with(false, 0.0, [false; 2], true, 0.4);
     assert!((modern.main - 0.6).abs() < 1e-6, "falls 0.4 a tick");
     assert_eq!(legacy.main, 1.0);
     // An item change still lowers it.
-    legacy.tick_with(false, 1.0, [true, false], true);
+    legacy.tick_with(false, 1.0, [true, false], true, 0.4);
     assert!((legacy.main - 0.6).abs() < 1e-6);
 }
 

@@ -6,6 +6,8 @@
 use super::Game;
 use horizon_client::blocks::RenderShape;
 use horizon_client::effects::effect_particle;
+use horizon_client::mobs::old_looks::blend_swirls;
+use horizon_client_core::potions::effects_color;
 use horizon_client::mobs::{MobEvent, Species, ambient};
 use horizon_client::motion::{LAVA, WATER};
 use horizon_client::particles::{ParticleEngine, ParticleOptions, ParticleType};
@@ -140,7 +142,8 @@ impl Game<'_> {
             }
         }
         for (position, movement, support, width, mob) in runners {
-            self.sprint_particle(position, movement, support, width, |game| {
+            let hidden = self.hides_running_particles(mob.map(|i| self.mobs[i].is_invisible()));
+            self.sprint_particle(position, movement, support, width, hidden, |game| {
                 // this.random: the runner's own, so one walking out of sight
                 // leaves the level's and the particles' random alone. The
                 // window's player has its own body's random too.
@@ -190,11 +193,19 @@ impl Game<'_> {
             Target::Mob(id) => Some(id),
             _ => None,
         };
+        let invisible = mob.map(|id| {
+            self.mobs
+                .iter()
+                .find(|m| m.id == id)
+                .is_some_and(|m| m.is_invisible())
+        });
+        let hidden = self.hides_running_particles(invisible);
         self.sprint_particle(
             Vec3::new(x, y, z),
             Vec3::new(vx, vy, vz),
             support,
             max[0] - min[0],
+            hidden,
             |game| {
                 let random = match mob {
                     Some(id) => &mut game.mob_index.get_mut(&mut game.mobs, id)?.random,
@@ -216,6 +227,7 @@ impl Game<'_> {
         movement: Vec3,
         support: Option<[i32; 3]>,
         width: f64,
+        hidden: bool,
         offsets: impl FnOnce(&mut Self) -> Option<(f64, f64)>,
     ) {
         // Entity.getOnPosLegacy: getOnPos(0.2).
@@ -254,7 +266,7 @@ impl Game<'_> {
         if position.z.floor() as i32 != at[2] {
             z = z.clamp(f64::from(at[2]), f64::from(at[2]) + 1.0);
         }
-        if self.settings.extras.pvp.ported.hide_running_particles != 0 {
+        if hidden {
             return;
         }
         self.particles.add(
@@ -263,6 +275,13 @@ impl Game<'_> {
             [x, position.y + 0.1, z],
             [movement.x * -4.0, 1.5, movement.z * -4.0],
         );
+    }
+
+    pub(super) fn hides_running_particles(&self, mob_invisible: Option<bool>) -> bool {
+        let ported = &self.settings.extras.pvp.ported;
+        ported.hide_running_particles != 0
+            && (ported.running_particles_of == 0
+                || !mob_invisible.unwrap_or_else(|| self.own_invisible()))
     }
 
     /// `LivingEntity.tickEffects` on a client: the swirls around an entity
@@ -278,14 +297,20 @@ impl Game<'_> {
         self.ensure_item_particle_sprites();
         let hide_own = self.settings.extras.pvp.ported.hide_own_potions != 0
             && self.camera_type.is_first_person();
+        let blend = self.settings.extras.pvp.ported.blend_potions != 0;
         if let Some(p) = self.player.as_ref().filter(|_| !hide_own) {
             let effects = &self.potions.effects.list;
-            let list: Vec<_> = effects
+            let mut list: Vec<_> = effects
                 .iter()
                 .filter(|e| e.visible)
                 .filter_map(|e| effect_particle(e.id, e.ambient))
                 .collect();
             let ambient = effects.iter().filter(|e| e.visible).all(|e| e.ambient);
+            if blend && !list.is_empty() {
+                let shown = effects.iter().filter(|e| e.visible);
+                let color = effects_color(shown.map(|e| (e.id, e.amplifier)));
+                blend_swirls(&mut list, Some(color), ambient);
+            }
             let invisible = self.own_invisible();
             let size = (
                 f64::from(p.dimensions.width),
@@ -311,13 +336,19 @@ impl Game<'_> {
             let invisible = m.is_invisible();
             if m.extra.effect_particles.is_empty() {
                 // A mob of this game: its own effects, visible and not ambient.
-                let list: Vec<_> = m
+                let mut list: Vec<_> = m
                     .extra
                     .effects
                     .iter()
                     .filter(|e| !m.extra.hidden_effects.contains(&e.id))
                     .filter_map(|e| effect_particle(e.id, m.extra.ambient_effects.contains(&e.id)))
                     .collect();
+                if blend && !list.is_empty() {
+                    let hidden = &m.extra.hidden_effects;
+                    let shown = m.extra.effects.iter().filter(|e| !hidden.contains(&e.id));
+                    let color = effects_color(shown.map(|e| (e.id, e.amplifier)));
+                    blend_swirls(&mut list, Some(color), false);
+                }
                 swirl(
                     &mut self.particles,
                     m.position,
@@ -327,8 +358,14 @@ impl Game<'_> {
                     invisible,
                 );
             } else {
-                let list = &m.extra.effect_particles;
+                let mut mixed = Vec::new();
+                let mut list = &m.extra.effect_particles;
                 let ambient = m.extra.effect_ambient;
+                if blend {
+                    mixed.clone_from(list);
+                    blend_swirls(&mut mixed, None, ambient);
+                    list = &mixed;
+                }
                 swirl(
                     &mut self.particles,
                     m.position,

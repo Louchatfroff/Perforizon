@@ -624,7 +624,7 @@ impl HandHeights {
     /// `getItemSwapScale(1.0F)`. Returns whether each hand's visible item
     /// is replaced at the end.
     pub fn tick(&mut self, hands_busy: bool, swap_scale: f32, changed: [bool; 2]) -> [bool; 2] {
-        self.tick_with(hands_busy, swap_scale, changed, false)
+        self.tick_with(hands_busy, swap_scale, changed, false, 0.4)
     }
     /// [`Self::tick`]; `legacy` (Combat feel Legacy) raises the main hand fully whatever the
     /// attack strength, as 1.8.9's `ItemRenderer.updateEquippedItem` did (no dip after a hit).
@@ -634,12 +634,13 @@ impl HandHeights {
         swap_scale: f32,
         changed: [bool; 2],
         legacy: bool,
+        step: f32,
     ) -> [bool; 2] {
         self.old_main = self.main;
         self.old_off = self.off;
         if hands_busy {
-            self.main = (self.main - 0.4).clamp(0.0, 1.0);
-            self.off = (self.off - 0.4).clamp(0.0, 1.0);
+            self.main = (self.main - step).clamp(0.0, 1.0);
+            self.off = (self.off - step).clamp(0.0, 1.0);
         } else {
             let attack = if legacy { 1.0 } else { swap_scale };
             let main_target = if changed[0] {
@@ -648,8 +649,8 @@ impl HandHeights {
                 attack * attack * attack
             };
             let off_target = if changed[1] { 0.0 } else { 1.0 };
-            self.main += (main_target - self.main).clamp(-0.4, 0.4);
-            self.off += (off_target - self.off).clamp(-0.4, 0.4);
+            self.main += (main_target - self.main).clamp(-step, step);
+            self.off += (off_target - self.off).clamp(-step, step);
         }
         [self.main < 0.1, self.off < 0.1]
     }

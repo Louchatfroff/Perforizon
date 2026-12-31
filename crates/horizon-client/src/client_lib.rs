@@ -49,7 +49,7 @@ pub use horizon_client_render::{
     inventory_effects, java_text, jigsaw_block, json_folder, latency, level_loading, light, lod,
     logging, mark_sprite, menu_blur, menu_style, mesher, minimap, mipmap, mod_browser,
     mod_chunk_tickets, mod_list, mod_pipelines, model_library, models, mods_screen, monitor,
-    multiline_edit, native_emissive, options_file, options_fixes, options_ui, overlay,
+    multiline_edit, native_emissive, old_screen, options_file, options_fixes, options_ui, overlay,
     pack_browser, pack_hooks, pack_palette, pack_screen, packs, pad_cursor, pad_glyph, par,
     particles, poi_sections, polytone_post, post_chain, potent_sulfur, preedit, providers, pvp,
     pvp_hud, random_source, render_tweaks, report, resource_source, screen_draw, screen_effects,
@@ -110,6 +110,7 @@ pub mod falling_block;
 pub mod file_id;
 pub mod fire_render;
 pub mod first_person;
+pub mod old_item_places;
 pub mod flatgen;
 pub mod fluid_tooltip;
 pub mod furnace;

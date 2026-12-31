@@ -912,6 +912,9 @@ pub fn item_decorations(x: i32, y: i32, d: &ItemDecorations, font: &Font) -> Vec
     if let Some((width, color)) = d.bar {
         let (left, top) = (x + 2, y + 13);
         out.push(fill(left, top, left + 13, top + 2, 0xFF00_0000));
+        if let Some(back) = crate::old_screen::durability_back(color) {
+            out.push(fill(left, top, left + 12, top + 1, back));
+        }
         out.push(fill(left, top, left + width, top + 1, color | 0xFF00_0000));
     }
     if d.cooldown > 0.0 {

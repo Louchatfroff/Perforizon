@@ -885,10 +885,10 @@ fn button_with_room_and_sprites(
         };
         nine_slice(batch, atlas, sprite, x, y, w, h, u32::MAX);
     }
-    let color = if active {
-        rgba(255, 255, 255, 255)
-    } else {
-        rgba(160, 160, 160, 255)
+    let color = match crate::old_screen::button_text(active, hover || focused) {
+        Some([r, g, b]) => rgba(r, g, b, 255),
+        None if active => rgba(255, 255, 255, 255),
+        None => rgba(160, 160, 160, 255),
     };
     let label_offset = sprites
         .map(|custom| custom.label_offset)
@@ -970,10 +970,10 @@ pub fn slider_ext(
         20.0,
         u32::MAX,
     );
-    let color = if active {
-        u32::MAX
-    } else {
-        rgba(160, 160, 160, 255)
+    let color = match crate::old_screen::button_text(active, hover || focused) {
+        Some([r, g, b]) => rgba(r, g, b, 255),
+        None if active => u32::MAX,
+        None => rgba(160, 160, 160, 255),
     };
     scrolling_text(
         batch,
@@ -1117,6 +1117,11 @@ pub fn list_background(
         u32::MAX,
         |batch| tiled(batch, atlas, sprite, 0.0, top, w, h, 32.0, u32::MAX),
     );
+    if crate::old_screen::on(crate::old_screen::LIST_EDGES) {
+        let (dark, clear) = (rgba(0, 0, 0, 255), rgba(0, 0, 0, 0));
+        batch.fill_gradient(atlas, (0.0, top, w, 4.0), dark, clear);
+        batch.fill_gradient(atlas, (0.0, bottom - 4.0, w, 4.0), clear, dark);
+    }
 }
 /// `AbstractScrollArea.scrollerHeight`: `Mth.clamp((height * height) / content, 32, height - 8)`.
 /// Java applies the minimum then the maximum, so a list shorter than 40 pixels
@@ -1448,6 +1453,9 @@ pub fn tooltip_sprites(
 /// frame sprites, from the resource packs, reaching 12 GUI pixels out. For anything drawn as a
 /// tooltip that isn't lines of text beside the cursor.
 pub fn tooltip_panel(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+    if crate::old_screen::on(crate::old_screen::TOOLTIP) {
+        return old_tooltip_panel(batch, atlas, rect);
+    }
     tooltip_sprites(
         batch,
         atlas,
@@ -1458,6 +1466,22 @@ pub fn tooltip_panel(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
         rect,
     );
 }
+fn old_tooltip_panel(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4]) {
+    let back = rgba(16, 0, 16, 240);
+    let (top, bottom) = (rgba(80, 0, 255, 80), rgba(40, 0, 127, 80));
+    let (x, y, w, h) = (x - 3.0, y - 3.0, w + 6.0, h + 6.0);
+    batch.fill(atlas, x, y - 1.0, w, 1.0, back);
+    batch.fill(atlas, x, y + h, w, 1.0, back);
+    batch.fill(atlas, x - 1.0, y, w + 2.0, h, back);
+    batch.fill(atlas, x, y, w, 1.0, top);
+    batch.fill(atlas, x, y + h - 1.0, w, 1.0, bottom);
+    for side in [x, x + w - 1.0] {
+        batch.fill_gradient(atlas, (side, y + 1.0, 1.0, h - 2.0), top, bottom);
+    }
+}
+
+
+
 fn tooltip_box(
     batch: &mut HudBatch,
     atlas: &HudAtlas,

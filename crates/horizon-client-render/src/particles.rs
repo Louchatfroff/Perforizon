@@ -289,6 +289,7 @@ pub struct Particle {
     sprite: Sprite,
     /// Age-driven sprite set (`setSpriteFromAge`).
     set: Option<u32>,
+    aged: bool,
     /// A mod particle's `loop` animation: ticks per sprite, 0 for none.
     frame_ticks: u16,
     /// Sub-rectangle of the sprite (u0, v0, u1, v1) in 0..1.
@@ -667,6 +668,7 @@ impl Particle {
             no_render: false,
             pre_tick: false,
             spawn_check: false,
+            aged: false,
             frame_ticks: 0,
             random: LegacyRandom::new(0),
             controller: None,
@@ -1190,6 +1192,8 @@ pub struct ParticleEngine {
     pub hit_copies: u8,
     pub tuning: Option<tuning::Tuning>,
     tuning_random: LegacyRandom,
+    multiplied: bool,
+    pub hide_own_emitters: bool,
     /// The most live particles (`len`) this engine keeps: a new one past it is not
     /// added. None, the level's engine, has only each group's own limit; a mod screen's
     /// scene sets its own.
@@ -1421,6 +1425,8 @@ impl ParticleEngine {
             hit_copies: 1,
             tuning: None,
             tuning_random: LegacyRandom::new(0x7475_6e65),
+            multiplied: false,
+            hide_own_emitters: false,
             sounds: Vec::new(),
             made_counts: [0; ParticleType::ALL.len()],
             item_sprites: HashMap::new(),
@@ -1706,7 +1712,12 @@ impl ParticleEngine {
         if !self.has_additive.swap(false, Ordering::AcqRel) {
             return Vec::new();
         }
-        std::mem::take(&mut *self.additive.lock().unwrap_or_else(|e| e.into_inner()))
+        let mut additive =
+            std::mem::take(&mut *self.additive.lock().unwrap_or_else(|e| e.into_inner()));
+        if self.tuning.is_some() {
+            tuning::sort_blended(&mut additive);
+        }
+        additive
     }
     /// Live GPU particle records (spawns, before `area` spreads them), for tests and status.
     pub fn polytone_gpu_records(&self) -> usize {
@@ -1772,6 +1783,9 @@ impl ParticleEngine {
         let minimal = self.calculate_particle_level(always_show) == 2;
         if override_limiter || options.ty.override_limiter() || (d2 <= 1024.0 && !minimal) {
             self.create(options, p, v);
+            if self.tuning.is_some() {
+                self.create_copies(options, p, v);
+            }
         }
     }
     /// `NoxiousGasCloudParticle.spawnNoxiousGasParticle`: the gas, as an
@@ -1893,6 +1907,9 @@ impl ParticleEngine {
         body: TrackingBody,
         life: u32,
     ) {
+        if self.hide_own_emitters && target == TrackingTarget::LocalPlayer {
+            return;
+        }
         self.emit(&options, body);
         if life > 1 {
             self.emitters.push(TrackingEmitter {
@@ -1925,8 +1942,8 @@ impl ParticleEngine {
             width,
             height,
         } = body;
-        for _ in 0..16 {
-            let r = &mut self.random;
+        self.tries(options.ty, 16, |engine| {
+            let r = &mut engine.random;
             let xa = f64::from(r.next_float() * 2.0 - 1.0);
             let ya = f64::from(r.next_float() * 2.0 - 1.0);
             let za = f64::from(r.next_float() * 2.0 - 1.0);
@@ -1936,9 +1953,9 @@ impl ParticleEngine {
                     feet[1] + height * (0.5 + ya / 4.0),
                     feet[2] + width * (za / 4.0),
                 ];
-                self.add(options, p, [xa, ya + 0.2, za]);
+                engine.add(options, p, [xa, ya + 0.2, za]);
             }
-        }
+        });
     }
     /// Set each frame to the local player's eye while it scopes in first person.
     pub fn set_scope_eye(&mut self, eye: Option<[f64; 3]>) {
@@ -2060,6 +2077,11 @@ impl ParticleEngine {
         self.set_of(ty).map_or(Sprite::Index(u32::MAX), |s| {
             Sprite::Index(self.set_sprites[s as usize][0])
         })
+    }
+    fn smooth_sprite(&self, p: &Particle, partial: f32) -> Option<u32> {
+        let sprites = self.set_sprites.get(p.set? as usize)?;
+        let frame = crate::old_screen::smooth_frame(p.age, partial, p.lifetime, sprites.len());
+        sprites.get(frame).copied()
     }
     /// `SingleQuadParticle.setSpriteFromAge`.
     fn sprite_from_age(&self, p: &mut Particle) {
@@ -3705,7 +3727,9 @@ impl ParticleEngine {
                     ((c >> 24) & 255) as f32 / 255.0,
                 ];
                 let flash = ParticleOptions::colored(ParticleType::Flash, rgba);
-                self.create(&flash, s.at, [0.0; 3]);
+                if !self.thins_out(ParticleType::Flash) {
+                    self.create(&flash, s.at, [0.0; 3]);
+                }
             }
             s.life += 1;
             if s.life > s.lifetime {
@@ -3745,6 +3769,21 @@ impl ParticleEngine {
         });
         let [r, g, b] = rgb(c);
         let p = self.spark(s.at, v, [r, g, b, 0.99], fade, e.trail, e.twinkle);
+        if self.tuning.is_some() {
+            if self.thins_out(ParticleType::Firework) {
+                return;
+            }
+            let copies = self.copies(ParticleType::Firework);
+            if copies > 1 {
+                self.apart(|engine| {
+                    for _ in 1..copies {
+                        let at = engine.spread(ParticleType::Firework, s.at);
+                        let p = engine.spark(at, v, [r, g, b, 0.99], fade, e.trail, e.twinkle);
+                        engine.pending.push(PendingParticle::Ordinary(p));
+                    }
+                });
+            }
+        }
         self.pending.push(PendingParticle::Ordinary(p));
     }
     fn spark_ball(
@@ -4871,6 +4910,7 @@ impl ParticleEngine {
         let mut last_named: Option<(&'s str, Option<(Rect, bool)>)> = None;
         let mut out_reserved = false;
         let tuning = self.tuning.as_ref().filter(|_| blend.is_none());
+        let smooth = crate::old_screen::on(crate::old_screen::SMOOTH_PARTICLES);
         for (idx, p) in particles.iter().enumerate() {
             if p.no_render {
                 continue;
@@ -4947,7 +4987,11 @@ impl ParticleEngine {
             // glass cannot hide the glass behind it (`getLayer`).
             let (r, sprite_translucent) = match &p.sprite {
                 Sprite::Index(i) => {
-                    let Some(rect) = self.rects.get(*i as usize).copied().flatten() else {
+                    let i = (smooth && p.aged)
+                        .then(|| self.smooth_sprite(p, partial))
+                        .flatten()
+                        .unwrap_or(*i);
+                    let Some(rect) = self.rects.get(i as usize).copied().flatten() else {
                         continue;
                     };
                     let translucent = if p.additive || blend.is_some() {
@@ -5015,18 +5059,24 @@ impl ParticleEngine {
             let mut light = particle_light(p, partial, light_cache, light_at);
             let mut faded = false;
             if let Some((t, tune)) = tuned {
-                let fade = tune.fade(p, partial);
+                let fade = tune.fade(p, partial) * tune.opacity;
                 faded = fade < 1.0;
                 alpha *= fade;
-                rgb = t.colour(tune, rgb);
-                if t.bright(p.ty) {
+                rgb = t.colour(&tune, rgb);
+                if t.bright(&tune, p.ty) {
                     light = 240 | (240 << 8);
                 }
             }
             let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u32;
             let color = (c(alpha) << 24) | (c(rgb[2]) << 16) | (c(rgb[1]) << 8) | c(rgb[0]);
-            let additive = p.additive || blend == Some(ParticleBlend::Additive);
-            let overlay = if additive {
+            let plain_additive = p.additive || blend == Some(ParticleBlend::Additive);
+            let blended = tuned
+                .filter(|_| !plain_additive)
+                .and_then(|(_, tune)| tune.blend.overlay());
+            let additive = plain_additive || blended.is_some();
+            let overlay = if let Some(overlay) = blended {
+                overlay
+            } else if additive {
                 crate::gfx::ADDITIVE_PARTICLE_OVERLAY
             } else if match blend {
                 Some(ParticleBlend::Opaque) => false,

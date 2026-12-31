@@ -28,6 +28,7 @@ pub(super) fn sprite_from_age_in(set_sprites: &[Vec<u32>], p: &mut Particle) {
                 .clamp(0, sprites.len() as i64 - 1)
         };
         p.sprite = Sprite::Index(sprites[index as usize]);
+        p.aged = p.frame_ticks == 0;
     }
 }
 /// The tick of the behaviours that read and write only their own particle, the world and the engine's

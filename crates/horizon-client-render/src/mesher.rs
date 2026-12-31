@@ -37,6 +37,7 @@ use crate::{
     chunk::{Chunk, MIN_Y},
     graphics::LeafCullingMode,
     models::catalog::{BakedFace, CullFlags},
+    render_tweaks::{self, Cropped},
 };
 use horizon_assets::model::Direction as ModelDirection;
 use horizon_core::{biome::BiomeZoom, geometry::Direction, position::BlockPos};
@@ -1799,6 +1800,7 @@ impl StateFlags {
     const OPAQUE_ICE: u8 = 1 << 4;
     const SMALL_PLANT: u8 = 1 << 5;
     const ROOTS: u8 = 1 << 6;
+    const FIRE: u8 = 1 << 7;
     const SPECIAL: u8 = Self::BLOCK_ENTITY | Self::EMITS_LIGHT;
     const LEAF_OR_OPAQUE: u8 = Self::LEAF | Self::OPAQUE_CUBE;
 
@@ -1851,6 +1853,11 @@ impl StateFlags {
     #[inline]
     const fn is_small_plant(self) -> bool {
         self.0 & Self::SMALL_PLANT != 0
+    }
+
+    #[inline]
+    const fn is_fire(self) -> bool {
+        self.0 & Self::FIRE != 0
     }
 
     #[inline]
@@ -2112,6 +2119,7 @@ impl MeshTables {
         }
         let mut covers = std::collections::HashMap::new();
         let mut info = Vec::with_capacity(facts.states.len());
+        let mut fire_states = Vec::new();
         for (id, s) in facts.states.iter().enumerate() {
             let state = assets
                 .registry
@@ -2190,6 +2198,9 @@ impl MeshTables {
             }
             let fluid = FluidState::from_block(state)?;
             let small_plant = small_plant(s, fluid, tint_count);
+            if matches!(name, "fire" | "soul_fire") {
+                fire_states.push(info.len());
+            }
             info.push(Info {
                 solid: s.solid_render,
                 full: s.full_collision,
@@ -2225,6 +2236,10 @@ impl MeshTables {
                 cover,
             });
         }
+        let mut state_flags = StateFlags::build_table(&info);
+        for id in fire_states {
+            state_flags[id].0 |= StateFlags::FIRE;
+        }
         static GENERATION: AtomicU64 = AtomicU64::new(1);
         let mut tables = Self {
             generation: GENERATION.fetch_add(1, Ordering::Relaxed),
@@ -2234,7 +2249,7 @@ impl MeshTables {
                 .map(|i| (0..6).fold(0, |bits, d| bits | u8::from(i.face[d] == 1) << d))
                 .collect(),
             ao_info: lighting::AoInfo::build_table(&info),
-            state_flags: StateFlags::build_table(&info),
+            state_flags,
             info: info.into_iter().collect(),
             visibility,
             water_still: layer("minecraft:block/water_still")?,
@@ -2783,6 +2798,7 @@ pub struct MeshScratch {
     pub(crate) better_grass_mode: horizon_optifine::better_grass::Mode,
     /// Leave out small plants, for a distant section.
     pub drop_small_plants: bool,
+    pub fire_crop: Option<f32>,
     /// Give every block its state's same model, for a distant section: randomly turned
     /// textures would keep its faces from merging.
     pub one_variant: bool,
@@ -3836,6 +3852,7 @@ impl Mesher<'_> {
         let (drop_small_plants, seal_leaf_borders) =
             (scratch.drop_small_plants, scratch.seal_leaf_borders);
         let one_variant = scratch.one_variant;
+        let fire_crop = scratch.fire_crop;
         let has_special = section.blocks.is_global()
             || section
                 .blocks
@@ -4113,6 +4130,7 @@ impl Mesher<'_> {
                     let ground = better_grass
                         .and_then(|(rules, mode)| Some((rules, mode, rules.ground(id)?)));
                     let mut replaced_sides = 0u8;
+                    let fire_crop = fire_crop.filter(|_| state_flags[id as usize].is_fire());
                     for &slot in &model_slots {
                         let flags = cull_flags[slot as usize];
                         if (flags.cull_mask() & visible_mask) == 0 && !flags.has_uncullable() {
@@ -4122,6 +4140,16 @@ impl Mesher<'_> {
                             continue;
                         };
                         for face in &model.faces {
+                            let part;
+                            let face = match fire_crop.map(|max_y| render_tweaks::crop(face, max_y))
+                            {
+                                None | Some(Cropped::Whole) => face,
+                                Some(Cropped::Gone) => continue,
+                                Some(Cropped::Part(cropped)) => {
+                                    part = cropped;
+                                    &part
+                                }
+                            };
                             if face
                                 .quad
                                 .cull
@@ -4764,6 +4792,9 @@ fn bilinear_weights(s: f32, t: f32) -> [f32; 4] {
 }
 /// Vanilla's directional shade of a face pointing `face`, under Nether shading or not.
 pub(crate) fn cardinal_shade(nether: bool, face: ModelDirection) -> f32 {
+    if render_tweaks::no_shading() {
+        return 1.0;
+    }
     lighting::cardinal(nether, face)
 }
 /// Snapshot of the 3x3 chunk neighbourhood used by a worker job.

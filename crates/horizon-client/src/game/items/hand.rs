@@ -400,6 +400,7 @@ impl Game<'_> {
         let own = [self.stack_in(self.selected), self.offhand.as_ref()]
             .map(|stack| self.swing_animation(stack, "minecraft:interact_animation"));
         let prior = self.click_animations.replace(own);
+        self.pvp_note_used_items();
         let out = click(self);
         self.click_animations = prior;
         out
@@ -1028,7 +1029,9 @@ impl Game<'_> {
             (Some(a), Some(b)) => a.count != b.count || a.item != b.item || self.creative,
             _ => false,
         };
-        if (swung && spent) || (!using && self.using.is_some() && after.is_some()) {
+        let dips = self.settings.extras.pvp.ported.old_use_dip == 0
+            || (self.creative && !self.entity_targeted() && self.pick().is_some());
+        if dips && ((swung && spent) || (!using && self.using.is_some() && after.is_some())) {
             self.heights.item_used(hand);
         }
         Ok(())
@@ -1072,6 +1075,7 @@ impl Game<'_> {
         self.attack_item_broken = main.as_ref().is_some_and(|s| self.stack_broken(s));
         let next = [(self.selected, main), (OFFHAND, self.offhand.clone())];
         let mut changed = [false; 2];
+        let ported = self.settings.extras.pvp.ported;
         for h in 0..2 {
             let replaced = self.hands_replaced[h];
             let mut same = shows_held_stack(&self.visible_hands[h], &next[h], replaced);
@@ -1089,6 +1093,24 @@ impl Game<'_> {
                 same = true;
             }
             self.reequip_part(h, &next[h], &mut same);
+            match ported.equip_version {
+                0 => {}
+                3 => same = true,
+                version if h == 0 => {
+                    let using = self.used_hand() == Some(Hand::Main);
+                    let (shown, dips) = super::old_animations::old_equip(
+                        version,
+                        &self.visible_hands[0],
+                        &next[0],
+                        using,
+                    );
+                    if shown && dips {
+                        self.visible_hands[0].1 = next[0].1.clone();
+                    }
+                    same = shown && !dips;
+                }
+                _ => {}
+            }
             if same {
                 self.visible_hands[h] = next[h].clone();
                 self.hands_replaced[h] = false;
@@ -1097,10 +1119,11 @@ impl Game<'_> {
         }
         let speed = self.main_hand_attack_speed();
         let replace = self.heights.tick_with(
-            self.hands_busy(),
+            ported.boat_items == 0 && self.hands_busy(),
             self.hand_strength.swap_scale(1.0, speed),
             changed,
-            self.pvp_legacy_look(),
+            ported.equip_full != 0 || self.pvp_legacy_look(),
+            0.4 * f32::from(ported.equip_speed) / 100.0,
         );
         for h in 0..2 {
             if replace[h] {

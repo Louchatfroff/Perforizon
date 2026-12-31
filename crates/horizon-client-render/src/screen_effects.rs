@@ -293,7 +293,12 @@ impl ScreenEffects {
                     full,
                     uv,
                     rect,
-                    [brightness, brightness, brightness, 0.1],
+                    [
+                        brightness,
+                        brightness,
+                        brightness,
+                        crate::old_screen::water_overlay(),
+                    ],
                     texture_sampling("misc/underwater"),
                 )
             });

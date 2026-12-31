@@ -191,6 +191,11 @@ impl Game<'_> {
         let prev_greedy = horizon_client_render::mesher::greedy_meshing();
         let greedy_water = s.horizon.greedy_water_effective(s.extras.dynamic_lights);
         let prev_water = horizon_client_render::mesher::greedy_water();
+        let ported = &s.extras.pvp.ported;
+        let terrain_changed = horizon_client::render_tweaks::set_terrain(
+            ported.no_shading != 0,
+            ported.fire_height as u8,
+        );
         let greedy_modes = (
             greedy_meshing && s.horizon.aggressive_greedy,
             greedy_meshing && s.horizon.merge_oriented_blocks,
@@ -251,7 +256,7 @@ impl Game<'_> {
         self.streaming.merge_zone.min_distance = greedy_modes.3;
         horizon_client_render::mesher::set_greedy_water(greedy_water);
         horizon_client_render::mesher::set_distant_merging(self.streaming.distant_detail.from > 0);
-        if reload {
+        if reload || terrain_changed {
             self.all_sections_changed();
         }
         // A render distance that went down frees the peak view's sections and

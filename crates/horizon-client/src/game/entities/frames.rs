@@ -1440,8 +1440,11 @@ impl Game<'_> {
             }
             // `GlowItemFrame` items render full bright (15728880).
             let item_light = if f.glow { 0xFF } else { light };
-            let use_static = stack.count > 0 && stack.damage == 0 && stack.data().is_none();
-            let matrix = frame_item_pose(origin, facing_idx, f.rotation, f.invisible);
+            let flat = self.settings.extras.pvp.ported.flat_frames != 0;
+            let quiet = flat && self.settings.extras.pvp.ported.flat_no_glint != 0;
+            let use_static =
+                stack.count > 0 && stack.damage == 0 && stack.data().is_none() && !quiet;
+            let mut matrix = frame_item_pose(origin, facing_idx, f.rotation, f.invisible);
             let entity_start = out.len();
             self.mark_entity(entity_start, f.kind());
             self.mark_motion(entity_start, Self::MOTION_FRAME_ITEM | u64::from(f.id));
@@ -1464,7 +1467,7 @@ impl Game<'_> {
                 (&cached.state, *hdr)
             } else {
                 let owner = frame_owner(f);
-                let resolved = self.resolve_item_uncached_into(
+                let mut resolved = self.resolve_item_uncached_into(
                     stack,
                     horizon_assets::item_model::DisplayContext::Fixed,
                     Some(&owner),
@@ -1472,10 +1475,21 @@ impl Game<'_> {
                     horizon_client::cit::Hand::Main,
                     std::mem::take(layers),
                 );
+                if quiet && !resolved.uses_block_light() {
+                    for layer in &mut resolved.layers {
+                        layer.foil = horizon_assets::item_model::FoilType::None;
+                    }
+                }
                 let hdr = (resolved.hdr_tier, resolved.hdr_light);
                 let state_ref = dynamic_state.insert(resolved);
                 (&*state_ref, hdr)
             };
+            if flat {
+                matrix *= glam::Mat4::from_translation(glam::Vec3::Z * 0.0625);
+                if !state.uses_block_light() {
+                    matrix *= glam::Mat4::from_scale(horizon_client::old_item_places::FLAT);
+                }
+            }
             // Posed on the GPU when every layer can be.
             let skinned = skinning
                 .then(|| match &mut plain_item {

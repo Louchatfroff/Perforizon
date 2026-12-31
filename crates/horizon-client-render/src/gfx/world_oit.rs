@@ -175,7 +175,14 @@ impl Renderer {
                 self.lightning.draw(pass, &frame.lightning);
                 pass.set_vertex_buffer(0, self.entity_buffer.slice(..));
             }
-            quads(pass, &f.additive[s], additive_quads, world_quads);
+            if self.particle_blends.is_none() {
+                quads(pass, &f.additive[s], additive_quads, world_quads);
+            } else {
+                for run in particle_blend::plain_runs(frame.additive, additive_quads) {
+                    let count = run.end - run.start;
+                    quads(pass, &f.additive[s], count, world_quads + run.start);
+                }
+            }
         }
         if stage != oit::Stage::Transmittance
             && let Some(b) = frame

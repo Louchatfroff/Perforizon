@@ -4130,7 +4130,8 @@ impl HudBatch {
                 let x0 = if prepared.first { px - 1.0 } else { px };
                 let start = self.vertices.len();
                 if prepared.strike {
-                    self.rect_uv(x0, py + 3.5, px + prepared.advance - x0, 1.0, white, col);
+                    let top = py + crate::old_screen::strike_top();
+                    self.rect_uv(x0, top, px + prepared.advance - x0, 1.0, white, col);
                 }
                 if prepared.underline {
                     self.rect_uv(x0, py + 8.0, px + prepared.advance - x0, 1.0, white, col);

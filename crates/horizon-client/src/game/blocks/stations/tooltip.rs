@@ -611,6 +611,7 @@ pub(super) fn draw_tooltip_box(
     // `TooltipRenderUtil`: without a style, the default sprites, which resource packs
     // replace. Colours a mod changed keep the fills.
     if style.is_none()
+        && !horizon_client::old_screen::on(horizon_client::old_screen::TOOLTIP)
         && [background, border_top, border_bottom] == [0xf0100010, 0x505000ff, 0x5028007f]
     {
         let sprites = [

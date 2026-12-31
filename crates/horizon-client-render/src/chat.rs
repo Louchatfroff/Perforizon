@@ -1062,7 +1062,7 @@ impl Chat {
         let o = &self.options;
         let scale = o.scale as f32;
         let max_width = hud_layout::ceil(o.width_px() as f32 / scale);
-        let chat_bottom = hud_layout::floor((height - 40) as f32 / scale);
+        let chat_bottom = hud_layout::floor((height - crate::old_screen::chat_bottom()) as f32 / scale);
         let text_opacity = o.opacity as f32 * 0.9 + 0.1;
         let background_opacity = o.background_opacity as f32;
         let entry_height = o.line_height();
@@ -1215,7 +1215,7 @@ impl Chat {
         }
         let o = &self.options;
         let scale = o.scale as f32;
-        let chat_bottom = hud_layout::floor((height - 40) as f32 / scale);
+        let chat_bottom = hud_layout::floor((height - crate::old_screen::chat_bottom()) as f32 / scale);
         let (mouse_x, mouse_y) = (x / f64::from(scale) - 4.0, y / f64::from(scale));
         if mouse_y < f64::from(chat_bottom + 1) || mouse_y >= f64::from(chat_bottom + 10) {
             return None;
@@ -1303,7 +1303,7 @@ impl Chat {
         let o = &self.options;
         let scale = o.scale as f32;
         let max_width = hud_layout::ceil(o.width_px() as f32 / scale);
-        let chat_bottom = hud_layout::floor((height - 40) as f32 / scale);
+        let chat_bottom = hud_layout::floor((height - crate::old_screen::chat_bottom()) as f32 / scale);
         let entry_height = o.line_height();
         let bottom_to_text =
             (8.0 * (o.line_spacing + 1.0) - 4.0 * o.line_spacing + 0.5).floor() as i32;
@@ -1386,7 +1386,7 @@ impl Chat {
     fn line_at(&self, height: i32, x: f64, y: f64) -> Option<(&Line, f64)> {
         let scale = self.options.scale as f32;
         let x = x / f64::from(scale) - 4.0;
-        let bottom = hud_layout::floor((height - 40) as f32 / scale);
+        let bottom = hud_layout::floor((height - crate::old_screen::chat_bottom()) as f32 / scale);
         let from_bottom = f64::from(bottom) - y / f64::from(scale);
         if x >= f64::from(self.max_width()) || from_bottom <= 0.0 {
             return None;
@@ -1438,7 +1438,7 @@ impl Chat {
         copy: bool,
     ) -> Vec<PressTarget> {
         let scale = self.options.scale as f32;
-        let chat_bottom = hud_layout::floor((height - 40) as f32 / scale);
+        let chat_bottom = hud_layout::floor((height - crate::old_screen::chat_bottom()) as f32 / scale);
         let entry_height = self.options.line_height();
         let max_width = self.max_width() as f32;
         let mut out = Vec::new();
@@ -1493,7 +1493,7 @@ impl Chat {
     ) -> (Option<Text>, Vec<GuiDraw>) {
         let o = &self.options;
         let scale = o.scale as f32;
-        let chat_bottom = hud_layout::floor((height - 40) as f32 / scale);
+        let chat_bottom = hud_layout::floor((height - crate::old_screen::chat_bottom()) as f32 / scale);
         let entry_height = o.line_height();
         let bottom_to_text =
             (8.0 * (o.line_spacing + 1.0) - 4.0 * o.line_spacing + 0.5).floor() as i32;

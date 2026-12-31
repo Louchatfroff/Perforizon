@@ -1286,7 +1286,7 @@ struct NativeModelOut {
 @fragment fn fs_native_model(in: NativeModelOut) -> @location(0) vec4<f32> {
     var color = sprite_grad(in.uv, in.sprite, dpdx(in.uv), dpdy(in.uv)) * in.color;
     if NATIVE_MODEL_ALPHA_CUTOFF > 0.0 && color.a < NATIVE_MODEL_ALPHA_CUTOFF { discard; }
-    if any(in.normal != vec3(0.0)) {
+    if any(in.normal != vec3(0.0)) && globals.time.y < 1.5 {
         let light0 = normalize(vec3(0.2, 1.0, -0.7));
         let light1 = normalize(vec3(-0.2, select(1.0, -1.0, globals.time.y > 0.5), 0.7));
         let shade = min(1.0, (max(0.0, dot(light0, in.normal))
@@ -1336,6 +1336,10 @@ fn disc_distance(d: vec3<f32>, y: f32) -> vec2<f32> {
     let ay = abs(y);
     let rim = sqrt(512.0 * 512.0 + y * y);
     return vec2(ay + s * (rim - ay), ay + s * (512.0 - ay));
+}
+fn sky_planar(d: vec3<f32>, y: f32, dist: vec2<f32>) -> vec2<f32> {
+    if (globals.colored_count.w & 0x2000000u) == 0u { return dist; }
+    return vec2(abs(dot(d * (y / d.y), globals.inverse_view[2].xyz)));
 }
 fn sky_fog(color: vec3<f32>, dist: vec2<f32>) -> vec3<f32> {
     let end = globals.fog_ends.x;
@@ -1425,7 +1429,7 @@ fn sky_along_ray_base(d: vec3<f32>) -> vec3<f32> {
     var color = globals.fog_color.rgb;
     let dist = disc_distance(d, 16.0);
     if dist.x >= 0.0 {
-        color = sky_fog(globals.sky_color.rgb, dist);
+        color = sky_fog(globals.sky_color.rgb, sky_planar(d, 16.0, dist));
     }
     return color;
 }
@@ -1470,6 +1474,12 @@ struct SunriseOut {
 }
 @fragment fn fs_dark_disc(in: SkyOut) -> @location(0) vec4<f32> {
     let d = view_ray(in.ndc);
+    if (globals.colored_count.w & 0x1000000u) != 0u {
+        let blue = disc_distance(d, globals.fog_ends.z);
+        if blue.x < 0.0 { discard; }
+        let below = unpack4x8unorm(globals.colored_count.w).rgb;
+        return frame_stored(vec4(sky_fog(below, sky_planar(d, globals.fog_ends.z, blue)), 1.0));
+    }
     let dist = disc_distance(d, -4.0);
     if dist.x < 0.0 { discard; }
     return frame_stored(vec4(sky_fog(vec3(0.0), dist), 1.0));

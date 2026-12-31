@@ -1,8 +1,9 @@
 //! One section meshed on a pool worker: the `Job::Mesh` of the player's level and a viewed
 //! level's mesh job (`viewed_meshing`) run the same mesher with the same settings.
 use super::{MeshSettings, Streaming, WorkerContext};
-use crate::mesher::{
-    MeshScratch, MeshTables, Mesher, ModelData, Region, SectionMesh, borrow, packed,
+use crate::{
+    mesher::{MeshScratch, MeshTables, Mesher, ModelData, Region, SectionMesh, borrow, packed},
+    render_tweaks,
 };
 use horizon_world::block_render::FaceVisibility;
 use std::sync::Arc;
@@ -40,9 +41,10 @@ pub(super) fn mesh_section(
         _ => context.tables.visibility.clone(),
     };
     let flat = settings.distant && settings.merge_distant;
+    let no_shading = render_tweaks::no_shading();
     let mut mesher = Mesher {
-        nether_shading: settings.nether,
-        shader_pack_lighting: settings.shader_pack_lighting,
+        nether_shading: settings.nether && !no_shading,
+        shader_pack_lighting: settings.shader_pack_lighting || no_shading,
         separate_ao: settings.separate_ao,
         shader_pack: settings.shader_pack,
         looks: settings.looks,
@@ -64,6 +66,7 @@ pub(super) fn mesh_section(
     };
     scratch.better_grass_mode = settings.better_grass_mode;
     scratch.drop_small_plants = settings.distant;
+    scratch.fire_crop = render_tweaks::fire_crop();
     scratch.one_variant = flat;
     scratch.unmerged = settings.unmerged;
     // Solid leaves beside another column's cutout ones must keep the faces toward them.

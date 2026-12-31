@@ -697,6 +697,11 @@ pub fn draw_banner_result(
 /// `Lighting.Entry.ENTITY_IN_UI` (`setupForEntityInInventory`), which the
 /// enchanting screen's book is lit with.
 fn entity_in_ui_lights() -> (Vec3, Vec3) {
+    if crate::old_screen::on(crate::old_screen::LIGHT_SIDES) {
+        let back = Vec3::new(1.0, 1.0, -1.0);
+        let (first, second) = items_3d_lights();
+        return (first * back, second * back);
+    }
     (
         Vec3::new(0.2, -1.0, -1.0).normalize(),
         Vec3::new(-0.2, -1.0, 0.0).normalize(),

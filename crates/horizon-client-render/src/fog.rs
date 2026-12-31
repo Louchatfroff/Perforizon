@@ -191,6 +191,26 @@ fn camera_fog_type(
     FogType::Atmospheric
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct OldFog {
+    pub shade: f32,
+    pub void_end: f32,
+    pub half_range: bool,
+    pub near_clouds: bool,
+}
+impl Default for OldFog {
+    fn default() -> Self {
+        Self {
+            shade: 1.0,
+            void_end: f32::INFINITY,
+            half_range: false,
+            near_clouds: false,
+        }
+    }
+}
+
+
+
 /// Everything `FogRenderer.setupFog` reads for one frame.
 pub struct FogInputs<'a> {
     pub fog_type: FogType,
@@ -240,11 +260,12 @@ pub struct FogInputs<'a> {
     pub environment: crate::pack_palette::Environment,
     /// The packs' fluid modifiers' fog.
     pub fluid_fog: crate::pack_palette::FluidFogs,
+    pub old: OldFog,
 }
 
 /// `FogRenderer.setupFog` + `computeFogColor`.
 pub fn setup_fog(tables: &FogTables, state: &FogState, input: &FogInputs) -> FogData {
-    let rd = input.render_distance_chunks as f32 * 16.0;
+    let rd = (input.render_distance_chunks as f32 * 16.0).min(input.old.void_end);
     let sky = input.sky;
     let eye_in_water = input.fog_type == FogType::Water;
     let water_vision = if eye_in_water && !input.camera_is_local_player {
@@ -288,11 +309,15 @@ pub fn setup_fog(tables: &FogTables, state: &FogState, input: &FogInputs) -> Fog
                 sky_color = sky_color.map(|c| c * m);
             }
             let sky_fog_end = (512.0f32 / 16.0).min(input.render_distance_chunks as f32);
-            let mix = (sky_fog_end / 32.0).clamp(0.0, 1.0).mul_add(0.75, 0.25);
+            let range = if input.old.half_range { 16.0 } else { 32.0 };
+            let mix = (sky_fog_end / range).clamp(0.0, 1.0).mul_add(0.75, 0.25);
             let mix = 1.0 - mix.powf(0.25);
             std::array::from_fn(|i| fog[i] + (sky_color[i] - fog[i]) * mix)
         }
     };
+    if input.old.shade != 1.0 {
+        color = color.map(|c| c * input.old.shade);
+    }
     // Void darkness and blindness.
     let range = if input.flat { 1.0 } else { 32.0 };
     let mut darkness =
@@ -402,7 +427,11 @@ pub fn setup_fog(tables: &FogTables, state: &FogState, input: &FogInputs) -> Fog
             let min_end = sky.fog_end.min(96.0);
             fog.environmental_end = min_end.max(sky.fog_end + -256.0 * state.rain_fog_multiplier);
             fog.sky_end = rd.min(512.0);
-            fog.cloud_end = ((input.cloud_range_chunks * 16) as f32).min(sky.cloud_fog_end);
+            fog.cloud_end = if input.old.near_clouds {
+                rd
+            } else {
+                ((input.cloud_range_chunks * 16) as f32).min(sky.cloud_fog_end)
+            };
             if input.boss_world_fog {
                 fog.environmental_start = fog.environmental_start.min(10.0);
                 fog.environmental_end = fog.environmental_end.min(env.boss_fog_distance);
@@ -529,6 +558,7 @@ mod tests {
             night_vision: 0.0,
             environment: Default::default(),
             fluid_fog: Default::default(),
+            old: OldFog::default(),
         }
     }
     #[test]

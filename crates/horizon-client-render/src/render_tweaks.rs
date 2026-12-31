@@ -1,8 +1,85 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 // Copyright (C) Microcontrollers
+// https://codeberg.org/MicrocontrollersDev/RenderTweaks
+// Commit 1d2c76f8c60b32124b650e59dcaac627099cadec
+// Sources: NoShading.java, util/fire/CroppedFireModel.java, util/fire/FireQuadCropper.java,
+// mixin/ClientLevelMixin.java, mixin/CloudRendererMixin.java, mixin/LightingMixin.java,
+// mixin/WorldBorderRendererMixin.java, mixin/FishingHookRendererMixin.java,
+// mixin/FishingHookRenderStateMixin.java,
+// mixin/LightningBoltRendererMixin.java
 
-use crate::{border_render::BorderRenderState, worldborder::BorderStatus};
+use crate::{
+    border_render::BorderRenderState, models::catalog::BakedFace, worldborder::BorderStatus,
+};
+use glam::Vec3;
 use horizon_hooks::look::World;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+const NO_SHADING: u8 = 1 << 7;
+
+pub const FLAT_LIGHTS: (Vec3, Vec3) = (Vec3::splat(10000.0), Vec3::splat(-10000.0));
+
+static TERRAIN: AtomicU8 = AtomicU8::new(100);
+
+pub fn set_terrain(no_shading: bool, fire_percent: u8) -> bool {
+    let bits = fire_percent.clamp(50, 100) | if no_shading { NO_SHADING } else { 0 };
+    TERRAIN.swap(bits, Ordering::Relaxed) != bits
+}
+
+#[inline]
+pub fn no_shading() -> bool {
+    TERRAIN.load(Ordering::Relaxed) & NO_SHADING != 0
+}
+
+pub fn fire_crop() -> Option<f32> {
+    let percent = TERRAIN.load(Ordering::Relaxed) & !NO_SHADING;
+    (percent < 100).then(|| f32::from(percent) / 100.0)
+}
+
+
+
+pub(crate) enum Cropped {
+    Whole,
+    Gone,
+    Part(BakedFace),
+}
+
+pub(crate) fn crop(face: &BakedFace, max_y: f32) -> Cropped {
+    let (positions, uv) = (&face.quad.positions, &face.quad.uv);
+    if positions.iter().all(|p| p[1] <= max_y) {
+        return Cropped::Whole;
+    }
+    if positions.iter().all(|p| p[1] >= max_y) {
+        return Cropped::Gone;
+    }
+    let mut quad = face.quad.clone();
+    for (i, p) in positions.iter().enumerate() {
+        if p[1] <= max_y {
+            continue;
+        }
+        let (prev, next, opp) = ((i + 3) & 3, (i + 1) & 3, (i + 2) & 3);
+        let j = if positions[prev][1] <= max_y {
+            prev
+        } else if positions[next][1] <= max_y {
+            next
+        } else {
+            opp
+        };
+        let pj = positions[j];
+        let t = (max_y - p[1]) / (pj[1] - p[1]);
+        quad.positions[i] = [p[0] + (pj[0] - p[0]) * t, max_y, p[2] + (pj[2] - p[2]) * t];
+        quad.uv[i] = [0, 1].map(|k| uv[i][k] + (uv[j][k] - uv[i][k]) * t);
+    }
+    Cropped::Part(BakedFace::new(
+        quad,
+        face.layer,
+        face.opaque,
+        face.translucent,
+        face.fusion,
+    ))
+}
+
+
 
 pub fn change_world_border(look: &World, status: BorderStatus, state: &mut BorderRenderState) {
     if state.alpha <= 0.0 {
@@ -74,6 +151,43 @@ mod tests {
         let mut state = wall;
         change_world_border(&look, BorderStatus::Shrinking, &mut state);
         assert_eq!(state, wall);
+    }
+
+    #[test]
+    fn a_flame_is_cut_level_and_its_picture_does_not_stretch() {
+        use horizon_assets::{bake::ModelQuad, model::Direction};
+        let face = |top: f32| {
+            BakedFace::new(
+                ModelQuad {
+                    positions: [[0.0, top, 0.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, top, 0.0]],
+                    uv: [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]],
+                    facing: Direction::South,
+                    cull: None,
+                    material: horizon_assets::model::Material {
+                        sprite: String::new(),
+                        force_translucent: false,
+                    },
+                    tint_index: -1,
+                    shade_direction_override: None,
+                    light_emission: 0,
+                    light: [0; 2],
+                    color: None,
+                    ambient_occlusion: None,
+                    render_type: None,
+                    shade: true,
+                },
+                0,
+                false,
+                false,
+                None,
+            )
+        };
+        assert!(matches!(crop(&face(0.5), 0.5), Cropped::Whole));
+        let Cropped::Part(cut) = crop(&face(1.0), 0.5) else {
+            panic!("the flame is higher than the limit");
+        };
+        assert_eq!(cut.quad.positions.map(|p| p[1]), [0.5, 0.0, 0.0, 0.5]);
+        assert_eq!(cut.quad.uv, [[0.0, 0.5], [0.0, 1.0], [1.0, 1.0], [1.0, 0.5]]);
     }
 
     #[test]

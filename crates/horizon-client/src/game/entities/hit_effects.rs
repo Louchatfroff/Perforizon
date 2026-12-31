@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) Polyfrost
+// https://github.com/Polyfrost/OverflowParticles
+// Commit 6a60cf1537368d935967e954e0a7488e74e3903f
+// Sources: client/OverflowParticlesEventHandler.kt, client/event/AttackEntityEvent.kt,
+// mixin/client/event/Mixin_AttackEntityEvent.java
 
 use super::{Game, render_tick::mob_tracking_body};
 use horizon_client::particles::{ParticleOptions, ParticleType, TrackingTarget};

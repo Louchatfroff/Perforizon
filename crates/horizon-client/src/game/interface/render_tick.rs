@@ -3,7 +3,10 @@
 use super::{Game, host::draw::GameCameraDrawContext};
 use horizon_client::assets::Properties;
 use horizon_client::camera::NearPlane;
-use horizon_client::fog::{FogData, FogInputs, FogType, settle_rain_fog, update_rain_fog};
+use horizon_client::fog::{
+    FogData, FogInputs, FogType, OldFog, settle_rain_fog, update_rain_fog,
+};
+use horizon_client::old_screen;
 use horizon_client::{
     animate_tick::{AnimateContext, animate_tick, campfire_particles, marker_particle_target},
     biome::Biomes,
@@ -137,6 +140,7 @@ impl Game<'_> {
     /// `GameRenderer`'s cardinal light: the level's type uses the Nether's diffuse lights.
     pub(super) fn nether_lighting(&self) -> bool {
         self.dimension_type().cardinal_light == CardinalLight::Nether
+            && self.settings.extras.pvp.ported.old_light_sides == 0
     }
     /// `SkyRenderer`'s overworld skybox: sun, moon, stars and clouds.
     pub(super) fn overworld_skybox(&self) -> bool {
@@ -175,6 +179,41 @@ impl Game<'_> {
         self.native_camera_submersion(camera, &mut fog_type);
         fog_type
     }
+    fn has_void_fog(&self) -> bool {
+        !self.level_flat() && !self.world.shape.has_ceiling
+    }
+    fn old_fog(&self) -> OldFog {
+        let ported = &self.settings.extras.pvp.ported;
+        if (ported.void_fog | ported.dark_fog | ported.near_clouds) == 0 || self.title.is_some() {
+            return OldFog::default();
+        }
+        let partial = self.clock.camera_fraction();
+        let void_fog = matches!(ported.void_fog, 1 | 3);
+        let void_end = self
+            .player
+            .as_ref()
+            .filter(|p| void_fog && !self.creative && !p.spectator && self.has_void_fog())
+            .map_or(f32::INFINITY, |p| {
+                let light = self.world.light(
+                    p.position.x.floor() as i32,
+                    p.position.y.floor() as i32,
+                    p.position.z.floor() as i32,
+                );
+                let at = self.previous_position.lerp(p.position, partial);
+                old_screen::void_fog_end(light >> 4, at.y)
+            });
+        let [before, now] = self.pvp.fog_shade;
+        OldFog {
+            shade: if ported.dark_fog != 0 {
+                before + (now - before) * partial as f32
+            } else {
+                1.0
+            },
+            void_end,
+            half_range: void_fog,
+            near_clouds: ported.near_clouds != 0,
+        }
+    }
     /// `FogRenderer.setupFog` for the frame's camera, and Horizon's Fog option.
     pub(super) fn frame_fog(
         &self,
@@ -193,6 +232,16 @@ impl Game<'_> {
         } else {
             self.res.fog()
         };
+        let ported = &self.settings.extras.pvp.ported;
+        let water_fog_color = if ported.old_water_fog != 0 {
+            let respiration = self.armor[0]
+                .as_ref()
+                .map_or(0, |s| s.enchantment_level("minecraft:respiration") as i32);
+            let breathing = self.potions.effects.get("water_breathing").is_some();
+            old_screen::water_fog(respiration, breathing)
+        } else {
+            water_fog_color
+        };
         let input = FogInputs {
             fog_type,
             sky,
@@ -202,7 +251,11 @@ impl Game<'_> {
             distant_terrain: self.lod.is_some(),
             cloud_range_chunks: self.settings.cloud_range,
             camera_y: camera.y,
-            min_y: self.level_min_y(),
+            min_y: if ported.old_void_level != 0 {
+                0
+            } else {
+                self.level_min_y()
+            },
             flat: self.level_flat(),
             forward: forward.map(|c| c as f32),
             rain,
@@ -226,6 +279,7 @@ impl Game<'_> {
             night_vision: self.fog_night_vision(),
             environment: self.pack.polytone_colors.env,
             fluid_fog: self.pack.polytone_colors.fluid_fog,
+            old: self.old_fog(),
         };
         let mut fog = horizon_client::fog::setup_fog(tables, &self.fog, &input);
         if !self.settings.horizon.fog {
@@ -314,11 +368,25 @@ impl Game<'_> {
     /// water. `ClientLevelData.getHorizonHeight`: the bottom of a flat world,
     /// otherwise y 63.
     pub(super) fn dark_disc(&self, camera: glam::DVec3) -> bool {
+        let ported = &self.settings.extras.pvp.ported;
         let horizon = if self.level_flat() {
-            f64::from(self.level_min_y())
+            if ported.old_void_level != 0 {
+                0.0
+            } else {
+                f64::from(self.level_min_y())
+            }
         } else {
             f64::from(self.pack.polytone_colors.env.horizon_height)
         };
+        let depth = if ported.blue_void != 0 && self.overworld_skybox() {
+            (camera.y - horizon).max(0.0) as f32
+        } else {
+            0.0
+        };
+        old_screen::set_void_depth(depth);
+        if depth > 0.0 {
+            return true;
+        }
         self.overworld_skybox()
             && camera.y < horizon
             && self.camera_submersion([camera.x, camera.y, camera.z]) != FogType::Water
@@ -777,6 +845,8 @@ impl Game<'_> {
         }
         laps.lap("tp_fx");
         self.particles.particle_level = self.settings.particles;
+        let void_dust = matches!(self.settings.extras.pvp.ported.void_fog, 2 | 3);
+        old_screen::set_void_dust(void_dust && self.has_void_fog());
         if let Some(e) = eye {
             self.particles.camera = e;
         }

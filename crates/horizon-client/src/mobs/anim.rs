@@ -515,6 +515,7 @@ pub struct State {
 /// `LivingEntityRenderer.isEntityUpsideDown`: named Dinnerbone or Grumm.
 pub fn upside_down(m: &Mob) -> bool {
     matches!(m.custom_name.as_deref(), Some("Dinnerbone" | "Grumm"))
+        || super::old_looks::turned(&*m.kind.id == "minecraft:player")
 }
 /// `WalkAnimationState.position(partial)`: babies' legs move 3 times as far.
 pub fn walk_position(m: &Mob, alpha: f32) -> f32 {
@@ -541,7 +542,8 @@ pub fn state(m: &Mob, alpha: f32) -> State {
     }
     let swing = m.anim.attack_anim_o + swing * alpha;
     // LivingEntityRenderer.extractRenderState: riding motion is not walking.
-    let walking = m.alive() && !m.extra.passenger;
+    let walking =
+        (m.alive() || super::old_looks::body(super::old_looks::DEAD_LIMBS)) && !m.extra.passenger;
     State {
         pos: if walking {
             walk_position(m, alpha)
@@ -824,6 +826,10 @@ pub(super) fn crossbow_charge(p: &mut Poses, max: f32, ticks: f32, in_right: boo
     let x = lerp(alpha, p.get(pull)[3], -PI / 2.0);
     p.xrot(pull, x);
 }
+pub fn hand_blocks(m: &Mob, off_hand: bool) -> bool {
+    let [main, off] = humanoid_arm_poses(m, m.extra.held_arm_pose, 0.0);
+    matches!(if off_hand { off } else { main }, ArmPose::Block)
+}
 /// `HumanoidModel.SPYGLASS_ARM_ROT_X`.
 const SPYGLASS_ARM_ROT_X: f32 = 1.919_862_2;
 /// `HumanoidModel.poseRightArm` / `poseLeftArm`.
@@ -848,6 +854,11 @@ fn pose_arm(p: &mut Poses, pose: ArmPose, right: bool, h: &Hum) {
             p.yrot(arm, 0.0);
         }
         ArmPose::Block => {
+            let (hx, hy) = if super::old_looks::body(super::old_looks::LOCKED_BLOCK_ARM) {
+                (0.0, 0.0)
+            } else {
+                (hx, hy)
+            };
             let x = p.get(arm)[3] * 0.5 - 0.942_477_9 + hx.clamp(-1.396_263_4, 0.436_332_32);
             p.xrot(arm, x);
             p.yrot(
@@ -949,6 +960,12 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
     let (pos, sp) = (s.pos, s.speed / h.fly_speed_scale);
     p.xrot("right_arm", (pos * 0.6662 + PI).mcos() * 2.0 * sp * 0.5);
     p.xrot("left_arm", (pos * 0.6662).mcos() * 2.0 * sp * 0.5);
+    if super::old_looks::body(super::old_looks::WAVY_ARMS) {
+        p.xrot("right_arm", (pos * 0.6662 + PI).mcos() * 2.0 * sp);
+        p.zrot("right_arm", ((pos * 0.2312).mcos() + 1.0) * sp);
+        p.xrot("left_arm", (pos * 0.6662).mcos() * 2.0 * sp);
+        p.zrot("left_arm", ((pos * 0.2812).mcos() - 1.0) * sp);
+    }
     p.xrot("right_leg", (pos * 0.6662).mcos() * 1.4 * sp);
     p.xrot("left_leg", (pos * 0.6662 + PI).mcos() * 1.4 * sp);
     p.yrot("right_leg", 0.005);
@@ -1003,7 +1020,12 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
         } else {
             p.get("right_arm")[4] += body_y;
             p.get("left_arm")[4] += body_y;
-            p.get("left_arm")[3] += body_y;
+            let mirrored = super::old_looks::body(super::old_looks::MIRROR_SWING) && swing_left;
+            if mirrored {
+                p.get("right_arm")[3] -= body_y;
+            } else {
+                p.get("left_arm")[3] += body_y;
+            }
             if !h.no_blow {
                 // Ease.outQuart
                 let eased = 1.0 - (1.0 - swing).powi(4);
@@ -1012,7 +1034,7 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
                 let r = p.get(arm);
                 r[3] -= aa * 1.2 + bb;
                 r[4] += body_y * 2.0;
-                r[5] += (swing * PI).msin() * -0.4;
+                r[5] += (swing * PI).msin() * if mirrored { 0.4 } else { -0.4 };
             }
         }
     }
@@ -1502,6 +1524,10 @@ fn vanilla_setup(
             humanoid(p, s, &h);
             if player {
                 player_model_visibility(p, m.extra.hidden_model_parts, m.extra.spectator);
+                if m.slim && super::old_looks::body(super::old_looks::THIN_ARMS) {
+                    p.get("right_arm")[1] += 0.5;
+                    p.get("left_arm")[1] += 0.5;
+                }
             }
             if m.ai.aggressive && !bow {
                 // SkeletonModel melee pose.

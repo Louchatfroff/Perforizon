@@ -498,7 +498,11 @@ pub(in crate::gfx) fn space_words(split: u32, scene: &Traced<'_>) -> [u32; 12] {
         instances[0],
         instances[1],
         retained,
-        u32::from(scene.nether),
+        if crate::render_tweaks::no_shading() {
+            2
+        } else {
+            u32::from(scene.nether)
+        },
         a,
         b,
         c,

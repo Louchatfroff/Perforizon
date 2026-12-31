@@ -476,6 +476,7 @@ impl Game<'_> {
             entity_mirror: Default::default(),
             health: (20.0, 20, 5.0),
             exhaustion: None,
+            hides_hooked_bobber: false,
             own_synced: Default::default(),
             flash_on_set_health: false,
             hurt_feedback_tick: None,
@@ -768,6 +769,7 @@ impl Game<'_> {
             entity_mirror: Default::default(),
             health: (20.0, 20, 5.0),
             exhaustion: None,
+            hides_hooked_bobber: false,
             own_synced: Default::default(),
             flash_on_set_health: false,
             hurt_feedback_tick: None,
@@ -1071,6 +1073,9 @@ impl Game<'_> {
                     bug_report: details.bug_report,
                 },
             ),
+            None if self.settings.extras.pvp.ported.title_after_server != 0 => {
+                horizon_client::title::Mode::Main
+            }
             // `Minecraft.disconnectFromWorld`: a Realm's player goes back to
             // `new RealmsMainScreen(new TitleScreen())`, a server's to its list.
             None if realm => horizon_client::title::Mode::Realms(

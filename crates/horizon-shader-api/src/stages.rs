@@ -1648,7 +1648,9 @@ fn horizon_ray_entity_shade(t: horizon_RayTriangle, direction: vec3<f32>) -> f32
     let normal = select(n.xyz, -n.xyz, n.w < 0.0 && dot(n.xyz, direction) > 0.0);
     let l0 = normalize(vec3<f32>(0.2, 1.0, -0.7));
     let l1 = normalize(vec3<f32>(-0.2, select(1.0, -1.0, horizon_ray_space.nether != 0u), 0.7));
-    let shade = min(1.0, (max(0.0, dot(l0, normal)) + max(0.0, dot(l1, normal))) * 0.6 + 0.4);
+    let shade = select(
+        min(1.0, (max(0.0, dot(l0, normal)) + max(0.0, dot(l1, normal))) * 0.6 + 0.4),
+        1.0, horizon_ray_space.nether == 2u);
     return horizon_decode(vec3<f32>(shade)).x;
 }
 // An entity layer hit as `trace_layers` gives it: the texel and the vertices' colour, light and

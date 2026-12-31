@@ -166,7 +166,9 @@ impl Game<'_> {
         let snap_eye_height =
             cfg!(feature = "horizon-extras") && self.settings.extras.pvp.tweaks.sneak_snap;
         horizon_client::mobs::anim::set_legacy_crouch_pose(
-            cfg!(feature = "horizon-extras") && self.settings.extras.pvp.tweaks.legacy_crouch_pose,
+            cfg!(feature = "horizon-extras")
+                && (self.settings.extras.pvp.tweaks.legacy_crouch_pose
+                    || self.settings.extras.pvp.ported.sneak_version == 1),
         );
         let ported = &self.settings.extras.pvp.ported;
         horizon_client::mobs::old_looks::set(
@@ -175,6 +177,25 @@ impl Game<'_> {
             ported.old_block_arm != 0,
             ported.steady_bow_arms != 0,
         );
+        horizon_client::mobs::old_looks::set_third_places(ported.third_places());
+        horizon_client::mobs::old_looks::set_body(ported.body_looks());
+        if ported.dark_fog != 0
+            && let Some(p) = &self.player
+        {
+            let light = self.world.light(
+                p.position.x.floor() as i32,
+                p.position.y.floor() as i32,
+                p.position.z.floor() as i32,
+            );
+            let brightness = horizon_client::screen_effects::lightmap_brightness(
+                self.dimension_type().ambient_light,
+                (light >> 4).max(light & 15),
+            );
+            let range = (self.terrain_distance() as f32 / 32.0).min(1.0);
+            let target = brightness + (1.0 - brightness) * range;
+            let shade = self.pvp.fog_shade[1];
+            self.pvp.fog_shade = [shade, shade + 0.1 * (target - shade)];
+        }
         // A server's spectator camera on another entity: its eye height,
         // and its own field-of-view modifier when it is a player (vanilla's
         // `AbstractClientPlayer` branch), else 1; the zoom extra still
@@ -213,7 +234,7 @@ impl Game<'_> {
             let target = player.map_or(1.0, |player| {
                 field_of_view_modifier(&player, first_person, effect)
             });
-            self.view.tick_with_eye_height(
+            self.tick_view(
                 Some(e.eye_height),
                 self.zoomed_fov_target(target),
                 snap_eye_height,
@@ -227,7 +248,23 @@ impl Game<'_> {
                 p.dimensions.eye_height
             }
         });
-        self.view.tick_with_eye_height(eye, target, snap_eye_height);
+        self.tick_view(eye, target, snap_eye_height);
+    }
+    fn tick_view(&mut self, eye: Option<f32>, target_fov_modifier: f32, snap: bool) {
+        let ported = &self.settings.extras.pvp.ported;
+        let (version, long_rise) = (ported.sneak_version, ported.long_rise != 0);
+        let snap = snap || version == 2;
+        self.view
+            .tick_with_eye_height(eye, target_fov_modifier, snap);
+        let Some(eye) = eye.filter(|_| !snap) else {
+            return;
+        };
+        let risen = self.view.eye_height - self.view.eye_height_old;
+        if version == 1 && risen < 0.0 {
+            self.view.eye_height = eye;
+        } else if long_rise && risen > 0.0 {
+            self.view.eye_height += risen * 0.2;
+        }
     }
     /// The player's `deathTime` while dead or dying: whole ticks counted by
     /// `LivingEntity.tickDeath`, so `deathTime + partialTicks` in
@@ -350,6 +387,13 @@ impl Game<'_> {
             hurt_dir: p.health.hurt_dir,
             death_time: self.death_time().map(|t| t as f32 + partial),
         };
+        let ported = &self.settings.extras.pvp.ported;
+        if ported.hurt_tilt != 0 {
+            hurt.hurt_dir = 0.0;
+        }
+        if ported.late_hurt_tilt != 0 && hurt.hurt_time > (hurt.hurt_duration - 1) as f32 {
+            hurt.hurt_time = 0.0;
+        }
         let vanilla_strength = self.settings.file.double("damageTiltStrength");
         let mut strength = vanilla_strength;
         let mut canceled = false;
@@ -379,8 +423,16 @@ impl Game<'_> {
                 self.avatar.interpolated_bob(partial),
             )),
         };
-        glam::Mat4::from_cols_array(&bob_matrix(&state, strength, self.settings.view_bobbing).m)
-            * self.native_shake_matrix(partial)
+        let bob = glam::Mat4::from_cols_array(
+            &bob_matrix(&state, strength, self.settings.view_bobbing).m,
+        );
+        let bob = if ported.fall_tilt != 0 && self.settings.view_bobbing {
+            let [before, now] = self.pvp.fall_tilt;
+            bob * glam::Mat4::from_rotation_x((before + (now - before) * partial).to_radians())
+        } else {
+            bob
+        };
+        bob * self.native_shake_matrix(partial)
     }
     /// `AbstractClientPlayer.tick` and `aiStep` (`ClientAvatarState.tick`,
     /// `updateBob`), `rideTick`'s `resetBob` and `LocalPlayer.move`'s walked
@@ -398,6 +450,17 @@ impl Game<'_> {
             (p.position.z - start[2]) as f32,
         );
         self.avatar.tick(start);
+        let ported = &self.settings.extras.pvp.ported;
+        if ported.old_cape != 0 {
+            let to = [p.position.x, p.position.y, p.position.z];
+            self.avatar.follow(start, to);
+        }
+        if ported.fall_tilt != 0 {
+            let tilt = self.pvp.fall_tilt[1];
+            let resting = p.ground.on_ground || !alive;
+            let next = horizon_client::mobs::old_looks::fall_tilt(tilt, resting, p.velocity.y);
+            self.pvp.fall_tilt = [tilt, next];
+        }
         self.avatar
             .update_bob(ground && alive && !swimming, velocity);
         if riding {

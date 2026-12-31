@@ -2825,13 +2825,17 @@ impl Game<'_> {
         camera: glam::DVec3,
         alpha: f64,
     ) -> impl FnMut(&ThrownPotion, &mut Vec<Vertex>) + '_ {
-        let orientation = glam::Mat4::from_quat(self.camera_orientation());
+        let mut orientation = glam::Mat4::from_quat(self.camera_orientation());
+        let early = self.settings.extras.pvp.ported.thrown_early != 0;
+        if let Some(moved) = self.settings.extras.pvp.ported.thrown() {
+            orientation *= horizon_client::old_item_places::legacy_transform(&moved);
+        }
         move |t, out| {
             let previous = glam::DVec3::new(t.previous.x, t.previous.y, t.previous.z);
             let position = glam::DVec3::new(t.position.x, t.position.y, t.position.z);
             // ThrowableProjectile.shouldRenderAtSqrDistance: hidden for its
             // first two ticks within 3.5 blocks (not in the thrower's face).
-            if t.age < 2 && position.distance_squared(camera) < 12.25 {
+            if !early && t.age < 2 && position.distance_squared(camera) < 12.25 {
                 return;
             }
             if !self.standing_entity_in_view(
@@ -3389,14 +3393,24 @@ impl Game<'_> {
         space: &inventory_effects::EffectsSpace,
         layout: &inventory_effects::EffectsLayout,
     ) -> Vec<inventory_effects::EffectPanel<'_>> {
-        inventory_effects::panels(
+        let mut panels = inventory_effects::panels(
             space,
             layout,
             &self.potions.effects.list,
             self.clock.rate(),
             &|key| self.pack.names.display_get(key),
             &|text| self.gui.atlas.font.width(text).ceil() as i32,
-        )
+        );
+        let old = self.settings.extras.pvp.ported.old_effects;
+        if old != 0 {
+            for panel in &mut panels {
+                panel.width = if layout.compact { 32 } else { 120 };
+                if old == 1 && space.available() >= 120 {
+                    panel.x = space.origin[0] - 124;
+                }
+            }
+        }
+        panels
     }
     /// Vanilla's layout, as `native_screen_render_inventory_mob_effects`
     /// leaves it, for the panels and their exclusion rect. No fire with no

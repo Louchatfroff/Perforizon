@@ -9,9 +9,11 @@ pub use horizon_hooks::look::Frame;
 use horizon_hooks::look::Look;
 
 mod assist;
+mod particle_types;
 mod ported;
 pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
-pub use ported::{Held, Ported};
+pub use particle_types::ParticleTypes;
+pub use ported::{Eat, Held, Moved, Places, Ported};
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
@@ -537,7 +539,11 @@ impl Pvp {
         look.mute_attack_sounds = c.legacy && c.sounds;
         look.hide_attack_particles = c.legacy;
         look.frame.outline = self.outline.stroke();
-        look.frame.hurt_texel = self.hit.texel();
+        look.frame.hurt_texel = if self.hit.custom {
+            self.hit.texel()
+        } else {
+            self.ported.hurt_texel()
+        };
         look.frame.glint = t.glint_texel();
         look.shield_size = t.shield_size;
         look.totem_scale = if self.assist.hide_totem {
@@ -847,6 +853,7 @@ pub struct Pvp {
     pub combat: Combat,
     pub assist: Assist,
     pub ported: Ported,
+    pub particle_types: ParticleTypes,
 }
 /// The HUD editor key's name for the controls (`Extras::set_key`).
 pub const HUD_EDITOR_KEY: &str = "horizon.hud_editor";
@@ -866,6 +873,7 @@ impl Default for Pvp {
             combat: Combat::default(),
             assist: Assist::default(),
             ported: Ported::default(),
+            particle_types: ParticleTypes::default(),
         }
     }
 }
@@ -891,7 +899,7 @@ impl Pvp {
             }
             return true;
         }
-        if self.ported.parse(key, value) {
+        if self.ported.parse(key, value) || self.particle_types.parse(key, value) {
             return true;
         }
         match key {
@@ -1162,6 +1170,20 @@ impl Pvp {
             c.indicator, c.sounds, c.rules
         );
         self.ported.serialize(out);
+        self.particle_types.serialize(out);
+    }
+
+    pub fn particles(&self) -> Option<crate::particles::tuning::Tuning> {
+        use crate::particles::tuning::Tuning;
+        let tuning = self.ported.particles();
+        let Some(types) = self.particle_types.tunes.clone() else {
+            return tuning;
+        };
+        Some(Tuning {
+            types: Some(types),
+            replace_colour: self.ported.particle_replace_colour != 0,
+            ..tuning.unwrap_or(Tuning::NEUTRAL)
+        })
     }
 }
 
@@ -1409,6 +1431,10 @@ opts! {
         "The colour of a world border that shrinks. Off is vanilla's red.";
     BorderShrinkingOpacity, "border_shrinking_opacity", "Border opacity, shrinking",
         "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
+    FireHeight, "fire_height", "Block fire height",
+        "Flames on blocks are cut at this height of a block, 50% at least. 100% is vanilla's. The world is drawn again when you change it.";
+    NoShading, "no_shading", "No shading",
+        "All sides of blocks, fluids, entities and clouds have the same brightness. Light and shadow in corners stay.";
     ParticleShield, "particle_shield", "Particle shield",
         "Particles closer to your eyes than this many blocks are not drawn. 0 is vanilla's.";
     ParticleBright, "particle_bright", "Bright particles",
@@ -1416,11 +1442,13 @@ opts! {
     ParticleReplaceColour, "particle_replace_colour", "Replace particle colours",
         "The colours below replace the particle's own colour instead of tinting it.";
     HideOwnPotions, "hide_own_potions", "Hide my potion particles",
-        "In first person, the particles of your own effects are not drawn. Other players still see them.";
+        "In first person, the particles of your own effects are not drawn, nor those of totems and hits on you. Other players still see them.";
     HideRunningParticles, "hide_running_particles", "Hide running particles",
         "The block particles under sprinting players and mobs are not drawn.";
     HideLandingParticles, "hide_landing_particles", "Hide landing particles",
         "The block particles of a hard landing are not drawn.";
+    RunningParticlesOf, "running_particles_of", "Hide running particles of",
+        "With visible ones only, invisible runners keep their particles, as in vanilla.";
     AlwaysCritical, "always_critical", "Always show critical particles",
         "Your hits show critical particles, critical or not. They then no longer tell you if a hit was critical.";
     AlwaysEnchanted, "always_enchanted", "Always show enchanted hit particles",
@@ -1475,6 +1503,24 @@ opts! {
         "A tint on all other particles. Off is vanilla's.";
     OtherFade, "other_particle_fade", "Other particles: fade from",
         "From this part of their life, all other particles fade out. 100% is vanilla's.";
+    TypePicked, "type_picked", "Particle type",
+        "The options below change this type only. They add to the options of its group.";
+    TypeHide, "type_hide", "Hide this type",
+        "Particles of this type are not added.";
+    TypeAmount, "type_amount", "Amount",
+        "How many particles of this type there are. Block particles stop at 100%.";
+    TypeSize, "type_size", "Size",
+        "The size of this type. Block particles stop at 100%.";
+    TypeColour, "type_colour", "Colour",
+        "Off keeps the colour of the group, or vanilla's.";
+    TypeReplace, "type_replace", "Colour mode",
+        "Tint multiplies the colour of the particle. Replace puts your colour in its place.";
+    TypeOpacity, "type_opacity", "Opacity",
+        "How opaque this type is. 100% is vanilla's.";
+    TypeBlend, "type_blend", "Blend mode",
+        "How this type mixes with the picture behind it. Block particles stay normal.";
+    TypeFade, "type_fade", "Fade from",
+        "From this part of its life, this type fades out. 100% is vanilla's.";
     HeldSize, "held_size", "Held item size",
         "The size of the item in your hand, in first person. 100% is vanilla's.";
     HeldSide, "held_side", "Held item position, sideways",
@@ -1517,6 +1563,264 @@ opts! {
         "In third person, the arm that blocks with an item other than a shield has its old pose.";
     SteadyBowArms, "steady_bow_arms", "Steady bow arms",
         "In third person, the arms that draw a bow follow the head only: they do not sway, swing or lower.";
+    OldItemPlace, "old_item_place", "Old item position",
+        "In first person, flat items, bows and swords that block have their 1.7 position. A resource pack that sets its own position keeps it.";
+    LunarItems, "lunar_items", "Client item position",
+        "In first person, swords, potions, rods, bows and thin blocks have the position that Lunar Client gives them. It replaces the old item position.";
+    LunarBlock, "lunar_block", "Client sword block",
+        "In first person, a sword that blocks has the position that Lunar Client gives it.";
+    OldThinBlocks, "old_thin_blocks", "Old thin block position",
+        "Carpets, trapdoors, pressure plates, snow and daylight detectors have their old position in the hand.";
+    OldHeads, "old_heads", "Old head position",
+        "In first person, heads and skulls have their old position in the hand.";
+    RodVersion, "rod_version", "Fishing rod version",
+        "The position of the rod, its cast look and its line are those of this version.";
+    OldThirdPlace, "old_third_place", "Old item position in third person",
+        "Held items have their 1.7 position on other players and on you.";
+    OldMobPlace, "old_mob_place", "Old item position on mobs",
+        "The old third person position is used for mobs too.";
+    SwordBlockSide, "sword_block_side", "Sword block: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    SwordBlockHeight, "sword_block_height", "Sword block: height",
+        "Up, in blocks. 0 is vanilla's.";
+    SwordBlockDepth, "sword_block_depth", "Sword block: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    SwordBlockPitch, "sword_block_pitch", "Sword block: tilt",
+        "In degrees. 0 is vanilla's.";
+    SwordBlockYaw, "sword_block_yaw", "Sword block: turn",
+        "In degrees. 0 is vanilla's.";
+    SwordBlockRoll, "sword_block_roll", "Sword block: roll",
+        "In degrees. 0 is vanilla's.";
+    SwordBlockSize, "sword_block_size", "Sword block: size",
+        "100% is vanilla's.";
+    EatSide, "eat_side", "Food and drink: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    EatHeight, "eat_height", "Food and drink: height",
+        "Up, in blocks. 0 is vanilla's.";
+    EatDepth, "eat_depth", "Food and drink: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    EatPitch, "eat_pitch", "Food and drink: tilt",
+        "In degrees. 0 is vanilla's.";
+    EatYaw, "eat_yaw", "Food and drink: turn",
+        "In degrees. 0 is vanilla's.";
+    EatRoll, "eat_roll", "Food and drink: roll",
+        "In degrees. 0 is vanilla's.";
+    EatSize, "eat_size", "Food and drink: size",
+        "100% is vanilla's.";
+    EatBob, "eat_bob", "Food and drink: up and down",
+        "How much the item moves while you eat or drink. 100% is vanilla's.";
+    EatSpeed, "eat_speed", "Food and drink: raise speed",
+        "How fast the item comes to the mouth. The time to eat does not change. 100% is vanilla's.";
+    EatBeside, "eat_beside", "Food and drink stay to the side",
+        "The item does not go to the middle of the screen.";
+    SwingSide, "swing_side", "Swing movement, sideways",
+        "How far the item moves to the side when you swing. 100% is vanilla's.";
+    SwingHeight, "swing_height", "Swing movement, height",
+        "How far the item moves up and down when you swing. 100% is vanilla's.";
+    SwingDepth, "swing_depth", "Swing movement, depth",
+        "How far the item moves forward when you swing. 100% is vanilla's.";
+    HandFollows, "hand_follows", "Empty hand follows the item settings",
+        "The size and the position of the held item apply to the empty hand too.";
+    EquipVersion, "equip_version", "Item switch animation",
+        "How the hand goes down and up when the held item changes.";
+    EquipSpeed, "equip_speed", "Item switch speed",
+        "How fast the hand goes down and up. 100% is vanilla's.";
+    EquipFull, "equip_full", "Hand stays up after a hit",
+        "The held item does not go down while the attack recharges.";
+    OldUseDip, "old_use_dip", "No hand drop when you use an item",
+        "The hand does not go down when you use an item, except on a block in Creative.";
+    BoatItems, "boat_items", "Items stay visible in a boat",
+        "Your hands do not go down while you row.";
+    AlwaysUseSwing, "always_use_swing", "Swing while you use an item, without a block",
+        "Your arm is drawn swinging while you hold attack and use an item, even if no block is in reach.";
+    OffHandUseSwing, "off_hand_use_swing", "Off hand swings too while you use an item",
+        "The swing during use is drawn for an item in your off hand too.";
+    HideThrowSwing, "hide_throw_swing", "No swing for thrown items and buckets",
+        "The swing is still sent. Only its picture is hidden on your screen.";
+    HideEntitySwing, "hide_entity_swing", "No swing when you use an entity",
+        "The swing is still sent. Only its picture is hidden on your screen.";
+    OneUse, "one_use", "Item use follows the use key",
+        "The held item stops its use movement as soon as you release the key or open a screen.";
+    Drops, "drops", "Dropped flat items",
+        "How flat items on the ground are drawn. Blocks do not change.";
+    DropsTilt, "drops_tilt", "Dropped flat items tilt to the camera",
+        "Items that face the camera also follow it up and down.";
+    FlatFrames, "flat_frames", "Flat items in item frames",
+        "Flat items in frames have no thickness.";
+    FlatNoGlint, "flat_no_glint", "No glint on flat items",
+        "Flat dropped items and flat framed items show no enchantment glint.";
+    DroppedSide, "dropped_side", "Dropped items: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    DroppedHeight, "dropped_height", "Dropped items: height",
+        "Up, in blocks. 0 is vanilla's.";
+    DroppedDepth, "dropped_depth", "Dropped items: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    DroppedPitch, "dropped_pitch", "Dropped items: tilt",
+        "In degrees. 0 is vanilla's.";
+    DroppedYaw, "dropped_yaw", "Dropped items: turn",
+        "In degrees. 0 is vanilla's.";
+    DroppedRoll, "dropped_roll", "Dropped items: roll",
+        "In degrees. 0 is vanilla's.";
+    DroppedSize, "dropped_size", "Dropped items: size",
+        "100% is vanilla's.";
+    ThrownSide, "thrown_side", "Thrown items: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    ThrownHeight, "thrown_height", "Thrown items: height",
+        "Up, in blocks. 0 is vanilla's.";
+    ThrownDepth, "thrown_depth", "Thrown items: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    ThrownPitch, "thrown_pitch", "Thrown items: tilt",
+        "In degrees. 0 is vanilla's.";
+    ThrownYaw, "thrown_yaw", "Thrown items: turn",
+        "In degrees. 0 is vanilla's.";
+    ThrownRoll, "thrown_roll", "Thrown items: roll",
+        "In degrees. 0 is vanilla's.";
+    ThrownSize, "thrown_size", "Thrown items: size",
+        "100% is vanilla's.";
+    FireballSide, "fireball_side", "Fireballs: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    FireballHeight, "fireball_height", "Fireballs: height",
+        "Up, in blocks. 0 is vanilla's.";
+    FireballDepth, "fireball_depth", "Fireballs: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    FireballPitch, "fireball_pitch", "Fireballs: tilt",
+        "In degrees. 0 is vanilla's.";
+    FireballYaw, "fireball_yaw", "Fireballs: turn",
+        "In degrees. 0 is vanilla's.";
+    FireballRoll, "fireball_roll", "Fireballs: roll",
+        "In degrees. 0 is vanilla's.";
+    FireballSize, "fireball_size", "Fireballs: size",
+        "100% is vanilla's.";
+    ThrownEarly, "thrown_early", "Thrown items show at once",
+        "Thrown potions near the camera are drawn from the first tick.";
+    EggSnow, "egg_snow", "Eggs break as snowballs",
+        "A broken egg shows snowball particles.";
+    PickupFeet, "pickup_feet", "Items you pick up go to the feet",
+        "Items fly to the feet, not to the middle of the body.";
+    PickupHeight, "pickup_height", "Pick up height",
+        "Moves the end of the pick up movement, in blocks. 0 is vanilla's.";
+    NoPickup, "no_pickup", "No pick up animation",
+        "Items disappear at once when they are picked up.";
+    OldItemGlint, "old_item_glint", "Old glint speed in menus",
+        "The glint of items in menus moves as in 1.8.";
+    FullGlint, "full_glint", "Full glint speed and strength",
+        "The glint has its full speed and strength, whatever the accessibility settings say.";
+    PotionGlint, "potion_glint", "Glint on potions",
+        "Potions that have an effect show the enchantment glint, as before 1.19.4.";
+    OldDurability, "old_durability", "Old durability bar colours",
+        "The bar goes from green to red as in 1.8, on a dark background.";
+    OldRarity, "old_rarity", "Old rarity colours",
+        "Names of golden apples, end crystals, nether stars, elytra, dragon heads and tridents have their old colour.";
+    ThirdCrosshair, "third_crosshair", "Crosshair in third person",
+        "The crosshair stays in third person.";
+    CrosshairShift, "crosshair_shift", "Old crosshair position",
+        "The crosshair is one pixel lower and to the right, as in old versions.";
+    F3Crosshair, "f3_crosshair", "Crosshair with F3",
+        "The crosshair shown while the debug screen is open.";
+    F3NoBack, "f3_no_back", "No background behind F3 text",
+        "The text of the debug screen has no background.";
+    F3Shadow, "f3_shadow", "Shadow on F3 text",
+        "The text of the debug screen has a shadow.";
+    OldTab, "old_tab", "Player list style",
+        "The list shown while you hold the player list key.";
+    OldEffects, "old_effects", "Effects beside the inventory",
+        "Where and how wide the status effects are drawn.";
+    OldTooltip, "old_tooltip", "Old tooltip style",
+        "Tooltips have their old dark background and purple border.";
+    OldSlotHover, "old_slot_hover", "Old slot highlight",
+        "The slot under the cursor has a flat white highlight.";
+    OldButtonText, "old_button_text", "Old button text colours",
+        "The text of a button turns yellow under the cursor.";
+    ListEdges, "list_edges", "Shaded list edges",
+        "Lists in menus have a dark shade at the top and at the bottom.";
+    OldChatPlace, "old_chat_place", "Old chat position",
+        "The chat is 12 pixels lower.";
+    SneakVersion, "sneak_version", "Sneak movement of the camera",
+        "How the camera goes down and up when you sneak. 1.7 also uses the old crouch pose.";
+    LongRise, "long_rise", "Old rise after a sneak",
+        "The camera rises with the old movement. It has no effect with the 1.8 sneak movement.";
+    SneakFeet, "sneak_feet", "Feet stay on the ground",
+        "In third person, your body is not drawn lower than the ground when you sneak.";
+    FallTilt, "fall_tilt", "View tilts when you fall",
+        "With view bobbing, the view tilts while you go up or down in the air.";
+    HurtTilt, "hurt_tilt", "Old damage tilt",
+        "The view always tilts to the same side when you are hurt.";
+    LateHurtTilt, "late_hurt_tilt", "Damage tilt starts later",
+        "The damage tilt starts one tick later.";
+    HeadSnap, "head_snap", "Heads turn at once",
+        "The heads of other players and mobs turn without smooth movement.";
+    DeadLimbs, "dead_limbs", "Dead limbs keep moving",
+        "The arms and legs of a dead body finish their walk.";
+    ThinArmPlace, "thin_arm_place", "Old position of thin arms",
+        "Arms of 3 pixels are half a pixel lower.";
+    LockedBlockArm, "locked_block_arm", "Blocking arm ignores the head",
+        "The arm that blocks does not follow the head.";
+    WavyArms, "wavy_arms", "Wavy arms",
+        "Arms swing wide while walking, as in the first versions.";
+    MirrorSwing, "mirror_swing", "Left arm swings as the right one",
+        "A swing of the left arm is the mirror image of the right one.";
+    OldCape, "old_cape", "Old cape movement",
+        "The cape moves as in 1.12.";
+    CapeFreeLean, "cape_free_lean", "Cape without lean limit",
+        "The cape can rise above the back at high speed.";
+    CapeNoSwing, "cape_no_swing", "Cape does not turn with a swing",
+        "The cape does not turn with the body when the arm swings.";
+    CapeOnBack, "cape_on_back", "Cape stays on the back",
+        "The cape does not move out over a chestplate.";
+    CapeSneak, "cape_sneak", "Old cape position while sneaking",
+        "The cape is 2 pixels lower on a player who sneaks.";
+    RedCape, "red_cape", "Red cape when hurt",
+        "The cape turns red with its wearer.";
+    RedHand, "red_hand", "Red hand when hurt",
+        "Your empty hand turns red when you are hurt.";
+    HurtStyle, "hurt_style", "Old hurt colour",
+        "The red of hurt bodies. A custom hit colour has priority.";
+    VoidFog, "void_fog", "Fog near the void",
+        "Dark places near height 0 have thick fog and grey dust. No fog in creative or spectator mode, and none when Horizon's fog is off.";
+    OldVoidLevel, "old_void_level", "Void starts at height 0",
+        "The fog becomes black near height 0, not at the bottom of the world.";
+    DarkFog, "dark_fog", "Fog follows the light",
+        "The fog becomes darker where you stand in the dark.";
+    OldWaterFog, "old_water_fog", "Old water fog colour",
+        "Water fog is dark blue in all biomes. Respiration makes it lighter.";
+    OldWaterOverlay, "old_water_overlay", "Stronger water on the screen",
+        "The water texture on the screen is five times stronger.";
+    BlueVoid, "blue_void", "Blue sky below the horizon",
+        "A dark blue disc is below you when you are above the horizon.";
+    PlanarSky, "planar_sky", "Old sky fog",
+        "The fog of the sky follows the direction of the view.";
+    NearSky, "near_sky", "No sky at short distance",
+        "The sky is not drawn when the render distance is less than 4 chunks.";
+    LowClouds, "low_clouds", "Clouds at height 128",
+        "Clouds are at their old height.";
+    NearClouds, "near_clouds", "Clouds end with the terrain",
+        "Clouds disappear in the fog at the render distance.";
+    OldLightSides, "old_light_sides", "Old light on models",
+        "Models in the Nether and in screens get light from the same sides as in the Overworld.";
+    OldFlames, "old_flames", "Old flame size on players",
+        "The flames on a player do not change size with the pose.";
+    HighFlames, "high_flames", "Higher flames on your body",
+        "The flames on your own body are higher, as in the old versions.";
+    HideSleeper, "hide_sleeper", "Hide your body in bed",
+        "Your own model is not drawn while you sleep.";
+    UpsideDown, "upside_down", "Upside down models",
+        "Draws models as if their name were Dinnerbone. Hit zones do not change.";
+    OldCracks, "old_cracks", "Old cracks while you mine",
+        "Cracks on your block start one stage later. The mining time does not change.";
+    SmoothParticles, "smooth_particles", "Particle images on time",
+        "Particles change image between ticks.";
+    BlendPotions, "blend_potions", "Potion particles in one colour",
+        "The particles of all effects of a body have one mixed colour.";
+    HighStrike, "high_strike", "Centred strikethrough",
+        "The strikethrough line is half a pixel higher.";
+    QuietIndicator, "quiet_indicator", "No empty attack indicator",
+        "The attack indicator below the crosshair is hidden while its bar is empty.";
+    OldSplash, "old_splash", "Old splash text position",
+        "The yellow text of the title screen is nearer to the logo.";
+    TitleAfterServer, "title_after_server", "Title screen after a server",
+        "When you leave a server, the title screen opens, not the server list.";
+    ServerBobber, "server_bobber", "Let the server hide the bobber",
+        "A server that supports Overflow Animations can hide the bobber hooked on you in first person.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {
@@ -1642,7 +1946,7 @@ impl Opt {
     /// The switch this option belongs to.
     pub fn parent(self) -> Option<Opt> {
         use Opt::*;
-        if ported::kind(self).is_some() {
+        if ported::kind(self).is_some() || particle_types::has(self) {
             return None;
         }
         if Assist::default().get(self).is_some() {
@@ -1700,6 +2004,9 @@ impl Opt {
         if ported::kind(self).is_some() {
             return p.ported.switch(self);
         }
+        if particle_types::has(self) {
+            return p.particle_types.switch(self);
+        }
         Some(match self {
             Opt::HudItems => p.hud.items,
             Opt::HudToggles => p.hud.toggles,
@@ -1750,6 +2057,9 @@ impl Opt {
         let c = &p.crosshair;
         if ported::kind(self).is_some() {
             return p.ported.value(self);
+        }
+        if particle_types::has(self) {
+            return p.particle_types.value(self);
         }
         Some(match self {
             Opt::CrosshairShape => c.shape.label(),
@@ -1825,6 +2135,10 @@ impl Opt {
             return;
         }
         if p.ported.cycle(self, back) {
+            return;
+        }
+        if particle_types::has(self) {
+            p.particle_types.cycle(self, back);
             return;
         }
         let c = &mut p.crosshair;

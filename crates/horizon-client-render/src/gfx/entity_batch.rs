@@ -1,6 +1,7 @@
 //! Stable entity material grouping with renderer-owned, reusable CPU scratch.
 use super::Vertex;
 use super::native_entity::{EntityRuns, with_ray_layer};
+use super::particle_blend;
 use super::particle_expand::ParticleQuads;
 use super::rt::scene::GEOMETRIES;
 
@@ -37,6 +38,7 @@ pub const TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY: u32 = 44;
 /// packs' Polytone `additive_translucent`): fog tints its colour as vanilla's particle shader
 /// does, which the other additive geometry does not take.
 pub const ADDITIVE_PARTICLE_OVERLAY: u32 = 45;
+pub const BLENDED_PARTICLE_OVERLAY: u32 = 51;
 /// Sorted depth-writing translucent terrain-sheet model (`RenderTypes.TRANSLUCENT_MOVING_BLOCK`):
 /// alpha cutout 0.1, alpha blending, back-face culling, depth GreaterEqual with write, min LINEAR
 /// / mag NEAREST mipmapped sampler.
@@ -929,10 +931,12 @@ pub(super) fn additive_runs(
             let ka = (
                 a[0].layer & 0xffff == DRAGON_RAYS_OVERLAY,
                 a[0].layer & 0xffff == ADDITIVE_PARTICLE_OVERLAY,
+                particle_blend::mode(a[0].layer).is_some(),
             );
             let kb = (
                 b[0].layer & 0xffff == DRAGON_RAYS_OVERLAY,
                 b[0].layer & 0xffff == ADDITIVE_PARTICLE_OVERLAY,
+                particle_blend::mode(b[0].layer).is_some(),
             );
             ka == kb
         })
@@ -941,7 +945,8 @@ pub(super) fn additive_runs(
             let start = first;
             first += run.len() as u32;
             let is_particle = ov == ADDITIVE_PARTICLE_OVERLAY;
-            (is_particle == particles_only).then_some((start..first, ov == DRAGON_RAYS_OVERLAY))
+            (is_particle == particles_only && particle_blend::mode(ov).is_none())
+                .then_some((start..first, ov == DRAGON_RAYS_OVERLAY))
         })
 }
 
@@ -953,7 +958,11 @@ pub(super) fn has_additive_runs(additive: &[Vertex], particles_only: bool) -> bo
         .as_chunks::<4>()
         .0
         .iter()
-        .any(|q| (q[0].layer & 0xffff == ADDITIVE_PARTICLE_OVERLAY) == particles_only)
+        .any(|q| {
+            let particle = q[0].layer & 0xffff == ADDITIVE_PARTICLE_OVERLAY
+                || particle_blend::mode(q[0].layer).is_some();
+            particle == particles_only
+        })
 }
 
 /// Borrowed GPU resources for drawing classic additive runs without borrowing `Renderer::own_timing`.
@@ -963,6 +972,7 @@ pub(super) struct AdditiveTargets<'a> {
     pub(super) entity_buffer: &'a wgpu::Buffer,
     pub(super) additive_pipeline: &'a wgpu::RenderPipeline,
     pub(super) dragon_rays_pipeline: &'a wgpu::RenderPipeline,
+    pub(super) particle_blends: Option<&'a particle_blend::ParticleBlends>,
     pub(super) world_group: &'a wgpu::BindGroup,
 }
 
@@ -997,6 +1007,9 @@ impl<'a> AdditiveTargets<'a> {
                 (world_quads * 4) as i32,
                 0..1,
             );
+        }
+        if particles_only && let Some(blends) = self.particle_blends {
+            blends.draw(pass, additive, world_quads, particle_blend::Side::All);
         }
         pass.set_bind_group(0, self.world_group, &[]);
     }

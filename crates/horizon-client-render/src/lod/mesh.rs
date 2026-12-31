@@ -319,6 +319,7 @@ impl Mesher {
         let looks = self.looks;
         let fluid = styles.fluid != 0;
         let shade = match direction {
+            _ if crate::render_tweaks::no_shading() => 1.0,
             Direction::Up => 1.0,
             Direction::Down => 0.5,
             Direction::North | Direction::South => 0.8,

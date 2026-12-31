@@ -803,6 +803,7 @@ pub(super) struct Remote {
     /// The exhaustion `horizon:exhaustion_sync` last delivered. `None` until a
     /// Horizon server sends it, and on a vanilla server.
     pub(in crate::game) exhaustion: Option<f32>,
+    pub(in crate::game) hides_hooked_bobber: bool,
     pub(in crate::game) own_synced: OwnSynced,
     /// `LocalPlayer.flashOnSetHealth`: set by the first health the server
     /// sends; from then on a drop starts the hurt animation.

@@ -6317,6 +6317,10 @@ impl Mob {
         // player was before this tick's move), RemotePlayer.aiStep's
         // updateBob and rideTick's resetBob.
         e.avatar.tick([p.x, p.y, p.z]);
+        if old_looks::body(old_looks::OLD_CAPE) {
+            let to = self.position;
+            e.avatar.follow([p.x, p.y, p.z], [to.x, to.y, to.z]);
+        }
         if e.passenger {
             e.avatar.reset_bob();
         } else {

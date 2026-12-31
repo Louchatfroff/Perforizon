@@ -596,6 +596,7 @@ impl Game<'_> {
                 continue;
             };
             horizon_client::mobs::held::dress(mob, slot, !local_player, &mut stack);
+            let looks = horizon_client::mobs::old_looks::third_places();
             let mut owner = super::item_draw::owner_at(
                 [mob.position.x, mob.position.y, mob.position.z],
                 mob.body_yaw,
@@ -623,6 +624,12 @@ impl Game<'_> {
                 true => (Context::Head, 5),
                 false => horizon_client::mobs::held::context(mob.species(), left),
             };
+            let cast_stick = looks & horizon_client::old_item_places::THIRD_ROD != 0
+                && owner.fishing_cast_with_this_item
+                && &*stack.item == "minecraft:fishing_rod";
+            if cast_stick {
+                stack = ItemStack::new("minecraft:stick", 1);
+            }
             // `updateForLiving`: seeded by the entity id plus the context ordinal.
             let seed = mob.id as i32 + ordinal;
             let hand = if off_hand {
@@ -636,6 +643,20 @@ impl Game<'_> {
                     layer.foil = horizon_assets::item_model::FoilType::None;
                 }
             }
+            let t = if looks == 0 || spyglass_to_eye {
+                t
+            } else {
+                t * horizon_client::old_item_places::third_person(
+                    looks,
+                    if cast_stick {
+                        "minecraft:fishing_rod"
+                    } else {
+                        &stack.item
+                    },
+                    &state,
+                    horizon_client::mobs::held::holder(mob, left, off_hand, cast_stick),
+                )
+            };
             // A tinted item is drawn on the CPU, where its colours are multiplied.
             let tint = shown.tint_color(worn_hand);
             if lit
