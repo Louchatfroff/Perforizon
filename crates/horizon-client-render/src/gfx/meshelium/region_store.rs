@@ -128,6 +128,12 @@ impl<O: Copy + PartialEq> RegionStore<O> {
 
 
 
+    pub fn max_regions(&self) -> u32 {
+        self.max_regions
+    }
+
+
+
     pub fn grow_max_regions(&mut self, max_regions: u32) {
         self.max_regions = self.max_regions.max(max_regions);
     }
@@ -141,14 +147,6 @@ impl<O: Copy + PartialEq> RegionStore<O> {
         let id = self.ids.provide();
         self.ids.release(id);
         id < self.max_regions
-    }
-
-
-
-    pub fn is_occupied(&self, section: [i32; 3]) -> bool {
-        self.by_key
-            .get(&region_key(section))
-            .is_some_and(|region| region.owner_by_pos[pos_key(section)].is_some())
     }
 
 

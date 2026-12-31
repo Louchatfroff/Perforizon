@@ -13,7 +13,6 @@ pub mod fluid_records;
 mod greedy_area_tests;
 mod leaf_culling;
 mod lighting;
-pub mod meshlet;
 mod mod_geometry;
 mod mod_sprites;
 mod mod_tint;
@@ -28,6 +27,8 @@ mod sides;
 pub(crate) mod source_tests;
 mod water_merge;
 use crate::connected::{Pick, TileLayer};
+use crate::gfx::meshelium::section_encoder::EncodedSectionMesh;
+use crate::gfx::meshelium::vertex_codec::EncodedQuad;
 use crate::{
     assets::{Assets, RenderAssets},
     biome::{Biomes, GrassModifier},
@@ -431,7 +432,7 @@ mod section_mesh_tests {
     }
 
     #[test]
-    fn sort_solid_for_lod_matches_sort_solid_without_meshlets() {
+    fn sort_solid_for_lod_matches_sort_solid_without_meshelium_quads() {
         let quad = |positions: [[f32; 3]; 4], layer: u16, color: u32| {
             positions.map(|pos| TerrainVertex::tiled(pos, [0.0, 0.0], layer, color, 0xF0F0))
         };
@@ -520,10 +521,9 @@ mod section_mesh_tests {
         assert!(lod.packed.is_empty());
         assert!(!lod.packed_far);
         assert!(lod.solid_tints.is_empty());
-        assert!(lod.meshlets.is_empty());
-        assert_eq!(lod.meshlets.capacity(), 0);
+        assert!(lod.meshelium.is_empty() && lod.meshelium_mesh.is_none());
 
-        // Pre-populated stale meshlets, packed records, and tints are cleared.
+        // Pre-populated stale Meshelium quads, packed records, and tints are cleared.
         let mut recycled = SectionMesh {
             solid,
             translucent: expected.translucent.clone(),
@@ -531,12 +531,11 @@ mod section_mesh_tests {
             packed_far: true,
             narrow: true,
             solid_tints: vec![0xFF_FFFF; 3],
-            meshlets: meshlet::build_section_meshlets(&expected.sides, &expected.solid, &[]),
+            meshelium: vec![[1; 16]],
             ..Default::default()
         };
-        assert!(!recycled.meshlets.is_empty());
         recycled.sort_solid_for_lod();
-        assert!(recycled.meshlets.is_empty());
+        assert!(recycled.meshelium.is_empty());
         assert!(recycled.packed.is_empty());
         assert!(!recycled.packed_far && !recycled.narrow);
         assert!(recycled.solid_tints.is_empty());
@@ -660,9 +659,8 @@ pub struct SectionMesh {
     /// The translucent quads as records (`fluid_records`), where they are smaller.
     pub translucent_packed: Vec<[u32; 6]>,
     pub translucent_merged: u32,
-    /// Pre-built sub-section meshlets (`meshlet`) when hardware mesh shaders are enabled
-    /// (`meshlet::packing_meshlets()`), built on the meshing worker thread in `sort_solid`.
-    pub meshlets: Vec<meshlet::MeshletDesc>,
+    pub(crate) meshelium: Vec<EncodedQuad>,
+    pub(crate) meshelium_mesh: Option<EncodedSectionMesh>,
     /// The tint of each solid quad as the mesher multiplied it (`packed::UNKNOWN_TINT` where
     /// it does not say), for `packed`; dropped once that is made.
     pub(crate) solid_tints: Vec<u32>,
@@ -705,7 +703,8 @@ impl Default for SectionMesh {
             solid_looks: Vec::new(),
             translucent_looks: Vec::new(),
             packed: Vec::new(),
-            meshlets: Vec::new(),
+            meshelium: Vec::new(),
+            meshelium_mesh: None,
             packed_far: false,
             narrow: false,
             narrow_sourced: false,
@@ -827,7 +826,8 @@ impl SectionMesh {
         self.solid_looks.clear();
         self.translucent_looks.clear();
         self.packed.clear();
-        self.meshlets.clear();
+        self.meshelium.clear();
+        self.meshelium_mesh = None;
         self.packed_far = false;
         self.narrow = false;
         self.narrow_sourced = false;
@@ -854,7 +854,7 @@ impl SectionMesh {
                 * std::mem::size_of::<QuadLook>()
             + (self.packed.capacity() + self.translucent_packed.capacity())
                 * std::mem::size_of::<[u32; 6]>()
-            + self.meshlets.capacity() * std::mem::size_of::<meshlet::MeshletDesc>()
+            + self.meshelium.capacity() * std::mem::size_of::<EncodedQuad>()
             + self.solid_tints.capacity() * std::mem::size_of::<u32>()
             + self.solid_greedy.capacity() * std::mem::size_of::<[u8; 2]>()
             + self.block_entities.capacity() * std::mem::size_of::<([i32; 3], u32)>()
@@ -866,6 +866,7 @@ impl SectionMesh {
     /// Then lays them out compactly (`packed`) while the renderer reads that.
     pub fn sort_solid(&mut self) {
         self.solid_greedy.clear();
+        crate::gfx::meshelium::encode_section(self, self.merge || greedy_meshing());
         if (self.merge || greedy_meshing()) && packed::packing() && packed::greedy_decodable() {
             self.greedy_merge_solid_inner(narrow::narrowing());
         }
@@ -898,22 +899,7 @@ impl SectionMesh {
         }
         self.solid_tints.clear();
         self.solid_greedy.clear();
-        self.meshlets.clear();
-        let solid_bounds = if meshlet::packing_meshlets() && quads > 0 {
-            meshlet::build_section_meshlets_with_bounds(
-                &self.sides,
-                &self.solid,
-                &self.packed,
-                &mut self.meshlets,
-            )
-        } else {
-            None
-        };
-        self.bounds = match solid_bounds {
-            Some((min, max)) => Some(self.finish_bounds(min, max)),
-            None => self.compute_bounds(),
-        };
-        // After the meshlets, which read the 24-byte records.
+        self.bounds = self.compute_bounds();
         if narrow::narrowing() && !self.packed.is_empty() {
             let sources = if narrow::sourcing() {
                 &self.solid_sources[..]
@@ -937,22 +923,8 @@ impl SectionMesh {
         }
     }
 
-    /// Finishes section bounds by folding `translucent` vertices and `BOUNDS_PAD`
-    /// onto precomputed solid vertex extrema.
-    fn finish_bounds(&self, min: [f32; 3], max: [f32; 3]) -> [glam::Vec3; 2] {
-        let mut min = glam::Vec3::from(min);
-        let mut max = glam::Vec3::from(max);
-        for v in &self.translucent {
-            let p = glam::Vec3::from(v.pos);
-            min = min.min(p);
-            max = max.max(p);
-        }
-        let pad = glam::Vec3::splat(Self::BOUNDS_PAD);
-        [min - pad, max + pad]
-    }
-
     /// Sorts the solid quads by the side they face for far-terrain (LOD) tiles,
-    /// without building near-section compact records or sub-section meshlets:
+    /// without building near-section compact records or Meshelium quads:
     /// `Renderer::upload_lod` never registers LOD tiles in the mesh-shader
     /// section store, and `lod::packed::lay_out` lays out the far-terrain
     /// compact layout immediately after.
@@ -968,7 +940,8 @@ impl SectionMesh {
         );
         self.bounds = self.compute_bounds();
         self.packed.clear();
-        self.meshlets.clear();
+        self.meshelium.clear();
+        self.meshelium_mesh = None;
         self.packed_far = false;
         self.narrow = false;
         self.narrow_sourced = false;

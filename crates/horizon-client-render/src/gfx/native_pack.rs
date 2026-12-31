@@ -1069,7 +1069,6 @@ impl NativePack {
             // GPU culling doesn't list the sections `[displacement]`'s grid takes quads from.
             displacement: self.displacement.is_some(),
             material: self.material.is_some(),
-            mesh_terrain: self.material.as_ref().is_some_and(NativeMaterial::has_mesh),
             replaces_sky: self.sky.is_some(),
             hides_clouds: !self.vanilla_clouds,
             // `[sky]`'s sun, moon and stars are left out only where its stage draws its own.
@@ -2067,7 +2066,6 @@ reads = ["hits"]
             pbr: None,
             entity_maps: [None, None],
             looks: None,
-            mesh: None,
             indirect: true,
         }
     }
@@ -2988,7 +2986,6 @@ reads = ["hits"]
             pbr: None,
             entity_maps: [None, None],
             looks: None,
-            mesh: None,
             indirect: true,
         };
         let build = |entity: &str| {

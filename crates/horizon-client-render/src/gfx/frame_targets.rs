@@ -257,14 +257,14 @@ impl super::Renderer {
         });
         let encoder = frame.encoder.filter(|_| !lost);
         if encoder.is_none() {
-            // The dropped encoder's visibility block-table copies and staged meshlet uploads
+            // The dropped encoder's visibility block-table copies and mesh terrain's water orders
             // never ran on the GPU: invalidate both caches immediately in addition to flagging
             // `frame_lost` for `upload_again` on the next frame.
             if let Some(vis) = &mut self.visbuf {
                 vis.forget();
             }
             if let Some(mesh_terrain) = &mut self.mesh_terrain {
-                mesh_terrain.forget_uploads();
+                mesh_terrain.drawer.forget_uploads();
             }
             // Its quads' bits were to be cleared, and its buffers may be what failed.
             if let Some(quads) = &mut self.quad_cull {

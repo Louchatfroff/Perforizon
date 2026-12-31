@@ -1,10 +1,9 @@
 //! CPU-only regression tests verifying zero heap allocations in steady-state
-//! terrain and meshlet hot paths.
+//! terrain hot paths.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
-use horizon_client_render::mesher::meshlet::{self, MeshletDesc};
 use horizon_client_render::mesher::packed;
 use horizon_client_render::mesher::{OPAQUE_LAYER, Part, SectionMesh, Sides, TerrainVertex};
 
@@ -102,25 +101,6 @@ fn packed_layout_into_steady_state_zero_alloc() {
 }
 
 #[test]
-fn build_section_meshlets_into_steady_state_zero_alloc() {
-    let (solid, tints) = make_sample_quads(256);
-    let sides = Sides::unsorted(256);
-    let mut packed_records = Vec::new();
-    packed::layout_into(&solid, &tints, &mut packed_records);
-
-    let mut meshlets: Vec<MeshletDesc> = Vec::new();
-    // Warm up output capacity.
-    meshlet::build_section_meshlets_into(&sides, &solid, &packed_records, &mut meshlets);
-    assert!(!meshlets.is_empty());
-
-    assert_zero_allocs("mesher::meshlet::build_section_meshlets_into", || {
-        for _ in 0..16 {
-            meshlet::build_section_meshlets_into(&sides, &solid, &packed_records, &mut meshlets);
-        }
-    });
-}
-
-#[test]
 fn sides_visibility_traversal_zero_alloc() {
     let sides = Sides::unsorted(256);
     let mut total = 0u32;
@@ -138,14 +118,13 @@ fn sides_visibility_traversal_zero_alloc() {
 
 #[test]
 fn section_mesh_sort_solid_steady_state_zero_alloc() {
-    meshlet::pack_meshlets(true);
     let (template_solid, _) = make_sample_quads(192);
 
     let mut mesh = SectionMesh::default();
     mesh.solid.extend_from_slice(&template_solid);
     // Warm up SectionMesh buffers and thread-local SORT_SCRATCH.
     mesh.sort_solid();
-    assert!(!mesh.meshlets.is_empty());
+    assert!(mesh.sides.quads() > 0);
 
     assert_zero_allocs("mesher::SectionMesh::sort_solid", || {
         for _ in 0..8 {

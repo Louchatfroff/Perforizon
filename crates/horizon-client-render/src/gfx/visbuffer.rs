@@ -374,15 +374,6 @@ impl Visbuffer {
         self.fit_page_count(device, size, pages)
     }
 
-    /// Makes the IDs the world depth's `size`, and the block tables hold at least `pages`.
-    pub fn fit_pages(&mut self, device: &wgpu::Device, size: [u32; 2], pages: &[u32]) -> bool {
-        if self.no_room == Some(size) {
-            return false;
-        }
-        let count = pages.iter().map(|&p| p + 1).max().unwrap_or(1);
-        self.fit_page_count(device, size, count)
-    }
-
     /// Drops cached resolve bind groups and copied block-table generations when the world resets.
     pub fn clear(&mut self) {
         self.page_sync.clear();
@@ -581,7 +572,7 @@ impl Visbuffer {
     }
 
     /// Shades the visibility buffer IDs for `pages` into `target`.
-    pub fn resolve_pages(
+    fn resolve_pages(
         &mut self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
@@ -1067,7 +1058,7 @@ mod tests {
         queue.submit([setup.finish()]);
 
         let size = 64u32;
-        assert!(vis.fit_pages(&device, [size, size], &[0]));
+        assert!(vis.fit_page_count(&device, [size, size], 1));
         let color_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Visbuffer test color"),
             size: wgpu::Extent3d {

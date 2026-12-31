@@ -1,0 +1,706 @@
+// SPDX-License-Identifier: LGPL-3.0-only
+// Copyright (C) 2026 Ded811
+// Translated from Meshelium, https://github.com/ajz811/Meshelium
+// commit 8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7:
+//   common/src/main/java/com/deds/meshelium/vk/TerrainDrawer.java
+//   common/src/main/java/com/deds/meshelium/vk/TerrainDrawPipeline.java
+//   common/src/main/java/com/deds/meshelium/vk/MesheliumFrameLists.java
+
+use super::layouts::{
+    DirectPush, MODE_MASK, MODE_PHASE_A, MODE_PHASE_B, MesheliumScene, NO_GATE, NO_MASK, OccRegion,
+    TerrainPush, frustum_planes, gate_index,
+};
+use super::pipelines::TerrainPipelines;
+use super::region_store::{RegionSnapshot, pos_key};
+use super::shaders::{ARENA_BINDING, TASK_WG_SECTIONS, TRANS_QUADS};
+use super::terrain_occlusion::{READBACK_LAG, Stats, TerrainOcclusion, bind_group, storage};
+use super::terrain_residency::TerrainResidency;
+use crate::gfx::frame_targets;
+use crate::gfx::upload::Uploads;
+use glam::{DVec3, Mat4, Vec3, Vec4};
+
+
+
+const REGION_SIZE: Vec3 = Vec3::new(128.0, 64.0, 128.0);
+const MASK_BYTES: u64 = 32;
+const FIRST_FRAME_STAMP: u32 = 16;
+
+
+
+#[derive(Clone, Copy)]
+pub struct CameraState {
+    pub pos: DVec3,
+    pub eye: Vec3,
+    pub cull_matrix: Mat4,
+    pub view_proj: Mat4,
+    pub extent: [u32; 2],
+}
+
+
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CullKey {
+    epoch: u64,
+    pos: [u64; 3],
+    frustum: [u32; 16],
+    capacity: u32,
+}
+
+
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct SkipKey {
+    epoch: u64,
+    pos: [u64; 3],
+    frustum: [u32; 16],
+    view_proj: [u32; 16],
+    extent: [u32; 2],
+}
+
+
+
+struct Region {
+    origin: Vec3,
+    id: u32,
+    slot: Option<u32>,
+    groups: u32,
+}
+
+
+
+pub struct TerrainDrawer {
+    device: wgpu::Device,
+    pub residency: TerrainResidency,
+    plain: TerrainPipelines,
+    hdr: Option<TerrainPipelines>,
+    occlusion: TerrainOcclusion,
+    scene: wgpu::Buffer,
+    occ_list: wgpu::Buffer,
+    masks: wgpu::Buffer,
+    capacity: u32,
+    terrain_groups: [wgpu::BindGroup; 2],
+    buffers_epoch: u64,
+    frame_serial: u64,
+    occ_frame_stamp: u32,
+    occlusion_culled: bool,
+    cull_key: Option<CullKey>,
+    dispatched: Vec<Region>,
+    occ_entries: Vec<OccRegion>,
+    occ_rastered_regions: Vec<bool>,
+    region_masks: Vec<[u32; 8]>,
+    mask_entries: Vec<[u32; 8]>,
+    dispatch_signature: u64,
+    prev_occlusion_signature: u64,
+    skip_key: Option<SkipKey>,
+    skip_last_serial: u64,
+    phase_b_skipped: bool,
+    stats_frames: i64,
+    last_read_stats_frame: i64,
+    last_phase_b_stats_frame: i64,
+    last_dispatch_change_stats_frame: i64,
+    skip_input_change_stats_frame: i64,
+    drawn_sections: u32,
+    translucent: Vec<DirectPush>,
+}
+
+
+
+impl TerrainDrawer {
+    pub fn new(
+        device: &wgpu::Device,
+        group0: &wgpu::BindGroupLayout,
+        color_format: wgpu::TextureFormat,
+        plain_constants: &[(&str, f64)],
+        hdr_constants: Option<&[(&str, f64)]>,
+        residency: TerrainResidency,
+    ) -> Option<Self> {
+        let pipelines = |constants: &[(&str, f64)]| {
+            TerrainPipelines::new(
+                device,
+                group0,
+                color_format,
+                residency.arena_max_blocks(),
+                residency.arena_block_shift(),
+                constants,
+            )
+        };
+        let plain = pipelines(plain_constants);
+        let hdr = hdr_constants.map(pipelines);
+        let scene = frame_targets::buffer(
+            device,
+            "Meshelium scene",
+            size_of::<MesheliumScene>() as u64,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        )?;
+        let capacity = residency.dispatch_capacity();
+        let (occ_list, masks) = frame_lists(device, capacity)?;
+        let occlusion = TerrainOcclusion::create(
+            device,
+            residency.max_regions(),
+            &occ_list,
+            &scene,
+            residency.section_records(),
+        )?;
+        let terrain_groups = terrain_groups(device, &plain, &residency, &occlusion, &scene, &masks);
+        Some(Self {
+            device: device.clone(),
+            plain,
+            hdr,
+            occlusion,
+            scene,
+            occ_list,
+            masks,
+            capacity,
+            terrain_groups,
+            buffers_epoch: residency.buffers_epoch(),
+            residency,
+            frame_serial: 0,
+            occ_frame_stamp: FIRST_FRAME_STAMP,
+            occlusion_culled: false,
+            cull_key: None,
+            dispatched: Vec::new(),
+            occ_entries: Vec::new(),
+            occ_rastered_regions: Vec::new(),
+            region_masks: Vec::new(),
+            mask_entries: Vec::new(),
+            dispatch_signature: 0,
+            prev_occlusion_signature: 0,
+            skip_key: None,
+            skip_last_serial: 0,
+            phase_b_skipped: false,
+            stats_frames: 0,
+            last_read_stats_frame: -1,
+            last_phase_b_stats_frame: -1,
+            last_dispatch_change_stats_frame: 0,
+            skip_input_change_stats_frame: 0,
+            drawn_sections: 0,
+            translucent: Vec::new(),
+        })
+    }
+
+
+
+    pub fn take_residency(&mut self, from: &mut Self) {
+        std::mem::swap(&mut self.residency, &mut from.residency);
+        for drawer in [self, from] {
+            drawer.buffers_epoch = u64::MAX;
+            drawer.cull_key = None;
+            drawer.skip_key = None;
+        }
+    }
+
+
+
+    pub fn begin_frame(
+        &mut self,
+        uploads: &mut Uploads,
+        copies: &mut Option<wgpu::CommandEncoder>,
+        render_distance: u32,
+    ) -> bool {
+        self.frame_serial += 1;
+        self.occlusion_culled = false;
+        self.residency.ensure_render_distance(render_distance);
+        self.residency.pump(uploads, copies) && self.ensure_frame_lists()
+    }
+
+
+
+    fn ensure_frame_lists(&mut self) -> bool {
+        let capacity = self.residency.dispatch_capacity();
+        let max_regions = self.residency.max_regions();
+        if capacity == self.capacity
+            && max_regions == self.occlusion.max_regions()
+            && self.buffers_epoch == self.residency.buffers_epoch()
+        {
+            return true;
+        }
+        if capacity != self.capacity {
+            let Some((occ_list, masks)) = frame_lists(&self.device, capacity) else {
+                return false;
+            };
+            self.occ_list = occ_list;
+            self.masks = masks;
+            self.capacity = capacity;
+            self.cull_key = None;
+            self.buffers_epoch = u64::MAX;
+        }
+        if !self.occlusion.rebuild(
+            max_regions,
+            &self.occ_list,
+            &self.scene,
+            self.residency.section_records(),
+        ) {
+            return false;
+        }
+        self.terrain_groups = terrain_groups(
+            &self.device,
+            &self.plain,
+            &self.residency,
+            &self.occlusion,
+            &self.scene,
+            &self.masks,
+        );
+        self.buffers_epoch = self.residency.buffers_epoch();
+        self.last_dispatch_change_stats_frame = self.stats_frames;
+        true
+    }
+
+
+
+    pub fn draw_occlusion_culled(
+        &mut self,
+        uploads: &mut Uploads,
+        encoder: &mut wgpu::CommandEncoder,
+        camera: &CameraState,
+    ) {
+        self.occ_frame_stamp = self.occ_frame_stamp.wrapping_add(1);
+        let key = CullKey {
+            epoch: self.residency.draw_epoch(),
+            pos: camera.pos.to_array().map(f64::to_bits),
+            frustum: camera.cull_matrix.to_cols_array().map(f32::to_bits),
+            capacity: self.capacity,
+        };
+        let cached_cull_fresh = self.cull_key == Some(key);
+        if !cached_cull_fresh {
+            self.cull_regions(camera);
+            self.cull_key = Some(key);
+        }
+        if self.dispatch_signature != self.prev_occlusion_signature {
+            self.prev_occlusion_signature = self.dispatch_signature;
+            self.last_dispatch_change_stats_frame = self.stats_frames;
+        }
+        if self.dispatched.is_empty() {
+            self.drawn_sections = 0;
+            return;
+        }
+        if !cached_cull_fresh {
+            sort_regions_front_to_back(&mut self.dispatched);
+        }
+        self.pull_gpu_stats();
+        self.phase_b_skipped = self.phase_b_cpu_skip_decide(camera);
+        self.upload_scene(uploads, encoder, camera);
+        uploads.buffer(
+            encoder,
+            &self.occ_list,
+            0,
+            bytemuck::cast_slice(&self.occ_entries),
+        );
+        self.occlusion_culled = true;
+    }
+
+
+
+    fn cull_regions(&mut self, camera: &CameraState) {
+        let planes = frustum_planes(&camera.cull_matrix);
+        self.dispatched.clear();
+        self.occ_entries.clear();
+        self.occ_rastered_regions.clear();
+        self.occ_rastered_regions
+            .resize(self.residency.max_regions() as usize, false);
+        let mut signature = 0;
+        for region in self.residency.regions() {
+            let Some(origin) = visible_origin(region, camera.pos, &planes) else {
+                continue;
+            };
+            let slot = self.dispatched.len() as u32;
+            let slot = (slot < self.capacity).then_some(slot);
+            if slot.is_some() {
+                self.occ_rastered_regions[region.id as usize] = true;
+                self.occ_entries.push(OccRegion {
+                    origin: origin.extend(0.0).to_array(),
+                    region_id: region.id,
+                    section_count: region.count,
+                    occ_min: region.occ_min,
+                    occ_max: region.occ_max,
+                });
+            }
+            self.dispatched.push(Region {
+                origin,
+                id: region.id,
+                slot,
+                groups: region.count.div_ceil(TASK_WG_SECTIONS),
+            });
+            signature += region_signature(region.id);
+        }
+        self.dispatch_signature = signature;
+    }
+
+
+
+    pub fn begin_visible_sections(&mut self) {
+        self.region_masks.clear();
+        self.region_masks
+            .resize(self.residency.max_regions() as usize, [0; 8]);
+    }
+
+
+
+    pub fn mark_visible_section(&mut self, id: u32) {
+        if let Some((section, index)) = self.residency.resident_section(id) {
+            let pos_key = pos_key(section);
+            self.region_masks[(index >> 8) as usize][pos_key >> 5] |= 1 << (pos_key & 31);
+        }
+    }
+
+
+
+    pub fn draw_task_culled(
+        &mut self,
+        uploads: &mut Uploads,
+        encoder: &mut wgpu::CommandEncoder,
+        camera: &CameraState,
+    ) {
+        self.cull_key = None;
+        let planes = frustum_planes(&camera.cull_matrix);
+        self.dispatched.clear();
+        self.mask_entries.clear();
+        let mut visible_in = 0;
+        for region in self.residency.regions() {
+            let Some(origin) = visible_origin(region, camera.pos, &planes) else {
+                continue;
+            };
+            let slot = self.dispatched.len() as u32;
+            let slot = (slot < self.capacity).then_some(slot);
+            if slot.is_some() {
+                let mask = self.region_masks[region.id as usize];
+                let population: u32 = mask.iter().map(|word| word.count_ones()).sum();
+                if population == 0 {
+                    continue;
+                }
+                self.mask_entries.push(mask);
+                visible_in += population;
+            } else {
+                visible_in += region.count;
+            }
+            self.dispatched.push(Region {
+                origin,
+                id: region.id,
+                slot,
+                groups: region.count.div_ceil(TASK_WG_SECTIONS),
+            });
+        }
+        self.drawn_sections = visible_in;
+        if self.dispatched.is_empty() {
+            return;
+        }
+        sort_regions_front_to_back(&mut self.dispatched);
+        self.upload_scene(uploads, encoder, camera);
+        uploads.buffer(
+            encoder,
+            &self.masks,
+            0,
+            bytemuck::cast_slice(&self.mask_entries),
+        );
+    }
+
+
+
+    fn upload_scene(
+        &self,
+        uploads: &mut Uploads,
+        encoder: &mut wgpu::CommandEncoder,
+        camera: &CameraState,
+    ) {
+        let eye = camera.pos + camera.eye.as_dvec3();
+        let camera_chunk = (eye / 16.0).floor().as_ivec3().to_array();
+        let scene = MesheliumScene::new(camera.view_proj, camera_chunk, 0, 0, camera.extent);
+        uploads.buffer(encoder, &self.scene, 0, bytemuck::bytes_of(&scene));
+    }
+
+
+
+    pub fn occluding(&self) -> bool {
+        self.occlusion_culled
+    }
+
+
+
+    pub fn phase_b(&self) -> bool {
+        self.occlusion_culled && !self.phase_b_skipped
+    }
+
+
+
+    pub fn drawn_sections(&self) -> u32 {
+        self.drawn_sections
+    }
+
+
+
+    pub fn draw_calls(&self) -> usize {
+        let phases = 1 + usize::from(self.phase_b());
+        self.dispatched.len() * phases + 2 * usize::from(self.occlusion_culled)
+    }
+
+
+
+    pub fn record_phase_a(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        group0: &wgpu::BindGroup,
+        hdr: bool,
+    ) {
+        if self.occlusion_culled {
+            self.record_phase_draws(pass, group0, hdr, MODE_PHASE_A);
+        } else {
+            self.record_phase_draws(pass, group0, hdr, MODE_MASK);
+        }
+    }
+
+
+
+    pub fn record_phase_b(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        group0: &wgpu::BindGroup,
+        hdr: bool,
+    ) {
+        self.record_phase_draws(pass, group0, hdr, MODE_PHASE_B);
+    }
+
+
+
+    fn record_phase_draws(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        group0: &wgpu::BindGroup,
+        hdr: bool,
+        mode: u32,
+    ) {
+        if self.dispatched.is_empty() {
+            return;
+        }
+        pass.set_pipeline(&self.pipelines(hdr).task_cull);
+        pass.set_bind_group(0, group0, &[]);
+        pass.set_bind_group(1, self.terrain_group(), &[]);
+        for region in &self.dispatched {
+            let (vis_mode, mask_slot) = match (region.slot, mode) {
+                (Some(slot), MODE_MASK) => (MODE_MASK, slot),
+                (Some(_), _) => (mode, NO_MASK),
+                (None, MODE_PHASE_B) => continue,
+                (None, _) => (MODE_MASK, NO_MASK),
+            };
+            let push = TerrainPush {
+                origin_rel_camera: region.origin.to_array(),
+                region_index: region.id,
+                mask_slot,
+                vis_mode,
+                frame_stamp: self.occ_frame_stamp,
+                stats_flags: u32::from(self.occlusion_culled),
+            };
+            pass.set_immediates(0, bytemuck::bytes_of(&push));
+            pass.draw_mesh_tasks(region.groups, 1, 1);
+        }
+    }
+
+
+
+    pub fn record_region_raster(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let count = self.occ_entries.len() as u32;
+        self.occlusion
+            .record_region_raster(pass, count, self.occ_frame_stamp);
+    }
+
+
+
+    pub fn record_section_raster(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let count = self.occ_entries.len() as u32;
+        self.occlusion
+            .record_section_raster(pass, count, self.occ_frame_stamp);
+    }
+
+
+
+    pub fn record_stats_transfer(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        if self.occlusion_culled {
+            self.occlusion
+                .record_stats_transfer(encoder, self.stats_frames);
+            self.stats_frames += 1;
+        }
+    }
+
+
+
+    pub fn forget_uploads(&mut self) {
+        self.residency.forget_resorts();
+        self.occlusion.forget_readbacks();
+        self.cull_key = None;
+        self.skip_key = None;
+    }
+
+
+
+    fn pull_gpu_stats(&mut self) {
+        while self.last_read_stats_frame < self.stats_frames - READBACK_LAG {
+            let read_frame = self.last_read_stats_frame + 1;
+            match self.occlusion.read_stats(read_frame) {
+                Stats::Pending => return,
+                Stats::Missing => self.last_phase_b_stats_frame = read_frame,
+                Stats::Ready([masked, phase_a, phase_b, _]) => {
+                    self.drawn_sections = masked + phase_a + phase_b;
+                    if phase_b > 0 {
+                        self.last_phase_b_stats_frame = read_frame;
+                    }
+                }
+            }
+            self.last_read_stats_frame = read_frame;
+        }
+    }
+
+
+
+    fn phase_b_cpu_skip_decide(&mut self, camera: &CameraState) -> bool {
+        let key = SkipKey {
+            epoch: self.residency.draw_epoch(),
+            pos: camera.pos.to_array().map(f64::to_bits),
+            frustum: camera.cull_matrix.to_cols_array().map(f32::to_bits),
+            view_proj: camera.view_proj.to_cols_array().map(f32::to_bits),
+            extent: camera.extent,
+        };
+        let changed = self.skip_key != Some(key) || self.frame_serial != self.skip_last_serial + 1;
+        self.skip_last_serial = self.frame_serial;
+        self.skip_key = Some(key);
+        if changed {
+            self.skip_input_change_stats_frame = self.stats_frames;
+        }
+        let change = self
+            .skip_input_change_stats_frame
+            .max(self.last_dispatch_change_stats_frame);
+        self.last_read_stats_frame >= change + 2 && self.last_phase_b_stats_frame <= change
+    }
+
+
+
+    pub fn begin_translucent(&mut self) {
+        self.translucent.clear();
+    }
+
+
+
+    pub fn push_translucent(&mut self, id: u32, camera: DVec3) -> bool {
+        let Some(draw) = self.residency.translucent_draw(id) else {
+            return false;
+        };
+        let gate = draw
+            .global_section_index
+            .filter(|index| {
+                self.occlusion_culled && self.occ_rastered_regions[(index >> 8) as usize]
+            })
+            .map_or(NO_GATE, |index| {
+                gate_index(pos_key(draw.section) as u32, index)
+            });
+        let origin = DVec3::from_array(draw.section.map(|v| f64::from(v) * 16.0)) - camera;
+        self.translucent.push(DirectPush {
+            origin_rel_camera: origin.as_vec3().to_array(),
+            first_quad: draw.first_quad,
+            quad_count: draw.quad_count,
+            gate_index: gate,
+            frame_stamp: self.occ_frame_stamp,
+            pad: 0,
+        });
+        true
+    }
+
+
+
+    pub fn draw_translucent(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        group0: &wgpu::BindGroup,
+        hdr: bool,
+        draws: std::ops::Range<usize>,
+    ) {
+        pass.set_pipeline(&self.pipelines(hdr).translucent);
+        pass.set_bind_group(0, group0, &[]);
+        pass.set_bind_group(1, self.terrain_group(), &[]);
+        for push in &self.translucent[draws] {
+            pass.set_immediates(0, bytemuck::bytes_of(push));
+            pass.draw_mesh_tasks(push.quad_count.div_ceil(TRANS_QUADS), 1, 1);
+        }
+    }
+
+
+
+    fn pipelines(&self, hdr: bool) -> &TerrainPipelines {
+        self.hdr.as_ref().filter(|_| hdr).unwrap_or(&self.plain)
+    }
+
+
+
+    fn terrain_group(&self) -> &wgpu::BindGroup {
+        &self.terrain_groups[self.occ_frame_stamp as usize % 2]
+    }
+}
+
+
+
+fn visible_origin(region: &RegionSnapshot, camera: DVec3, planes: &[Vec4; 6]) -> Option<Vec3> {
+    if region.count == 0 {
+        return None;
+    }
+    let corner = DVec3::from_array(region.pos.map(f64::from)) * REGION_SIZE.as_dvec3();
+    let origin = (corner - camera).as_vec3();
+    planes
+        .iter()
+        .all(|plane| {
+            let normal = plane.truncate();
+            let far = Vec3::select(normal.cmpge(Vec3::ZERO), origin + REGION_SIZE, origin);
+            normal.dot(far) + plane.w >= 0.0
+        })
+        .then_some(origin)
+}
+
+
+
+fn region_signature(id: u32) -> u64 {
+    let id = u64::from(id);
+    (id + 1) * (2 * id + 31)
+}
+
+
+
+fn sort_regions_front_to_back(regions: &mut [Region]) {
+    regions.sort_unstable_by_key(|region| {
+        let center = region.origin + REGION_SIZE / 2.0;
+        (center.length_squared().to_bits(), region.id)
+    });
+}
+
+
+
+fn frame_lists(device: &wgpu::Device, capacity: u32) -> Option<(wgpu::Buffer, wgpu::Buffer)> {
+    let entries = u64::from(capacity);
+    Some((
+        storage(
+            device,
+            "Meshelium occlusion list",
+            entries * size_of::<OccRegion>() as u64,
+        )?,
+        storage(device, "Meshelium visibility masks", entries * MASK_BYTES)?,
+    ))
+}
+
+
+
+fn terrain_groups(
+    device: &wgpu::Device,
+    pipelines: &TerrainPipelines,
+    residency: &TerrainResidency,
+    occlusion: &TerrainOcclusion,
+    scene: &wgpu::Buffer,
+    masks: &wgpu::Buffer,
+) -> [wgpu::BindGroup; 2] {
+    let stamps = occlusion.stamps_buffers();
+    std::array::from_fn(|current| {
+        let mut buffers = vec![
+            (1, scene),
+            (7, residency.section_records()),
+            (8, masks),
+            (9, &stamps[1 - current]),
+            (10, &stamps[current]),
+            (11, occlusion.stats_buffer()),
+        ];
+        buffers.extend((ARENA_BINDING..).zip(residency.arena_blocks()));
+        bind_group(device, &pipelines.layout, &buffers)
+    })
+}

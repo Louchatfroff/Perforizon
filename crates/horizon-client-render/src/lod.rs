@@ -3623,8 +3623,8 @@ impl Lod {
                                 );
                                 // Sorts the quads by facing side without
                                 // building near-section compact records or
-                                // unused meshlets: `Renderer::upload_lod`
-                                // never consumes `mesh.meshlets`, and far-tile
+                                // unused Meshelium quads: `Renderer::upload_lod`
+                                // never consumes them, and far-tile
                                 // compact records (`lod::packed`) are laid out
                                 // immediately below.
                                 mesh.sort_solid_for_lod();
@@ -10764,7 +10764,7 @@ mod tests {
     }
 
     #[test]
-    fn lod_worker_sort_and_pack_matches_full_sort_solid_without_meshlets() {
+    fn lod_worker_sort_and_pack_matches_full_sort_solid_without_meshelium_quads() {
         use crate::mesher::{OPAQUE_LAYER, QuadLook, TerrainVertex};
         let quad = |positions: [[f32; 3]; 4], layer: u16, color: u32| {
             positions.map(|pos| TerrainVertex::tiled(pos, [0.0, 0.0], layer, color, 0xF0F0))
@@ -10841,8 +10841,7 @@ mod tests {
         assert_eq!(fast.packed, reference.packed);
         assert_eq!(fast.packed_far, reference.packed_far);
         assert_eq!(fast.solid_looks, reference.solid_looks);
-        assert!(fast.meshlets.is_empty());
-        assert_eq!(fast.meshlets.capacity(), 0);
+        assert!(fast.meshelium.is_empty() && fast.meshelium_mesh.is_none());
     }
 
     fn reference_summarize(chunk: &Chunk, kinds: &[u8]) -> [Column; 256] {

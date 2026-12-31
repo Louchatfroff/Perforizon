@@ -266,6 +266,10 @@ impl Renderer {
                 index_start * 4,
                 bytemuck::cast_slice(indices),
             );
+            if let (Some(terrain), Some(id)) = (&mut self.mesh_terrain, s.gpu_id) {
+                let residency = &mut terrain.drawer.residency;
+                residency.on_translucent_resort(&mut self.uploads, encoder, id, indices);
+            }
         }
     }
 }

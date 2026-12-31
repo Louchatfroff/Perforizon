@@ -15,7 +15,7 @@
 //! the buckets an eye can see are usually one or two runs of quads: one draw
 //! each. Axis-facing buckets (both opaque and cutout) are ordered from the
 //! outside toward the section interior by canonical plane, then by 2D Morton
-//! block-cell order within each plane so 64-quad meshlets form compact spatial
+//! block-cell order within each plane so runs of quads form compact spatial
 //! tiles while coplanar overlapping quads (including those crossing cell
 //! boundaries or using signed zero planes) keep their model order so overlays
 //! still draw over their base. The other bucket is ordered by 3D Morton

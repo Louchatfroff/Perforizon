@@ -51,8 +51,10 @@ TAA 0.16 to 0.18, SMAA 0.15 to 0.19, CMAA2 0.13 to 0.20.
 
 ## Mesh shaders
 
-Implemented (`HORIZON_MESH_SHADERS`, `meshShaders`) but 2 to 4 times slower than the classic path on the RTX 4060 Ti
-(forest 220 fps vs 998), so off by default. The auto-tune tests them and keeps them only if faster.
+The terrain backend `gfx::meshelium` is a translation of Meshelium (LGPL-3.0, see `THIRD_PARTY_NOTICES.md`). It replaces
+the earlier compute-sliced backend, which was 2 to 4 times slower than the classic path on the RTX 4060 Ti (forest
+220 fps vs 998). No game benchmark of the new backend exists yet, so it stays off by default. `HORIZON_MESH_SHADER=1`
+forces it. `HORIZON_MESH_SHADER=auto` measures it against the classic path and keeps it only if it is 5 % faster.
 
 ## Auto-tune
 

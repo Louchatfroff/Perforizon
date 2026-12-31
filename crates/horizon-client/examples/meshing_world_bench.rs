@@ -38,7 +38,7 @@ fn fnv(h: &mut u64, bytes: &[u8]) {
     }
 }
 
-/// Every output of a mesh (the `Debug` of the side ranges and meshlets, the
+/// Every output of a mesh (the `Debug` of the side ranges, the
 /// bytes of the arrays).
 fn hash_mesh(mesh: &SectionMesh) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
@@ -56,12 +56,11 @@ fn hash_mesh(mesh: &SectionMesh) -> u64 {
     slice!(mesh.solid_looks);
     slice!(mesh.translucent_looks);
     let rest = format!(
-        "{} {:?} {:?} {:?} {:?} {} {} {:?} {:?}",
+        "{} {:?} {:?} {:?} {} {} {:?} {:?}",
         mesh.visibility,
         mesh.block_entities,
         mesh.lights,
         mesh.sides,
-        mesh.meshlets,
         mesh.narrow,
         mesh.packed_far,
         mesh.bounds,

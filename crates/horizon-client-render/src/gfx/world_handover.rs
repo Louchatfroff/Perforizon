@@ -59,7 +59,7 @@ impl Renderer {
         crate::mesher::packed::pack_quads(self.packed_quads);
         crate::mesher::narrow::narrow_quads(self.narrow_quads);
         crate::lod::packed::far_narrow_quads(self.far_narrow_quads);
-        crate::mesher::meshlet::pack_meshlets(self.mesh_terrain.is_some());
+        super::meshelium::set_encoding(self.mesh_terrain.is_some());
     }
 
     /// Takes over the sections and far tiles `from` holds, with everything that names where
@@ -145,7 +145,7 @@ impl Renderer {
             flat.take_tables(old);
         }
         if let (Some(mesh), Some(old)) = (&mut self.mesh_terrain, &mut from.mesh_terrain) {
-            mesh.take_store(&self.device, old);
+            mesh.take_world(old);
         }
         true
     }

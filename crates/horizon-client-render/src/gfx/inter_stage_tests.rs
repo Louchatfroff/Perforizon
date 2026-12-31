@@ -196,21 +196,6 @@ fn composed() -> Vec<(&'static str, Vec<&'static str>, String)> {
             super::rt::scene::unpack_shader(),
         ),
         (
-            "terrain mesh shader",
-            vec!["terrain.wgsl", "terrain_mesh.wgsl"],
-            super::surface_setup::mesh_shader::shader(),
-        ),
-        (
-            "visibility buffer mesh shader",
-            vec!["terrain.wgsl", "terrain_mesh.wgsl", "terrain_vis_mesh.wgsl"],
-            super::surface_setup::mesh_shader::vis_shader(),
-        ),
-        (
-            "terrain mesh culling",
-            vec!["terrain_mesh_cull.wgsl"],
-            super::surface_setup::mesh_shader::cull_shader_with(Default::default()),
-        ),
-        (
             "frame interpolation",
             vec!["frame_gen/interpolation.wgsl"],
             super::world_warp::with_warp(include_str!("frame_gen/interpolation.wgsl")),
@@ -318,7 +303,6 @@ fn the_audit_parses_the_assembled_passes() {
     let shaders = composed();
     for (file, entry) in [
         ("mod_celestial.wgsl", "fs_celestial_layer"),
-        ("terrain_mesh_cull.wgsl", "cs_cull_meshlets_phase1"),
         ("frame_gen/interpolation.wgsl", "interpolate_pass"),
         ("frame_gen/motion.wgsl", "fs_motion"),
         ("world_post.wgsl", "fs_taa"),

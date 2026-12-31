@@ -98,6 +98,26 @@ pub fn vulkan_multi_draw_limit(adapter: &wgpu::Adapter) -> Option<u32> {
     Some(limits.max_draw_indirect_count)
 }
 
+/// The size of the largest device-local memory heap; `None` off Vulkan.
+#[cfg(not(target_vendor = "apple"))]
+pub fn vulkan_device_local_bytes(adapter: &wgpu::Adapter) -> Option<u64> {
+    use ash::vk;
+    use wgpu::hal::api::Vulkan;
+    // Safety: only read from here; dropped before wgpu takes the adapter back.
+    let hal = unsafe { adapter.as_hal::<Vulkan>() }?;
+    let instance = hal.shared_instance().raw_instance();
+    // Safety: the adapter's own physical device on its own instance.
+    let memory =
+        unsafe { instance.get_physical_device_memory_properties(hal.raw_physical_device()) };
+    memory.memory_heaps[..memory.memory_heap_count as usize]
+        .iter()
+        .filter(|heap| heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+        .map(|heap| heap.size)
+        .max()
+}
+
+
+
 /// wgpu's opt-in to its `EXPERIMENTAL_*` features, which the crates that forbid unsafe code
 /// can't give: hardware ray queries (`gfx/rt/query.rs`) and hardware mesh shaders
 /// (`gfx/mesh_shader.rs`), asked for only when the player turns them on.

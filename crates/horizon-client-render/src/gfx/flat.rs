@@ -666,20 +666,12 @@ impl Flat {
     ) -> Option<Self> {
         let vertex = wgpu::ShaderStages::VERTEX;
         let compute = wgpu::ShaderStages::COMPUTE;
-        let (vtm, vm) = if super::surface_setup::mesh_shader::on(device) {
-            (
-                vertex | wgpu::ShaderStages::TASK | wgpu::ShaderStages::MESH | compute,
-                vertex | wgpu::ShaderStages::MESH,
-            )
-        } else {
-            (vertex, vertex)
-        };
         let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Flat section draws"),
             entries: &[
-                storage(0, vtm, true),
-                storage(1, vtm, true),
-                storage(ARENA_BINDING, vm, true),
+                storage(0, vertex, true),
+                storage(1, vertex, true),
+                storage(ARENA_BINDING, vertex, true),
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

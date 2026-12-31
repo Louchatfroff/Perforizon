@@ -124,50 +124,6 @@ fn the_indirect_buffer_holds_the_pack_shadow_draws_at_their_place_as_instance_0(
     assert_eq!(indirect_upload(&mut draws, false, None, false), None);
 }
 
-#[test]
-fn mesh_vis_frame_disables_only_when_mesh_frame_has_lods() {
-    assert!(mesh_vis_frame_allowed(false, true));
-    assert!(mesh_vis_frame_allowed(false, false));
-    assert!(mesh_vis_frame_allowed(true, true));
-    assert!(!mesh_vis_frame_allowed(true, false));
-}
-
-#[test]
-fn mesh_lod_solid_ranges_and_indirect_upload_match_mesh_frame_layout() {
-    // Empty draws: no LOD solid range and no indirect upload.
-    assert_eq!(mesh_lod_solid_ranges(false, 0, 0, 0), (0..0, 0..0));
-    assert_eq!(mesh_lod_solid_ranges(true, 0, 0, 0), (0..0, 0..0));
-    let mut empty: [[u32; 5]; 0] = [];
-    assert_eq!(indirect_upload(&mut empty, false, None, true), None);
-
-    // Translucent-only mesh frame: LOD solid ranges stay empty while translucent draws upload.
-    let mut translucent_only = [[6, 1, 0, 12, 5]];
-    assert_eq!(mesh_lod_solid_ranges(false, 0, 0, 0), (0..0, 0..0));
-    assert_eq!(
-        indirect_upload(&mut translucent_only, false, None, true),
-        Some((0, 0..1))
-    );
-
-    // Mesh frame with 3 LOD solid draws (2 opaque, 1 cutout) followed by 1 translucent draw.
-    let listed = [
-        [6, 1, 0, 0, 10],
-        [12, 1, 0, 16, 11],
-        [6, 1, 0, 32, 12],
-        [6, 1, 6, 48, 12],
-    ];
-    let mut draws = listed;
-    assert_eq!(mesh_lod_solid_ranges(false, 3, 0, 3), (0..3, 0..0));
-    assert_eq!(mesh_lod_solid_ranges(true, 2, 2, 3), (0..2, 2..3));
-    assert_eq!(
-        indirect_upload(&mut draws, false, None, true),
-        Some((0, 0..4))
-    );
-    // Instance indices (`visible.len() + lod_i`) remain intact for `self.instances`.
-    assert_eq!(draws, listed);
-    assert_eq!(indirect_offset(0, 0), 0);
-    assert_eq!(indirect_offset(2, 0), 40);
-}
-
 /// On the GPU, a `shaders/` pack's shadow solid draws drawn indirectly
 /// (`SectionLists::draw_paged` over the arguments `indirect_upload` gives a flat frame) reach
 /// the vertices the flat list's call reaches, each draw's base vertex plus its quad's corner

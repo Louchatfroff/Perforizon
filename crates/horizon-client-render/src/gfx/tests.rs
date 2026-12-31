@@ -61,12 +61,11 @@ fn shaders_translate_to_hlsl_for_directx_12_and_glsl_for_opengl() {
             // The shared maths: it needs the file it is appended to. GPU culling's
             // occlusion test is appended to gpu_culling.wgsl, on Vulkan alone.
             continue;
-        } else if name == "rt_unpack.wgsl"
-            || name == "terrain_mesh.wgsl"
-            || name == "terrain_vis_mesh.wgsl"
-        {
-            // Appended to terrain.wgsl (`rt::scene`'s `Unpacker` and `mesh_shader`), on
-            // ray tracing or mesh-shader devices.
+        } else if name == "rt_unpack.wgsl" {
+            // Appended to terrain.wgsl (`rt::scene`'s `Unpacker`), on ray tracing devices.
+            continue;
+        } else if name.starts_with("meshelium_") {
+            // On mesh-shader devices alone; `meshelium::shaders` checks them.
             continue;
         } else if name == "terrain.wgsl" {
             sources.push((path, super::terrain_shader()));
@@ -84,9 +83,6 @@ fn shaders_translate_to_hlsl_for_directx_12_and_glsl_for_opengl() {
             || path.ends_with("frame_gen/motion.wgsl")
         {
             sources.push((path, super::world_warp::with_warp(&text)));
-        } else if name == "terrain_mesh_cull.wgsl" {
-            let shader = super::surface_setup::mesh_shader::cull_shader_with(Default::default());
-            sources.push((path, shader));
         } else if name == "hdr.wgsl" {
             sources.push((path, super::hdr::shader()));
         } else if name == "hdr_stats.wgsl" {

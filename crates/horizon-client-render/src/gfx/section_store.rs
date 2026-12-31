@@ -1,6 +1,8 @@
 //! The sections on the GPU: uploading, fading, compacting and releasing their meshes.
 
 use super::*;
+use meshelium::section_encoder::EncodedSectionMesh;
+use meshelium::vertex_codec::EncodedQuad;
 
 impl Renderer {
     pub fn has_section(&self, key: SectionKey) -> bool {
@@ -80,18 +82,6 @@ impl Renderer {
         if let Some(s) = section.as_mut().filter(|_| self.ray_looks) {
             s.ray_looks = [&mesh.solid_looks, &mesh.translucent_looks].map(|l| l[..].into());
         }
-        if let (Some(mesh_terrain), Some(s)) = (&mut self.mesh_terrain, section.as_ref())
-            && s.solid > 0
-        {
-            mesh_terrain.insert_section_mesh(
-                s.page,
-                s.solid_base(),
-                [key.0, key.1, key.2],
-                s.packed,
-                &s.sides,
-                mesh,
-            );
-        }
         let drawn = section.is_some() || facts.empty;
         if drawn {
             self.upload_retries.uploaded(key);
@@ -99,7 +89,8 @@ impl Renderer {
             let quads = ((mesh.solid.len() + mesh.translucent.len()) / 4) as u32;
             self.upload_retries.refused(key, Instant::now(), quads);
         }
-        self.after_mesh(key, &facts, section, fading);
+        let encoded = mesh.meshelium_mesh.map(|m| (m, &mesh.meshelium[..]));
+        self.after_mesh(key, &facts, section, fading, encoded);
         drawn
     }
     /// Puts the sections whose retry is due (`upload`) back in the mesh queue `dirty`
@@ -121,6 +112,7 @@ impl Renderer {
         mesh: &MeshFacts,
         section: Option<SectionGpu>,
         fading: Option<Instant>,
+        encoded: Option<(EncodedSectionMesh, &[EncodedQuad])>,
     ) {
         self.ray_mark(key);
         let section = section.map(|section| SectionGpu {
@@ -153,6 +145,33 @@ impl Renderer {
                     section.gpu_fading = decide_fade(&section, key, &mut gpu.fades, f);
                 }
                 section.gpu_id = Some(gpu.records.insert(section.record(key, mesh.bounds)));
+            }
+            if let Some(terrain) = &mut self.mesh_terrain
+                && (0..sections as i32).contains(&key.1)
+            {
+                let fading = terrain.fades.fade_ms.is_some_and(|fade_ms| {
+                    let f = FadeInputs {
+                        now: Instant::now(),
+                        fade_ms,
+                        uploaded: &self.section_uploaded,
+                        retiring: &self.lod_retiring,
+                    };
+                    decide_fade(&section, key, &mut terrain.fades, f)
+                });
+                section.gpu_id = encoded.and_then(|(encoded, quads)| {
+                    let bytes = std::mem::size_of_val(quads) as u64;
+                    self.uploaded_bytes += bytes;
+                    self.section_copy_bytes += bytes;
+                    terrain.drawer.residency.insert(
+                        &mut self.section_uploads,
+                        meshelium::copy_encoder(&self.device, &mut self.section_copies),
+                        [key.0, self.layout.min_y().div_euclid(16) + key.1, key.2],
+                        encoded,
+                        quads,
+                        fading,
+                    )
+                });
+                section.gpu_fading = fading || section.gpu_id.is_none();
             }
             let marked = section.listed(key, sections);
             self.sections
@@ -487,6 +506,38 @@ impl Renderer {
         };
         lists.draw(pass, indirect, base, first, count, pulled);
     }
+    pub(super) fn begin_mesh_frame(&mut self, fade_ms: u64, render_distance: u32) -> bool {
+        let Some(terrain) = &mut self.mesh_terrain else {
+            return false;
+        };
+        let fades = FadeInputs {
+            now: Instant::now(),
+            fade_ms,
+            uploaded: &self.section_uploaded,
+            retiring: &self.lod_retiring,
+        };
+        mark_fades(
+            &mut self.sections,
+            &mut terrain.drawer.residency,
+            &mut terrain.fades,
+            self.layout.sections(),
+            fades,
+        );
+        if self.mesh_oom_fallback_frames > 0 {
+            self.mesh_oom_fallback_frames -= 1;
+            return false;
+        }
+        let ready = terrain.drawer.begin_frame(
+            &mut self.section_uploads,
+            &mut self.section_copies,
+            render_distance,
+        );
+        if !ready {
+            log::warn!("Horizon renderer: no video memory for the mesh terrain tables, MDI draws");
+            self.mesh_oom_fallback_frames = 120;
+        }
+        ready
+    }
     pub(super) fn release_section(&mut self, key: SectionKey) {
         if let Some(s) = self.sections.remove(key) {
             self.release_mesh(s);
@@ -499,10 +550,8 @@ impl Renderer {
         if let (Some(gpu), Some(id)) = (&mut self.gpu_culling, s.gpu_id) {
             gpu.records.remove(id);
         }
-        if let Some(mesh_terrain) = &mut self.mesh_terrain
-            && s.solid > 0
-        {
-            mesh_terrain.store.remove_section(s.page, s.solid_base());
+        if let (Some(terrain), Some(id)) = (&mut self.mesh_terrain, s.gpu_id) {
+            terrain.drawer.residency.remove(id);
         }
         if let Some((page, start)) = s.sorted_indices {
             self.sorted_indices
@@ -574,20 +623,9 @@ impl Renderer {
             .map(|f| (f, &self.device, &mut self.section_uploads));
         // GPU culling's records move with the sections.
         let gpu = self.gpu_culling.as_mut().map(|g| &mut g.records);
-        let meshlets = self.mesh_terrain.as_mut().map(|m| &mut m.store);
         let split = self.translucent_arena.is_some();
         let (arena, part) = (&mut self.arena, Part::Section { split });
-        if !off_page::move_off_page_with_meshlets(
-            arena,
-            encoder,
-            flat,
-            gpu,
-            meshlets,
-            meshes,
-            page,
-            part,
-            &mut budget,
-        ) {
+        if !move_off_page(arena, encoder, flat, gpu, meshes, page, part, &mut budget) {
             // The other pages have no room after all.
             arena.reopen();
         }
@@ -991,7 +1029,8 @@ impl Renderer {
             vis.clear();
         }
         if let Some(mesh_terrain) = &mut self.mesh_terrain {
-            mesh_terrain.store.clear();
+            mesh_terrain.drawer.residency.clear();
+            mesh_terrain.fades.clear();
         }
         self.graveyard.add(self.sorted_indices.clear());
         self.shared_quads = None;
@@ -1249,7 +1288,6 @@ impl Renderer {
         );
         self.packed_quads = want;
         packed::pack_quads(want);
-        crate::mesher::meshlet::pack_meshlets(self.mesh_terrain.is_some());
         let laid_out = self.sections.values().any(|s| s.packed)
             || self.lods.values().any(|t| t.holds_packed());
         if !want && laid_out {
@@ -1392,6 +1430,9 @@ impl Renderer {
             if let Some(gpu) = &mut self.gpu_culling {
                 hold_fading(&mut self.sections, &mut gpu.records, key);
             }
+            if let Some(terrain) = &mut self.mesh_terrain {
+                hold_fading(&mut self.sections, &mut terrain.drawer.residency, key);
+            }
         }
     }
     /// Releases the sections that have faded out (`leave_section`).
@@ -1469,6 +1510,9 @@ impl Renderer {
                     if let Some(gpu) = &mut self.gpu_culling {
                         hold_fading(&mut self.sections, &mut gpu.records, key);
                     }
+                    if let Some(terrain) = &mut self.mesh_terrain {
+                        hold_fading(&mut self.sections, &mut terrain.drawer.residency, key);
+                    }
                 } else if !self.lods.is_empty() && self.sections.contains(key) {
                     // Far terrain draws the column: it fades out over it.
                     self.leave_section(key);
@@ -1522,8 +1566,8 @@ impl Renderer {
                 .remove_all(released.iter().filter_map(|s| s.gpu_id));
         }
         if let Some(mesh_terrain) = &mut self.mesh_terrain {
-            for s in released.iter().filter(|s| s.solid > 0) {
-                mesh_terrain.store.remove_section(s.page, s.solid_base());
+            for id in released.iter().filter_map(|s| s.gpu_id) {
+                mesh_terrain.drawer.residency.remove(id);
             }
         }
         self.sorted_indices

@@ -31,7 +31,6 @@ pub struct TerrainArena<B> {
     block_shift: u32,
     max_blocks: usize,
     live_quads: u64,
-    live_allocations: u32,
     pending_free_list: Vec<u32>,
     pending_free_set: HashSet<u32>,
     pending_quads: u64,
@@ -59,7 +58,6 @@ impl<B> TerrainArena<B> {
             block_shift: block_quads.trailing_zeros(),
             max_blocks,
             live_quads: 0,
-            live_allocations: 0,
             pending_free_list: Vec::new(),
             pending_free_set: HashSet::new(),
             pending_quads: 0,
@@ -96,7 +94,6 @@ impl<B> TerrainArena<B> {
         for (b, block) in self.blocks.iter_mut().enumerate() {
             if let Some(local) = block.segments.alloc(quad_count) {
                 self.live_quads += u64::from(quad_count);
-                self.live_allocations += 1;
                 return Some(((b as u64) << self.block_shift | local) as u32);
             }
         }
@@ -134,7 +131,6 @@ impl<B> TerrainArena<B> {
         self.pending_free_list.push(addr);
         self.pending_quads += size;
         self.live_quads -= size;
-        self.live_allocations -= 1;
     }
 
 
@@ -292,26 +288,8 @@ impl<B> TerrainArena<B> {
 
 
 
-    pub fn live_allocation_count(&self) -> u32 {
-        self.live_allocations
-    }
-
-
-
-    pub fn pending_free_count(&self) -> usize {
-        self.pending_free_list.len()
-    }
-
-
-
     pub fn pending_quads(&self) -> u64 {
         self.pending_quads
-    }
-
-
-
-    pub fn quad_extent(&self) -> u64 {
-        self.blocks.iter().map(|block| block.segments.size()).sum()
     }
 
 
@@ -323,19 +301,6 @@ impl<B> TerrainArena<B> {
             .take_while(|block| block.segments.size() == 0)
             .count()
     }
-
-
-
-    pub fn drop_top_block(&mut self) -> B {
-        assert!(self.empty_top_blocks() > 0, "the top block is not empty");
-        self.blocks.remove(self.blocks.len() - 1).backing
-    }
-
-
-
-    pub fn fragmentation(&self) -> f32 {
-        ((self.live_quads * QUAD_BYTES) as f64 / self.memory_bytes() as f64) as f32
-    }
 }
 
 
@@ -344,12 +309,14 @@ pub fn permute_translucent_prefix(
     prefix: &mut [EncodedQuad],
     current_order: &[u32],
     new_order: &[u32],
+    slot_of_quad: &mut Vec<u32>,
     scratch: &mut Vec<EncodedQuad>,
 ) {
     let n = current_order.len();
     assert_eq!(new_order.len(), n, "order length mismatch");
     assert_eq!(prefix.len(), n, "prefix sized wrong for {n} quads");
-    let mut slot_of_quad = vec![u32::MAX; n];
+    slot_of_quad.clear();
+    slot_of_quad.resize(n, u32::MAX);
     for (slot, &quad) in current_order.iter().enumerate() {
         let entry = &mut slot_of_quad[quad as usize];
         assert_eq!(*entry, u32::MAX, "current_order is not a permutation");
@@ -406,8 +373,6 @@ mod tests {
         assert_eq!(arena.alloc_quads(15), Some(1));
         assert!(arena.append_block(1024, |_| Some(())));
         assert_eq!(arena.empty_top_blocks(), 1);
-        arena.drop_top_block();
-        assert_eq!(arena.empty_top_blocks(), 0);
     }
 
 
@@ -426,7 +391,13 @@ mod tests {
     #[test]
     fn prefix_follows_the_new_order() {
         let mut prefix = [[20; 16], [0; 16], [10; 16]];
-        permute_translucent_prefix(&mut prefix, &[2, 0, 1], &[0, 1, 2], &mut Vec::new());
+        permute_translucent_prefix(
+            &mut prefix,
+            &[2, 0, 1],
+            &[0, 1, 2],
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
         assert_eq!(prefix.map(|q| q[0]), [0, 10, 20]);
     }
 }

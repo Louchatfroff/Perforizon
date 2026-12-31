@@ -13,8 +13,11 @@ use super::region_store::{RegionSnapshot, RegionStore, TerrainGpuHost, pos_key};
 use super::section_encoder::encode_into;
 use super::shaders::ARENA_BINDING;
 use super::terrain_arena::TerrainArena;
-use super::{greedy_mesher, shaders};
+use super::terrain_drawer::CameraState;
+use super::{MeshTerrain, copy_encoder, greedy_mesher, shaders};
+use crate::gfx::surface_setup::mesh_autotune::MeshTuneConfig;
 use crate::gfx::test_gpu;
+use crate::gfx::upload::Uploads;
 use crate::mesher::{OPAQUE_LAYER, TerrainVertex};
 use bytemuck::Zeroable;
 use wgpu::util::DeviceExt;
@@ -204,6 +207,72 @@ fn map(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u32> {
 
 
 
+fn view() -> (glam::Mat4, glam::Mat4) {
+    (
+        crate::gfx::world_projection(90.0, 1.0, 256.0),
+        glam::Mat4::look_at_rh(glam::Vec3::ZERO, glam::Vec3::NEG_Y, glam::Vec3::NEG_Z),
+    )
+}
+
+
+
+fn group0(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    layout: &wgpu::BindGroupLayout,
+) -> wgpu::BindGroup {
+    let (proj, view) = view();
+    let mut globals = crate::gfx::Globals::zeroed();
+    globals.view_proj = (proj * view).to_cols_array_2d();
+    globals.fog = [1000.0, 2000.0, 1000.0, 2000.0];
+    globals.filtering = [0.0, 16.0, 0.0, 0.0];
+    globals.world_view = [1.0, 0.0, 0.0, 0.0];
+    let globals = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        contents: bytemuck::bytes_of(&globals),
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+    });
+    let sprites = white(device, queue, 2);
+    let flat = white(device, queue, 1);
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
+    crate::gfx::terrain_group(
+        device,
+        "Meshelium test",
+        layout,
+        &globals,
+        &[(); 8].map(|()| sprites.clone()),
+        &sampler,
+        &flat,
+        &sampler,
+        &flat,
+    )
+}
+
+
+
+fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
+    let instance = test_gpu::instance();
+    let Some(adapter) = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
+        .into_iter()
+        .find(|adapter| adapter.features().contains(FEATURES))
+    else {
+        test_gpu::skip_or_fail("no Vulkan adapter with mesh shaders");
+        return None;
+    };
+    test_gpu::request_device(
+        &adapter,
+        &wgpu::DeviceDescriptor {
+            label: Some("Meshelium test"),
+            required_features: FEATURES,
+            required_limits: adapter.limits(),
+            experimental_features: horizon_hdr::experimental_features(),
+            ..Default::default()
+        },
+    )
+}
+
+
+
 struct Frame {
     phase_a: u32,
     phase_b: u32,
@@ -267,13 +336,7 @@ fn run(
         region.pos[2] as f32 * 128.0,
     ) - CAMERA;
 
-    let proj = crate::gfx::world_projection(90.0, 1.0, 256.0);
-    let view = glam::Mat4::look_at_rh(glam::Vec3::ZERO, glam::Vec3::NEG_Y, glam::Vec3::NEG_Z);
-    let mut globals = crate::gfx::Globals::zeroed();
-    globals.view_proj = (proj * view).to_cols_array_2d();
-    globals.fog = [1000.0, 2000.0, 1000.0, 2000.0];
-    globals.filtering = [0.0, 16.0, 0.0, 0.0];
-    globals.world_view = [1.0, 0.0, 0.0, 0.0];
+    let (proj, view) = view();
     let init = |contents: &[u8], usage| {
         device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
@@ -281,10 +344,6 @@ fn run(
             usage,
         })
     };
-    let globals = init(
-        bytemuck::bytes_of(&globals),
-        wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-    );
     let scene = MesheliumScene::new(proj * view, [0, 0, 0], 0, 0, [SIZE; 2]);
     let scene = init(bytemuck::bytes_of(&scene), wgpu::BufferUsages::UNIFORM);
     let list = OccRegion {
@@ -311,20 +370,7 @@ fn run(
     );
     let occlusion = OcclusionPipelines::new(device, depth_mode);
     let downsample = DownsamplePipeline::new(device);
-    let sprites = white(device, queue, 2);
-    let flat = white(device, queue, 1);
-    let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
-    let group0 = crate::gfx::terrain_group(
-        device,
-        "Meshelium test",
-        &g0_layout,
-        &globals,
-        &[(); 8].map(|()| sprites.clone()),
-        &sampler,
-        &flat,
-        &sampler,
-        &flat,
-    );
+    let group0 = group0(device, queue, &g0_layout);
     let color = target(device, COLOR, SIZE);
     let color_view = color.create_view(&Default::default());
     let depth_view = target(device, DEPTH_FORMAT, SIZE).create_view(&Default::default());
@@ -486,24 +532,7 @@ fn run(
 #[test]
 fn two_phase_frames_draw_and_hide_on_hardware() {
     let _gpu = test_gpu::lock();
-    let instance = test_gpu::instance();
-    let Some(adapter) = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
-        .into_iter()
-        .find(|adapter| adapter.features().contains(FEATURES))
-    else {
-        test_gpu::skip_or_fail("no Vulkan adapter with mesh shaders");
-        return;
-    };
-    let Some((device, queue)) = test_gpu::request_device(
-        &adapter,
-        &wgpu::DeviceDescriptor {
-            label: Some("Meshelium test"),
-            required_features: FEATURES,
-            required_limits: adapter.limits(),
-            experimental_features: horizon_hdr::experimental_features(),
-            ..Default::default()
-        },
-    ) else {
+    let Some((device, queue)) = device() else {
         return;
     };
     for depth_mode in [BoxDepth::Full, BoxDepth::HalfFlat, BoxDepth::HalfBias] {
@@ -524,4 +553,108 @@ fn two_phase_frames_draw_and_hide_on_hardware() {
             }
         }
     }
+}
+
+
+
+#[test]
+fn the_drawer_hides_a_covered_section_and_skips_phase_b_at_rest() {
+    let _gpu = test_gpu::lock();
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let layout = crate::gfx::surface_setup::mesh_shader::group0_layout(&device);
+    let mut terrain = MeshTerrain::new(
+        &device,
+        None,
+        &layout,
+        (COLOR, false),
+        &[("SPRITE_ARRAYS", 1.0), ("SPRITE_SPLIT", 2048.0)],
+        false,
+        MeshTuneConfig::default(),
+    )
+    .unwrap();
+    let group0 = group0(&device, &queue, &layout);
+    let (proj, view) = view();
+    let camera = CameraState {
+        pos: CAMERA.as_dvec3(),
+        eye: glam::Vec3::ZERO,
+        cull_matrix: proj * view,
+        view_proj: proj * view,
+        extent: [SIZE; 2],
+    };
+    let color = target(&device, COLOR, SIZE);
+    let color_view = color.create_view(&Default::default());
+    let depth_view = target(&device, DEPTH_FORMAT, SIZE).create_view(&Default::default());
+    let mut uploads = Uploads::new(&device);
+    let mut copies = None;
+    let ids = [([0, -1, 0], 8.0, RED), ([0, -3, 0], 2.0, GREEN)].map(|(section, y, color)| {
+        let (mut quads, mut geometry) = (Vec::new(), Vec::new());
+        decode_section(&wall(y, OPAQUE_LAYER, color), &[], None, &mut quads);
+        let mesh = encode_into(&quads, &mut geometry);
+        let encoder = copy_encoder(&device, &mut copies);
+        let residency = &mut terrain.drawer.residency;
+        residency
+            .insert(&mut uploads, encoder, section, mesh, &geometry, false)
+            .unwrap()
+    });
+    let mut frame = |terrain: &mut MeshTerrain, occlusion: bool| {
+        assert!(terrain.drawer.begin_frame(&mut uploads, &mut copies, 8));
+        if let Some(encoder) = copies.take() {
+            uploads.finish(&encoder);
+            queue.submit([encoder.finish()]);
+        }
+        let mut encoder = device.create_command_encoder(&Default::default());
+        if occlusion {
+            let drawer = &mut terrain.drawer;
+            drawer.draw_occlusion_culled(&mut uploads, &mut encoder, &camera);
+        } else {
+            terrain.drawer.begin_visible_sections();
+            terrain.drawer.mark_visible_section(ids[1]);
+            let drawer = &mut terrain.drawer;
+            drawer.draw_task_culled(&mut uploads, &mut encoder, &camera);
+        }
+        let mut world = pass(&mut encoder, Some(&color_view), &depth_view, true);
+        terrain.drawer.record_phase_a(&mut world, &group0, false);
+        drop(world);
+        if terrain.drawer.occluding() {
+            terrain.record_occlusion_boxes(&mut encoder, &depth_view, None);
+        }
+        if terrain.drawer.phase_b() {
+            let mut world = pass(&mut encoder, Some(&color_view), &depth_view, false);
+            terrain.drawer.record_phase_b(&mut world, &group0, false);
+        }
+        terrain.drawer.record_stats_transfer(&mut encoder);
+        let pixels = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(SIZE * SIZE * 4),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            color.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &pixels,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(SIZE * 4),
+                    rows_per_image: None,
+                },
+            },
+            color.size(),
+        );
+        uploads.finish(&encoder);
+        queue.submit([encoder.finish()]);
+        map(&device, &pixels)[(SIZE * (SIZE + 1) / 2) as usize]
+    };
+    for _ in 0..12 {
+        assert_eq!(frame(&mut terrain, true), RED);
+    }
+    assert_eq!(terrain.drawer.drawn_sections(), 1);
+    assert!(terrain.drawer.occluding() && !terrain.drawer.phase_b());
+    terrain.drawer.residency.remove(ids[0]);
+    for _ in 0..4 {
+        assert_eq!(frame(&mut terrain, true), GREEN);
+    }
+    assert_eq!(frame(&mut terrain, false), GREEN);
 }

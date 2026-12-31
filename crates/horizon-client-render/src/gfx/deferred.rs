@@ -142,7 +142,7 @@ impl Renderer {
     /// Whether something drawn or read now takes sections without asking the
     /// cave culling graph: a shader pack's passes that draw from elsewhere
     /// than the eye (`pack_draws_hidden`), mesh shader
-    /// terrain (it culls every meshlet it holds itself), ray tracing, world
+    /// terrain (it tests every section it holds itself), ray tracing, world
     /// views (portals, cameras), scene captures, frame export. Not a panorama's
     /// faces, drawn as a world view: they look from the player's own eye, which
     /// sees nothing the graph doesn't reach.

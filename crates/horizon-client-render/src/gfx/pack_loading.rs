@@ -589,10 +589,6 @@ impl Renderer {
             pbr: native_pbr,
             entity_maps: self.shared_material_maps.clone(),
             looks_layout: self.looks_layout.clone(),
-            mesh: self
-                .mesh_terrain
-                .as_ref()
-                .map(|m| m.mesh_shape(&self.device)),
             indirect: self
                 .adapter
                 .get_downlevel_capabilities()
@@ -772,10 +768,6 @@ impl Renderer {
             self.looks_layout = Some(looks::layout(&self.device));
         }
         let native_pbr = self.native_pbr_maps();
-        let mesh_shape = self
-            .mesh_terrain
-            .as_ref()
-            .map(|m| m.mesh_shape(&self.device));
         let terrain = native_material::TerrainShape {
             globals: &self.terrain_layout,
             flat: self.flat.as_ref().map(|f| &f.draw_layout),
@@ -794,7 +786,6 @@ impl Renderer {
             pbr: native_pbr.as_ref(),
             entity_maps: self.shared_material_maps.each_ref().map(Option::as_ref),
             looks: self.looks_layout.as_ref().filter(|_| terrain_looks),
-            mesh: mesh_shape.as_ref(),
             indirect: self
                 .adapter
                 .get_downlevel_capabilities()
