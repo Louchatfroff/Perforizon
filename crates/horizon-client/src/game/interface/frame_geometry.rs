@@ -211,15 +211,33 @@ impl Game<'_> {
             return;
         };
         let z_rot = if left { -0.1 } else { 0.1 };
+        let ported = &self.settings.extras.pvp.ported;
+        let lower = slim && ported.thin_arm_place != 0;
+        let red = ported.red_hand != 0
+            && self
+                .player
+                .as_ref()
+                .is_some_and(|p| p.health.hurt_animation_time > 0 || p.health.dead_or_dying());
         let pose = |p: &horizon_client::mobs::Part| {
             let mut pose = p.pose;
             pose[3] = 0.0;
             pose[4] = 0.0;
             pose[5] = if p.name == arm.name { z_rot } else { 0.0 };
+            if lower && p.name == arm.name {
+                pose[1] += 0.5;
+            }
             pose
         };
         let arm_start = out.len();
-        horizon_client::mobs::render_model(arm, m, &pose, [r.u0, r.v0, r.u1, r.v1], light, 0, out);
+        horizon_client::mobs::render_model(
+            arm,
+            m,
+            &pose,
+            [r.u0, r.v0, r.u1, r.v1],
+            light,
+            u32::from(red),
+            out,
+        );
         if let Some(handle) = dynamic_handle {
             let glint_uv = horizon_client::gfx::encode_dynamic_texture_handle(handle);
             for v in &mut out[arm_start..] {

@@ -19,6 +19,7 @@ pub(in crate::game) struct PvpState {
     pub(in crate::game) assist: crate::game::pvp_assist::AssistState,
     pub(in crate::game) shown_swing: horizon_client::first_person::SwingState,
     pub(in crate::game) quiet_items: [bool; 2],
+    pub(in crate::game) fall_tilt: [f32; 2],
     pub(in crate::game) hit_effects: crate::game::hit_effects::HitEffects,
     items: Widget<[u32; 3]>,
     toggles: Widget<[Option<&'static str>; 2]>,

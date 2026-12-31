@@ -12,7 +12,7 @@ use horizon_client::{
 use horizon_client::{
     entities::nameplate::NameplateDistances,
     hud::HudBatch,
-    mobs::{Anim, Brain, Mob, MobType, VisualShape},
+    mobs::{Anim, Brain, Mob, MobType, VisualShape, old_looks},
     mouse::Rotation,
     pose::Pose,
 };
@@ -661,8 +661,12 @@ impl Game<'_> {
         m.extra.model_scale = scale;
         m.set_nameplate(nameplate);
         // The crouch flag is still last tick's here.
-        let (from, at) =
-            player_model_positions(previous_position, position, m.extra.crouching, crouching);
+        let (from, at) = player_model_positions(
+            previous_position,
+            position,
+            old_looks::lowered(m.extra.crouching),
+            old_looks::lowered(crouching),
+        );
         m.previous = from;
         m.position = at;
         let (dx, dz) = (at.x - m.previous.x, at.z - m.previous.z);
@@ -787,7 +791,7 @@ impl Game<'_> {
         // The local player's ClientAvatarState, its cloak in the model's frame
         // (the model stands 0.125 lower while crouching).
         m.extra.avatar = avatar;
-        if crouching {
+        if old_looks::lowered(crouching) {
             m.extra.avatar.cloak[1] -= 0.125;
             m.extra.avatar.cloak_o[1] -= 0.125;
         }
@@ -939,7 +943,7 @@ impl Game<'_> {
             .player
             .as_ref()
             .map_or_else(|| m.eye_height(), |p| f64::from(p.dimensions.eye_height));
-        let probe = entity_light_block(m.position, m.extra.crouching, eye);
+        let probe = entity_light_block(m.position, old_looks::lowered(m.extra.crouching), eye);
         let light = self.world.light(probe[0], probe[1], probe[2]);
         let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
         let atlas = &self.gui.atlas;
@@ -1179,7 +1183,7 @@ impl Game<'_> {
         m.previous_head_yaw = m.head_yaw;
         m.head_pitch = -y_angle * 20.0;
         m.previous_head_pitch = m.head_pitch;
-        m.position.y += 0.125 * f64::from(u8::from(m.extra.crouching));
+        m.position.y += 0.125 * f64::from(u8::from(old_looks::lowered(m.extra.crouching)));
         m.previous = m.position;
         let camera = glam::DVec3::new(m.position.x, m.position.y, m.position.z);
         let atlas = &self.gui.atlas;
@@ -1727,7 +1731,9 @@ impl Game<'_> {
             return;
         }
         let mut base = horizon_client::mobs::render::base_transform(m, partial, camera);
-        if layers.is_some_and(|k| k.contains_key("humanoid")) {
+        if layers.is_some_and(|k| k.contains_key("humanoid"))
+            && !old_looks::body(old_looks::CAPE_ON_BACK)
+        {
             base *= glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.053125, 0.06875));
         }
         horizon_client::mobs::render::cape(

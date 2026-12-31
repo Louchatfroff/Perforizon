@@ -13,6 +13,36 @@ static BOW_ARMS: AtomicBool = AtomicBool::new(false);
 
 static THIRD: AtomicU32 = AtomicU32::new(0);
 
+pub const SNEAK_FEET: u32 = 1;
+pub const HEAD_SNAP: u32 = 2;
+pub const DEAD_LIMBS: u32 = 4;
+pub const THIN_ARMS: u32 = 8;
+pub const LOCKED_BLOCK_ARM: u32 = 16;
+pub const WAVY_ARMS: u32 = 32;
+pub const MIRROR_SWING: u32 = 64;
+pub const OLD_CAPE: u32 = 128;
+pub const CAPE_FREE_LEAN: u32 = 256;
+pub const CAPE_NO_SWING: u32 = 512;
+pub const CAPE_ON_BACK: u32 = 1024;
+pub const CAPE_SNEAK: u32 = 2048;
+pub const RED_CAPE: u32 = 4096;
+
+static BODY: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_body(looks: u32) {
+    BODY.store(looks, Ordering::Relaxed);
+}
+
+pub fn lowered(crouching: bool) -> bool {
+    crouching && !body(SNEAK_FEET)
+}
+
+pub fn body(look: u32) -> bool {
+    BODY.load(Ordering::Relaxed) & look != 0
+}
+
+
+
 pub fn set_third_places(looks: u32) {
     THIRD.store(looks, Ordering::Relaxed);
 }
@@ -58,6 +88,15 @@ pub(super) fn armour_overlay(overlay: u32, hurt: bool) -> u32 {
     }
 }
 
+pub fn fall_tilt(tilt: f32, resting: bool, velocity_y: f64) -> f32 {
+    let target = if resting {
+        0.0
+    } else {
+        ((-velocity_y * f64::from(0.2_f32)).atan() * 15.0) as f32
+    };
+    tilt + 0.8 * (target - tilt)
+}
+
 pub fn body_yaw(body: f32, look: f32, target: f32) -> f32 {
     use crate::camera::wrap_degrees;
     let eased = body + wrap_degrees(target - body) * 0.3;
@@ -85,6 +124,13 @@ mod tests {
             (1, 1)
         );
         assert_eq!(armour_overlay(glint_only, true), glint_only);
+    }
+
+    #[test]
+    fn the_view_tilts_only_in_the_air() {
+        assert_eq!(fall_tilt(0.0, true, -1.0), 0.0);
+        assert!(fall_tilt(0.0, false, -1.0) > 0.0);
+        assert!(fall_tilt(0.0, false, 0.42) < 0.0);
     }
 
     #[test]

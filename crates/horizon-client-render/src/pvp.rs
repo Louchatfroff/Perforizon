@@ -537,7 +537,11 @@ impl Pvp {
         look.mute_attack_sounds = c.legacy && c.sounds;
         look.hide_attack_particles = c.legacy;
         look.frame.outline = self.outline.stroke();
-        look.frame.hurt_texel = self.hit.texel();
+        look.frame.hurt_texel = if self.hit.custom {
+            self.hit.texel()
+        } else {
+            self.ported.hurt_texel()
+        };
         look.frame.glint = t.glint_texel();
         look.shield_size = t.shield_size;
         look.totem_scale = if self.assist.hide_totem {
@@ -1689,6 +1693,46 @@ opts! {
         "Lists in menus have a dark shade at the top and at the bottom.";
     OldChatPlace, "old_chat_place", "Old chat position",
         "The chat is 12 pixels lower.";
+    SneakVersion, "sneak_version", "Sneak movement of the camera",
+        "How the camera goes down and up when you sneak. 1.7 also uses the old crouch pose.";
+    LongRise, "long_rise", "Old rise after a sneak",
+        "The camera rises with the old movement. It has no effect with the 1.8 sneak movement.";
+    SneakFeet, "sneak_feet", "Feet stay on the ground",
+        "In third person, your body is not drawn lower than the ground when you sneak.";
+    FallTilt, "fall_tilt", "View tilts when you fall",
+        "With view bobbing, the view tilts while you go up or down in the air.";
+    HurtTilt, "hurt_tilt", "Old damage tilt",
+        "The view always tilts to the same side when you are hurt.";
+    LateHurtTilt, "late_hurt_tilt", "Damage tilt starts later",
+        "The damage tilt starts one tick later.";
+    HeadSnap, "head_snap", "Heads turn at once",
+        "The heads of other players and mobs turn without smooth movement.";
+    DeadLimbs, "dead_limbs", "Dead limbs keep moving",
+        "The arms and legs of a dead body finish their walk.";
+    ThinArmPlace, "thin_arm_place", "Old position of thin arms",
+        "Arms of 3 pixels are half a pixel lower.";
+    LockedBlockArm, "locked_block_arm", "Blocking arm ignores the head",
+        "The arm that blocks does not follow the head.";
+    WavyArms, "wavy_arms", "Wavy arms",
+        "Arms swing wide while walking, as in the first versions.";
+    MirrorSwing, "mirror_swing", "Left arm swings as the right one",
+        "A swing of the left arm is the mirror image of the right one.";
+    OldCape, "old_cape", "Old cape movement",
+        "The cape moves as in 1.12.";
+    CapeFreeLean, "cape_free_lean", "Cape without lean limit",
+        "The cape can rise above the back at high speed.";
+    CapeNoSwing, "cape_no_swing", "Cape does not turn with a swing",
+        "The cape does not turn with the body when the arm swings.";
+    CapeOnBack, "cape_on_back", "Cape stays on the back",
+        "The cape does not move out over a chestplate.";
+    CapeSneak, "cape_sneak", "Old cape position while sneaking",
+        "The cape is 2 pixels lower on a player who sneaks.";
+    RedCape, "red_cape", "Red cape when hurt",
+        "The cape turns red with its wearer.";
+    RedHand, "red_hand", "Red hand when hurt",
+        "Your empty hand turns red when you are hurt.";
+    HurtStyle, "hurt_style", "Old hurt colour",
+        "The red of hurt bodies. A custom hit colour has priority.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {

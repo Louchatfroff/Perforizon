@@ -99,6 +99,16 @@ const EFFECTS: &[(&str, &str)] = &[
     ("effects_1_8", "1.8: left of the inventory"),
     ("effects_wide", "1.21.10: full width"),
 ];
+const SNEAKS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("sneak_1_7", "1.7: down at once, slow rise"),
+    ("sneak_1_8", "1.8: down and up at once"),
+];
+const HURT_STYLES: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("hurt_1_7", "1.7: strong"),
+    ("hurt_1_8", "1.8: light"),
+];
 
 macro_rules! ported {
     ($($field:ident, $opt:ident, $key:literal, $kind:expr;)*) => {
@@ -277,6 +287,26 @@ ported! {
     old_button_text, OldButtonText, "oldButtonText", Kind::Switch;
     list_edges, ListEdges, "listEdges", Kind::Switch;
     old_chat_place, OldChatPlace, "oldChatPlace", Kind::Switch;
+    sneak_version, SneakVersion, "sneakVersion", Kind::Choice(SNEAKS);
+    long_rise, LongRise, "longRise", Kind::Switch;
+    sneak_feet, SneakFeet, "sneakFeet", Kind::Switch;
+    fall_tilt, FallTilt, "fallTilt", Kind::Switch;
+    hurt_tilt, HurtTilt, "hurtTilt", Kind::Switch;
+    late_hurt_tilt, LateHurtTilt, "lateHurtTilt", Kind::Switch;
+    head_snap, HeadSnap, "headSnap", Kind::Switch;
+    dead_limbs, DeadLimbs, "deadLimbs", Kind::Switch;
+    thin_arm_place, ThinArmPlace, "thinArmPlace", Kind::Switch;
+    locked_block_arm, LockedBlockArm, "lockedBlockArm", Kind::Switch;
+    wavy_arms, WavyArms, "wavyArms", Kind::Switch;
+    mirror_swing, MirrorSwing, "mirrorSwing", Kind::Switch;
+    old_cape, OldCape, "oldCape", Kind::Switch;
+    cape_free_lean, CapeFreeLean, "capeFreeLean", Kind::Switch;
+    cape_no_swing, CapeNoSwing, "capeNoSwing", Kind::Switch;
+    cape_on_back, CapeOnBack, "capeOnBack", Kind::Switch;
+    cape_sneak, CapeSneak, "capeSneak", Kind::Switch;
+    red_cape, RedCape, "redCape", Kind::Switch;
+    red_hand, RedHand, "redHand", Kind::Switch;
+    hurt_style, HurtStyle, "hurtStyle", Kind::Choice(HURT_STYLES);
 }
 impl Default for Ported {
     fn default() -> Self {
@@ -482,6 +512,31 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::OldButtonText,
             Opt::ListEdges,
             Opt::OldChatPlace,
+        ],
+    ),
+    (
+        "horizon.pvp.header.old_body",
+        &[
+            Opt::SneakVersion,
+            Opt::LongRise,
+            Opt::SneakFeet,
+            Opt::FallTilt,
+            Opt::HurtTilt,
+            Opt::LateHurtTilt,
+            Opt::HeadSnap,
+            Opt::DeadLimbs,
+            Opt::ThinArmPlace,
+            Opt::LockedBlockArm,
+            Opt::WavyArms,
+            Opt::MirrorSwing,
+            Opt::OldCape,
+            Opt::CapeFreeLean,
+            Opt::CapeNoSwing,
+            Opt::CapeOnBack,
+            Opt::CapeSneak,
+            Opt::RedCape,
+            Opt::RedHand,
+            Opt::HurtStyle,
         ],
     ),
 ];
@@ -736,6 +791,37 @@ impl Ported {
             [self.fireball_pitch, self.fireball_yaw, self.fireball_roll],
             self.fireball_size,
         )
+    }
+
+
+
+    pub fn body_looks(&self) -> u32 {
+        [
+            self.sneak_feet,
+            self.head_snap,
+            self.dead_limbs,
+            self.thin_arm_place,
+            self.locked_block_arm,
+            self.wavy_arms,
+            self.mirror_swing,
+            self.old_cape,
+            self.cape_free_lean,
+            self.cape_no_swing,
+            self.cape_on_back,
+            self.cape_sneak,
+            self.red_cape,
+        ]
+        .iter()
+        .enumerate()
+        .fold(0, |looks, (bit, on)| looks | u32::from(*on != 0) << bit)
+    }
+
+    pub fn hurt_texel(&self) -> u32 {
+        match self.hurt_style {
+            1 => u32::from_le_bytes([255, 0, 0, 255 - 153]),
+            2 => u32::from_le_bytes([255, 0, 0, 255 - 127]),
+            _ => 0,
+        }
     }
 
 

@@ -646,6 +646,10 @@ impl Game<'_> {
             if let Some((yaw, steps)) = head_lerps.get_mut(&(m.id as i32))
                 && *steps > 0
             {
+                if horizon_client::mobs::old_looks::body(horizon_client::mobs::old_looks::HEAD_SNAP)
+                {
+                    *steps = 1;
+                }
                 m.head_yaw += wrap_degrees(*yaw - m.head_yaw) / *steps as f32;
                 *steps -= 1;
             }

@@ -1005,6 +1005,46 @@ impl AvatarBob {
         flap += trig::sin(f64::from(walk * 6.0)) * 32.0 * bob;
         [flap, lean, lean2]
     }
+    pub fn follow(&mut self, from: [f64; 3], to: [f64; 3]) {
+        let moved: [f64; 3] = std::array::from_fn(|i| to[i] - from[i]);
+        if moved.iter().all(|d| (-10.0..=10.0).contains(d)) {
+            for (cloak, d) in self.cloak.iter_mut().zip(moved) {
+                *cloak += d * 0.25;
+            }
+        }
+    }
+    pub fn old_cape(
+        &self,
+        partial: f32,
+        position: [f64; 3],
+        body_yaw: f32,
+        fall_flying_scale: f32,
+        (old, free): (bool, bool),
+    ) -> [f32; 3] {
+        let [flap, lean, lean2] = self.cape(partial, position, body_yaw, fall_flying_scale);
+        let d: [f64; 3] = std::array::from_fn(|i| {
+            lerp_d(f64::from(partial), self.cloak_o[i], self.cloak[i]) - position[i]
+        });
+        let rad = f64::from(body_yaw * DEG_TO_RAD);
+        let (sin, cos) = (f64::from(trig::sin(rad)), f64::from(-trig::cos(rad)));
+        let glide = if old { 1.0 } else { 1.0 - fall_flying_scale };
+        let raw = (d[0] * sin + d[2] * cos) as f32 * 100.0 * glide;
+        [
+            flap,
+            if free {
+                raw.max(0.0)
+            } else if old {
+                raw.clamp(0.0, 150.0)
+            } else {
+                lean
+            },
+            if old {
+                (d[0] * cos - d[2] * sin) as f32 * 100.0
+            } else {
+                lean2
+            },
+        ]
+    }
     /// `LocalPlayer.move`: `addWalkedDistance(Mth.length(dx, dz) * 0.6F)`
     /// with the float horizontal displacement.
     pub fn add_walked(&mut self, dx: f32, dz: f32) {

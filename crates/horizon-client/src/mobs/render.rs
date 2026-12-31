@@ -2354,6 +2354,7 @@ pub fn cape(
     uv_of: &dyn Fn(&str) -> Option<[f32; 4]>,
     out: &mut Vec<Vertex>,
 ) {
+    use super::old_looks;
     // Read the upper-body bend before holding the CEM read guard (upper_body reads it too).
     let upper = upper_body(m, data);
     let cem = data
@@ -2373,6 +2374,15 @@ pub fn cape(
     let mut poses = Poses::pooled();
     poses.reset(model);
     anim::setup(m, &s, &mut poses, &data.animations);
+    if old_looks::body(old_looks::CAPE_NO_SWING) {
+        poses.get("body")[4] = 0.0;
+    }
+    let base = if m.extra.crouching && old_looks::body(old_looks::CAPE_SNEAK) {
+        base * glam::Mat4::from_translation(glam::Vec3::Y * m.model_scale() * 2.0 / 16.0)
+    } else {
+        base
+    };
+    let overlay = u32::from(old_looks::body(old_looks::RED_CAPE) && red_overlay(m));
     let a = f64::from(alpha);
     let at = [
         m.previous.x + (m.position.x - m.previous.x) * a,
@@ -2383,7 +2393,19 @@ pub fn cape(
     // LivingEntityRenderState.fallFlyingScale.
     let ticks = m.extra.fall_fly_ticks as f32 + alpha;
     let gliding = (ticks * ticks / 100.0).clamp(0.0, 1.0);
-    let [flap, lean, lean2] = m.extra.avatar.cape(alpha, at, body, gliding);
+    let old = old_looks::body(old_looks::OLD_CAPE);
+    let free = old_looks::body(old_looks::CAPE_FREE_LEAN);
+    let [flap, lean, lean2] = if old || free {
+        let body = if old && m.extra.mount.is_none() {
+            m.previous_body_yaw + (m.body_yaw - m.previous_body_yaw) * alpha
+        } else {
+            body
+        };
+        let avatar = &m.extra.avatar;
+        avatar.old_cape(alpha, at, body, gliding, (old, free))
+    } else {
+        m.extra.avatar.cape(alpha, at, body, gliding)
+    };
     let pose = poses.get("cape");
     let by = glam::Quat::from_rotation_y(-PI)
         * glam::Quat::from_rotation_x((6.0 + lean / 2.0 + flap).to_radians())
@@ -2408,14 +2430,14 @@ pub fn cape(
     };
     if textured.is_empty() {
         // RenderTypes.entitySolid with OverlayTexture.NO_OVERLAY.
-        draw(model, base, &poses, uv, 0xFFFF_FFFF, light, 0, out);
+        draw(model, base, &poses, uv, 0xFFFF_FFFF, light, overlay, out);
         return;
     }
     let mut layer_painters = Vec::new();
     painters(model, &textured, &mut layer_painters);
     let mut main = Poses::pooled();
     only_painted_by(model, &layer_painters, None, &poses, &mut main);
-    draw(model, base, &main, uv, 0xFFFF_FFFF, light, 0, out);
+    draw(model, base, &main, uv, 0xFFFF_FFFF, light, overlay, out);
     let mut painted = Poses::pooled();
     for (j, bone) in textured.iter().enumerate() {
         let Some(bone_uv) = bone.uv else { continue };
