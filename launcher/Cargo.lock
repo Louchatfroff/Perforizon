@@ -3207,6 +3207,7 @@ dependencies = [
  "horizon-friends",
  "horizon-launcher-scenery",
  "horizon-mcp",
+ "horizon-media",
  "horizon-mod-api-gen",
  "horizon-mod-vocab",
  "horizon-modrinth",
@@ -3273,6 +3274,20 @@ name = "horizon-mcp"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "horizon-media"
+version = "0.1.0"
+dependencies = [
+ "horizon-addresses",
+ "horizon-platform",
+ "horizon-theme",
+ "httpdate",
+ "log",
+ "serde_json",
+ "ureq",
+ "windows 0.62.2",
 ]
 
 [[package]]
