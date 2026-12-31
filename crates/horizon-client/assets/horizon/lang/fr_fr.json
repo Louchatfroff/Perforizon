@@ -1979,7 +1979,7 @@
   "Keeps the layout and the geometry of text that does not change.": "Garde la mise en page et la géométrie des textes qui ne changent pas.",
   "Draws text that stays the same for 2 seconds as one picture.": "Dessine en une seule image un texte inchangé depuis 2 secondes.",
   "HUD Caching Elements": "Éléments du cache de l'interface",
-  "Auto: kept unless its look depends on what is behind it. Off: drawn on every frame.": "Auto : gardé sauf si son aspect dépend du fond. Non : dessiné à chaque image.",
+  "Auto: kept unless what is behind changes its look. Off: drawn each frame.": "Auto : gardé sauf si son aspect dépend du fond. Non : dessiné à chaque image.",
   "HUD Caching (Gnetum)": "Cache de l'interface (Gnetum)",
   "HUD Passes": "Passes de l'interface",
   "HUD Framerate Limit": "Limite de l'interface",

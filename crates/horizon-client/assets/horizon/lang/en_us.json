@@ -2175,7 +2175,7 @@
   "Keeps the layout and the geometry of text that does not change.": "Keeps the layout and the geometry of text that does not change.",
   "Draws text that stays the same for 2 seconds as one picture.": "Draws text that stays the same for 2 seconds as one picture.",
   "HUD Caching Elements": "HUD Caching Elements",
-  "Auto: kept unless its look depends on what is behind it. Off: drawn on every frame.": "Auto: kept unless its look depends on what is behind it. Off: drawn on every frame.",
+  "Auto: kept unless what is behind changes its look. Off: drawn each frame.": "Auto: kept unless what is behind changes its look. Off: drawn each frame.",
   "HUD Caching (Gnetum)": "HUD Caching (Gnetum)",
   "HUD Passes": "HUD Passes",
   "HUD Framerate Limit": "HUD Framerate Limit",

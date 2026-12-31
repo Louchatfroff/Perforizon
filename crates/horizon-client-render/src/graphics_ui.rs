@@ -855,7 +855,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             h(
                                 H::GnetumElement(element),
                                 None,
-                                "Auto: kept unless its look depends on what is behind it. Off: drawn on every frame.",
+                                "Auto: kept unless what is behind changes its look. Off: drawn each frame.",
                             )
                         })
                         .collect(),
