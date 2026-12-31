@@ -53,6 +53,7 @@ var<immediate> meshelium_direct_push: MesheliumDirectPush;
 struct MesheliumSectionTask {
     group_end: u32,
     pos_and_count: u32,
+    pad: vec2<u32>,
     bin_ia: vec4<u32>,
     bin_ib: vec4<u32>,
     bin_va: vec4<u32>,

@@ -557,82 +557,110 @@ fn two_phase_frames_draw_and_hide_on_hardware() {
 
 
 
-#[test]
-fn the_drawer_hides_a_covered_section_and_skips_phase_b_at_rest() {
-    let _gpu = test_gpu::lock();
-    let Some((device, queue)) = device() else {
-        return;
-    };
-    let layout = crate::gfx::surface_setup::mesh_shader::group0_layout(&device);
-    let mut terrain = MeshTerrain::new(
-        &device,
-        None,
-        &layout,
-        (COLOR, false),
-        &[("SPRITE_ARRAYS", 1.0), ("SPRITE_SPLIT", 2048.0)],
-        false,
-        MeshTuneConfig::default(),
-    )
-    .unwrap();
-    let group0 = group0(&device, &queue, &layout);
-    let (proj, view) = view();
-    let camera = CameraState {
-        pos: CAMERA.as_dvec3(),
-        eye: glam::Vec3::ZERO,
-        cull_matrix: proj * view,
-        view_proj: proj * view,
-        extent: [SIZE; 2],
-    };
-    let color = target(&device, COLOR, SIZE);
-    let color_view = color.create_view(&Default::default());
-    let depth_view = target(&device, DEPTH_FORMAT, SIZE).create_view(&Default::default());
-    let mut uploads = Uploads::new(&device);
-    let mut copies = None;
-    let ids = [([0, -1, 0], 8.0, RED), ([0, -3, 0], 2.0, GREEN)].map(|(section, y, color)| {
-        let (mut quads, mut geometry) = (Vec::new(), Vec::new());
-        decode_section(&wall(y, OPAQUE_LAYER, color), &[], None, &mut quads);
-        let mesh = encode_into(&quads, &mut geometry);
-        let encoder = copy_encoder(&device, &mut copies);
-        let residency = &mut terrain.drawer.residency;
-        residency
-            .insert(&mut uploads, encoder, section, mesh, &geometry, false)
-            .unwrap()
-    });
-    let mut frame = |terrain: &mut MeshTerrain, occlusion: bool| {
-        assert!(terrain.drawer.begin_frame(&mut uploads, &mut copies, 8));
-        if let Some(encoder) = copies.take() {
-            uploads.finish(&encoder);
-            queue.submit([encoder.finish()]);
+struct DrawerRig {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    terrain: MeshTerrain,
+    group0: wgpu::BindGroup,
+    camera: CameraState,
+    color: wgpu::Texture,
+    depth: wgpu::TextureView,
+    uploads: Uploads,
+    copies: Option<wgpu::CommandEncoder>,
+    ids: Vec<u32>,
+}
+
+
+
+impl DrawerRig {
+    fn new(camera: glam::DVec3, sections: &[([i32; 3], f32, u32)]) -> Option<Self> {
+        let (device, queue) = device()?;
+        let layout = crate::gfx::surface_setup::mesh_shader::group0_layout(&device);
+        let mut terrain = MeshTerrain::new(
+            &device,
+            None,
+            &layout,
+            (COLOR, false),
+            &[("SPRITE_ARRAYS", 1.0), ("SPRITE_SPLIT", 2048.0)],
+            false,
+            MeshTuneConfig::default(),
+        )
+        .unwrap();
+        let mut uploads = Uploads::new(&device);
+        let mut copies = None;
+        let insert = |&(section, y, color): &([i32; 3], f32, u32)| {
+            let (mut quads, mut geometry) = (Vec::new(), Vec::new());
+            decode_section(&wall(y, OPAQUE_LAYER, color), &[], None, &mut quads);
+            let mesh = encode_into(&quads, &mut geometry);
+            let encoder = copy_encoder(&device, &mut copies);
+            let residency = &mut terrain.drawer.residency;
+            residency
+                .insert(&mut uploads, encoder, section, mesh, &geometry, false)
+                .unwrap()
+        };
+        let ids = sections.iter().map(insert).collect();
+        let (proj, view) = view();
+        Some(Self {
+            group0: group0(&device, &queue, &layout),
+            camera: CameraState {
+                pos: camera,
+                eye: glam::Vec3::ZERO,
+                cull_matrix: proj * view,
+                view_proj: proj * view,
+                extent: [SIZE; 2],
+            },
+            color: target(&device, COLOR, SIZE),
+            depth: target(&device, DEPTH_FORMAT, SIZE).create_view(&Default::default()),
+            device,
+            queue,
+            terrain,
+            uploads,
+            copies,
+            ids,
+        })
+    }
+
+
+
+    fn frame(&mut self, occlusion: bool) -> Vec<u32> {
+        let drawer = &mut self.terrain.drawer;
+        assert!(drawer.begin_frame(&mut self.uploads, &mut self.copies, 8));
+        if let Some(encoder) = self.copies.take() {
+            self.uploads.finish(&encoder);
+            self.queue.submit([encoder.finish()]);
         }
-        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut encoder = self.device.create_command_encoder(&Default::default());
         if occlusion {
-            let drawer = &mut terrain.drawer;
-            drawer.draw_occlusion_culled(&mut uploads, &mut encoder, &camera);
+            drawer.draw_occlusion_culled(&mut self.uploads, &mut encoder, &self.camera);
         } else {
-            terrain.drawer.begin_visible_sections();
-            terrain.drawer.mark_visible_section(ids[1]);
-            let drawer = &mut terrain.drawer;
-            drawer.draw_task_culled(&mut uploads, &mut encoder, &camera);
+            drawer.begin_visible_sections();
+            for &id in &self.ids {
+                drawer.mark_visible_section(id);
+            }
+            drawer.draw_task_culled(&mut self.uploads, &mut encoder, &self.camera);
         }
-        let mut world = pass(&mut encoder, Some(&color_view), &depth_view, true);
-        terrain.drawer.record_phase_a(&mut world, &group0, false);
+        let color = self.color.create_view(&Default::default());
+        let mut world = pass(&mut encoder, Some(&color), &self.depth, true);
+        drawer.record_phase_a(&mut world, &self.group0, false);
         drop(world);
-        if terrain.drawer.occluding() {
-            terrain.record_occlusion_boxes(&mut encoder, &depth_view, None);
+        if drawer.occluding() {
+            self.terrain
+                .record_occlusion_boxes(&mut encoder, &self.depth, None);
         }
-        if terrain.drawer.phase_b() {
-            let mut world = pass(&mut encoder, Some(&color_view), &depth_view, false);
-            terrain.drawer.record_phase_b(&mut world, &group0, false);
+        let drawer = &mut self.terrain.drawer;
+        if drawer.phase_b() {
+            let mut world = pass(&mut encoder, Some(&color), &self.depth, false);
+            drawer.record_phase_b(&mut world, &self.group0, false);
         }
-        terrain.drawer.record_stats_transfer(&mut encoder);
-        let pixels = device.create_buffer(&wgpu::BufferDescriptor {
+        drawer.record_stats_transfer(&mut encoder);
+        let pixels = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: u64::from(SIZE * SIZE * 4),
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         encoder.copy_texture_to_buffer(
-            color.as_image_copy(),
+            self.color.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
                 buffer: &pixels,
                 layout: wgpu::TexelCopyBufferLayout {
@@ -641,20 +669,48 @@ fn the_drawer_hides_a_covered_section_and_skips_phase_b_at_rest() {
                     rows_per_image: None,
                 },
             },
-            color.size(),
+            self.color.size(),
         );
-        uploads.finish(&encoder);
-        queue.submit([encoder.finish()]);
-        map(&device, &pixels)[(SIZE * (SIZE + 1) / 2) as usize]
+        self.uploads.finish(&encoder);
+        self.queue.submit([encoder.finish()]);
+        map(&self.device, &pixels)
+    }
+}
+
+
+
+#[test]
+fn the_drawer_hides_a_covered_section_and_skips_phase_b_at_rest() {
+    let _gpu = test_gpu::lock();
+    let sections = [([0, -1, 0], 8.0, RED), ([0, -3, 0], 2.0, GREEN)];
+    let Some(mut rig) = DrawerRig::new(CAMERA.as_dvec3(), &sections) else {
+        return;
     };
+    let center = (SIZE * (SIZE + 1) / 2) as usize;
     for _ in 0..12 {
-        assert_eq!(frame(&mut terrain, true), RED);
+        assert_eq!(rig.frame(true)[center], RED);
     }
-    assert_eq!(terrain.drawer.drawn_sections(), 1);
-    assert!(terrain.drawer.occluding() && !terrain.drawer.phase_b());
-    terrain.drawer.residency.remove(ids[0]);
+    assert_eq!(rig.terrain.drawer.drawn_sections(), 1);
+    assert!(rig.terrain.drawer.occluding() && !rig.terrain.drawer.phase_b());
+    let covering = rig.ids.remove(0);
+    rig.terrain.drawer.residency.remove(covering);
     for _ in 0..4 {
-        assert_eq!(frame(&mut terrain, true), GREEN);
+        assert_eq!(rig.frame(true)[center], GREEN);
     }
-    assert_eq!(frame(&mut terrain, false), GREEN);
+    assert_eq!(rig.frame(false)[center], GREEN);
+}
+
+
+
+#[test]
+fn every_section_of_a_full_task_workgroup_is_drawn() {
+    let _gpu = test_gpu::lock();
+    let sections: Vec<_> = (0..64).map(|i| ([i / 8, -1, i % 8], 4.0, RED)).collect();
+    let camera = glam::DVec3::new(64.0, 52.0, 64.0);
+    let Some(mut rig) = DrawerRig::new(camera, &sections) else {
+        return;
+    };
+    for occlusion in [false, true, true] {
+        assert!(rig.frame(occlusion).iter().all(|&pixel| pixel == RED));
+    }
 }
