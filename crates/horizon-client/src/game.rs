@@ -10250,6 +10250,7 @@ impl Game<'_> {
         // Renderer encoding and GPU waiting belong to render, not prepare.
         drop(prepare);
         let debug_passes = self.debug_lists_gpu_passes() || self.slowdown.times_passes();
+        let late_look = self.late_look();
         let mut prepared_draws = std::mem::take(&mut *self.prepared_model_draws.borrow_mut());
         let result = match self.renderer.as_mut() {
             Some(renderer) => {
@@ -10274,6 +10275,7 @@ impl Game<'_> {
                 renderer.stage_particle_quads(&mut self.particle_quads);
                 renderer.set_outline_radius(outline_radius);
                 renderer.set_hand_shading(&self.hand_shading);
+                renderer.set_late_look(late_look);
                 consume(renderer, &frame)
             }
             None => Err("renderer".into()),
@@ -11897,6 +11899,7 @@ impl Game<'_> {
                         let target = self.tick_target_millis();
                         let steps = self.clock.advance(elapsed, target);
                         self.drain_native_world_request()?;
+                        self.apply_shown_look();
                         self.client_tick_steps(steps, Some(event_loop))?;
                     } else {
                         let result = (|| {

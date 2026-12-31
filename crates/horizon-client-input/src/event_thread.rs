@@ -459,6 +459,29 @@ pub fn is_minimized(window: &Window) -> Option<bool> {
 
 
 
+fn queued_motion(events: &VecDeque<LoopEvent>) -> (f64, f64) {
+    events.iter().fold((0.0, 0.0), |(x, y), event| match event {
+        LoopEvent::Device(_, DeviceEvent::MouseMotion { delta: (dx, dy) }) => (x + dx, y + dy),
+        _ => (x, y),
+    })
+}
+
+pub fn pending_motion() -> (f64, f64) {
+    if let Some(event_thread) = EVENT_THREAD.get() {
+        return queued_motion(&lock(&event_thread.render_thread_queue).events);
+    }
+    #[cfg(windows)]
+    {
+        horizon_threads::raw_mouse::peek()
+    }
+    #[cfg(not(windows))]
+    {
+        (0.0, 0.0)
+    }
+}
+
+
+
 pub fn poll_raw_input_handler() {
     #[cfg(windows)]
     if let Some(error) = horizon_threads::raw_input_handler::poll() {
@@ -508,6 +531,7 @@ mod tests {
         {
             let queue = lock(&event_thread.render_thread_queue);
             assert_eq!(queue.events.len(), 3);
+            assert_eq!(queued_motion(&queue.events), (7.0, 3.0));
             assert!(matches!(
                 queue.events[0],
                 LoopEvent::Device(_, DeviceEvent::MouseMotion { delta: (3.0, 2.0) })

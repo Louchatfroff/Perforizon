@@ -22,6 +22,7 @@ pub(crate) const FAILED: u32 = u32::MAX;
 
 thread_local! {
     static MOTION: RefCell<Motion> = const { RefCell::new(Motion::new()) };
+    static REPORTS: RefCell<Vec<RAWINPUT>> = const { RefCell::new(Vec::new()) };
 }
 
 #[derive(Clone, Copy)]
@@ -174,6 +175,18 @@ pub fn hook() -> impl FnMut(*const c_void) -> bool + 'static {
         };
         true
     }
+}
+
+pub fn peek() -> (f64, f64) {
+    if !crate::raw_input_handler::read_now() {
+        REPORTS.with_borrow_mut(|reports| {
+            if reports.is_empty() {
+                reports.resize(SMALLEST, RAWINPUT::default());
+            }
+            MOTION.with_borrow_mut(|motion| drain(reports, motion));
+        });
+    }
+    MOTION.with_borrow(|motion| (motion.sum.0 as f64, motion.sum.1 as f64))
 }
 
 pub fn take() -> Option<(f64, f64)> {

@@ -1001,6 +1001,8 @@
   "horizon.center.latency.tooltip": "Shows the input latency of the game on the F3 screen. With Vulkan, start the game again to show the time to the screen also. Each low latency mode and Frame Warp keep their own figures, so you can compare them.",
   "horizon.center.low_latency": "Low latency",
   "horizon.center.low_latency.tooltip": "Short queue: the GPU has a maximum of one frame in its queue. Driver: the NVIDIA or AMD driver also sets the start of each frame (Vulkan). It then also applies the FPS limit. Start the game again to apply Driver. If the driver cannot do it, the game uses Short queue. A small decrease in FPS is possible.",
+  "horizon.center.frame_warp": "Frame Warp",
+  "horizon.center.frame_warp.tooltip": "Before the game shows a frame, it reads the mouse again and turns the picture of the world to the new direction. The hand, the crosshair and the HUD do not move. A click uses the direction that you see. This function is made by Perforizon. It is not the Frame Warp of NVIDIA. The edges of the screen can stretch in a fast turn, and the FPS decrease because the game waits for the GPU. It stops in third person, on boats, with a smooth camera, in split screen and with frame generation. On Linux, it needs the event thread. On macOS, it has no effect.",
   "horizon.center.low_latency.off": "Off",
   "horizon.center.low_latency.queue": "Short queue",
   "horizon.center.low_latency.on": "Driver",

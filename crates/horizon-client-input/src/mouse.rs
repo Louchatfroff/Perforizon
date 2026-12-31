@@ -219,6 +219,15 @@ impl MouseLook {
         self.accumulated_dy += dy;
     }
 
+    pub fn hold_back_all_but(&mut self, shown: (f64, f64)) -> Option<(f64, f64)> {
+        let (dx, dy) = self.accumulated();
+        if (dx, dy) == (0.0, 0.0) {
+            return None;
+        }
+        (self.accumulated_dx, self.accumulated_dy) = shown;
+        Some((dx - shown.0, dy - shown.1))
+    }
+
     /// Movement accumulated since the last frame (for screens' mouse-moved events).
     pub fn accumulated(&self) -> (f64, f64) {
         (self.accumulated_dx, self.accumulated_dy)
@@ -379,6 +388,15 @@ impl RightClickEmulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_motion_already_shown_turns_first_and_the_rest_stays() {
+        let mut mouse = MouseLook::default();
+        assert_eq!(mouse.hold_back_all_but((5.0, 0.0)), None);
+        mouse.add_motion(-3.0, 7.0);
+        assert_eq!(mouse.hold_back_all_but((5.0, 2.0)), Some((-8.0, 5.0)));
+        assert_eq!(mouse.accumulated(), (5.0, 2.0));
+    }
 
     const PLAIN: LookOptions = LookOptions {
         sensitivity: 0.5,

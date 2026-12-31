@@ -1143,6 +1143,7 @@ pub struct Graphics {
     pub parallel_tick: ParallelTickMode,
     pub latency_hud: bool,
     pub low_latency: LowLatencyMode,
+    pub frame_warp: bool,
     pub buffered_raw_input: bool,
     pub raw_input_handler: RawInputHandlerMode,
     pub event_thread: bool,
@@ -1247,6 +1248,7 @@ impl Default for Graphics {
             gpu_culling: GpuCullingMode::Off,
             latency_hud: false,
             low_latency: LowLatencyMode::Off,
+            frame_warp: false,
             buffered_raw_input: false,
             raw_input_handler: RawInputHandlerMode::Off,
             event_thread: false,
@@ -1453,6 +1455,7 @@ impl Graphics {
                 "animatedTextures" => g.animated_textures = flag(g.animated_textures),
                 "latencyHud" => g.latency_hud = flag(g.latency_hud),
                 "lowLatency" => g.low_latency = LowLatencyMode::parse(value),
+                "frameWarp" => g.frame_warp = value == "on",
                 "bufferedRawInput" => g.buffered_raw_input = flag(g.buffered_raw_input),
                 "rawInputHandler" => g.raw_input_handler = RawInputHandlerMode::parse(value),
                 "eventThread" => g.event_thread = flag(g.event_thread),
@@ -1678,6 +1681,7 @@ impl Graphics {
         text += &format!("msaa4x:{}\n", bool_text(self.msaa4x));
         text += &format!("latencyHud:{}\n", bool_text(self.latency_hud));
         text += &format!("lowLatency:{}\n", self.low_latency.name());
+        text += &format!("frameWarp:{}\n", if self.frame_warp { "on" } else { "off" });
         text += &format!("bufferedRawInput:{}\n", bool_text(self.buffered_raw_input));
         text += &format!("rawInputHandler:{}\n", self.raw_input_handler.name());
         text += &format!("eventThread:{}\n", bool_text(self.event_thread));
@@ -2038,6 +2042,7 @@ mod tests {
             gpu_culling: GpuCullingMode::On,
             latency_hud: true,
             low_latency: LowLatencyMode::Boost,
+            frame_warp: true,
             buffered_raw_input: true,
             raw_input_handler: RawInputHandlerMode::Unoptimized,
             event_thread: true,

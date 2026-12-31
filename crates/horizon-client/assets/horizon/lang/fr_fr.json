@@ -1092,6 +1092,8 @@
   "horizon.center.latency.tooltip": "Affiche la latence d'entrée du jeu dans l'écran F3. Avec Vulkan, redémarrez le jeu pour afficher aussi le temps jusqu'à l'écran. Chaque mode de latence réduite et Frame Warp gardent leurs propres mesures, pour les comparer.",
   "horizon.center.low_latency": "Latence réduite",
   "horizon.center.low_latency.tooltip": "File courte : le GPU garde une image au plus dans sa file. Pilote : le pilote NVIDIA ou AMD règle aussi le début de chaque image (Vulkan). Il applique alors aussi la limite de FPS. Redémarrez le jeu pour appliquer Pilote. Si le pilote ne peut pas le faire, le jeu utilise la file courte. Une petite baisse des FPS est possible.",
+  "horizon.center.frame_warp": "Frame Warp",
+  "horizon.center.frame_warp.tooltip": "Avant d'afficher une image, le jeu relit la souris et tourne l'image du monde vers la nouvelle direction. La main, le viseur et le HUD ne bougent pas. Un clic utilise la direction affichée. Cette fonction est faite par Perforizon. Ce n'est pas le Frame Warp de NVIDIA. Les bords de l'écran peuvent s'étirer lors d'un mouvement rapide, et les FPS baissent car le jeu attend le GPU. Elle s'arrête en troisième personne, en bateau, avec une caméra fluide, en écran partagé et avec la génération d'images. Sous Linux, elle demande le thread d'événements. Sous macOS, elle n'a pas d'effet.",
   "horizon.center.low_latency.off": "Désactivée",
   "horizon.center.low_latency.queue": "File courte",
   "horizon.center.low_latency.on": "Pilote",

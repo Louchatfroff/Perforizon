@@ -32,6 +32,7 @@ pub(crate) enum CenterRow {
     Culling,
     Latency,
     LowLatency,
+    FrameWarp,
     RawInput,
     RawInputHandler,
     EventThread,
@@ -140,6 +141,12 @@ impl Screen for CenterScreen {
                 })),
             )
             .about(lang::get("horizon.center.low_latency.tooltip")),
+            Row::new(
+                CenterRow::FrameWarp,
+                lang::get("horizon.center.frame_warp"),
+                Value::Switch(s.horizon.frame_warp),
+            )
+            .about(lang::get("horizon.center.frame_warp.tooltip")),
         ]);
         if cfg!(windows) {
             quick.push(
@@ -303,6 +310,7 @@ impl Screen for CenterScreen {
                 let step = if back { all.len() - 1 } else { 1 };
                 s.horizon.low_latency = all[(at.unwrap_or(0) + step) % all.len()];
             }
+            CenterRow::FrameWarp => s.horizon.frame_warp = !s.horizon.frame_warp,
             CenterRow::RawInput => {
                 s.horizon.buffered_raw_input = !s.horizon.buffered_raw_input;
             }
@@ -342,6 +350,7 @@ impl Screen for CenterScreen {
             | CenterRow::Culling
             | CenterRow::Latency
             | CenterRow::LowLatency
+            | CenterRow::FrameWarp
             | CenterRow::RawInput
             | CenterRow::RawInputHandler
             | CenterRow::EventThread
@@ -388,6 +397,7 @@ mod tests {
                 CenterRow::Culling,
                 CenterRow::Latency,
                 CenterRow::LowLatency,
+                CenterRow::FrameWarp,
             ] {
                 let before = (s.extras.clone(), s.horizon.clone());
                 let outputs = click(&mut shell, &mut s, size, row);

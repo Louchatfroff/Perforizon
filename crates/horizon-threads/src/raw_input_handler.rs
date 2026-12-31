@@ -399,6 +399,22 @@ pub fn hook(
     }
 }
 
+pub(crate) fn read_now() -> bool {
+    if !installed() {
+        return false;
+    }
+    let waiting = HANDLER.with_borrow_mut(|handler| {
+        if handler.grabbed {
+            handler.handle_raw_input();
+        }
+        (!handler.messages.is_empty()).then(|| handler.window())
+    });
+    if let Some(hwnd) = waiting {
+        unsafe { PostMessageW(hwnd, WM_NULL, 0, 0) };
+    }
+    true
+}
+
 pub fn installed() -> bool {
     INSTALLED.load(Ordering::Acquire)
 }
