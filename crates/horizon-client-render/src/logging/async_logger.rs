@@ -10,10 +10,10 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local};
 use log::Level;
@@ -29,6 +29,8 @@ const WAIT_TIMEOUT: Duration = Duration::from_millis(10);
 const SLEEP_RETRIES: u32 = 200;
 const SLEEP_TIME: Duration = Duration::from_nanos(100);
 const YIELD_SPIN_TRIES: u32 = 100;
+const ENQUEUE_TIMEOUT: Duration = Duration::from_secs(1);
+const FULL_QUEUE_POLL: Duration = Duration::from_millis(1);
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(10);
 
 const CONFIG_FILE: &str = "asynclogger.toml";
@@ -47,7 +49,8 @@ waitStrategy = ""
 # Empty = "true".
 synchronizeEnqueueWhenQueueFull = ""
 
-# What occurs when the queue is full: "Default" waits, "Discard" removes the less important lines.
+# What occurs when the queue is full: "Default" waits for a maximum of 1 second,
+# then removes the line. "Discard" removes the less important lines immediately.
 # Empty = "Default".
 asyncQueueFullPolicy = ""
 
@@ -459,6 +462,7 @@ pub(super) struct AsyncLogger {
     queue_full_enqueue_lock: Option<Mutex<()>>,
     queue_full_policy: AsyncQueueFullPolicy,
     discard_count: AtomicU64,
+    stalled: AtomicBool,
     filter: Arc<AsyncFilter>,
     recent: Mutex<VecDeque<Arc<LogEvent>>>,
 }
@@ -504,6 +508,7 @@ pub(super) fn configure(writer: Writer, config_path: &Path) -> io::Result<Config
         queue_full_enqueue_lock: synchronize.then(Mutex::default),
         queue_full_policy: config.queue_full_policy(),
         discard_count: AtomicU64::new(0),
+        stalled: AtomicBool::new(false),
         filter,
         recent: Mutex::default(),
     });
@@ -544,7 +549,7 @@ impl AsyncLogger {
             recent.push_back(event.clone());
         }
         let queued = match self.queue.try_send(Queued::Event(event)) {
-            Ok(()) => return,
+            Ok(()) => return self.stalled.store(false, Ordering::Relaxed),
             Err(TrySendError::Full(queued)) => queued,
             Err(TrySendError::Disconnected(queued)) => return print_synchronously(&queued),
         };
@@ -561,10 +566,34 @@ impl AsyncLogger {
                     .queue_full_enqueue_lock
                     .as_ref()
                     .map(|lock| lock.lock().unwrap_or_else(PoisonError::into_inner));
-                if let Err(mpsc::SendError(queued)) = self.queue.send(queued) {
-                    print_synchronously(&queued);
+                let timeout = if self.stalled.load(Ordering::Relaxed) {
+                    Duration::ZERO
+                } else {
+                    ENQUEUE_TIMEOUT
+                };
+                match self.send_before(queued, Instant::now() + timeout) {
+                    Ok(()) => self.stalled.store(false, Ordering::Relaxed),
+                    Err(TrySendError::Full(_)) => {
+                        self.stalled.store(true, Ordering::Relaxed);
+                        self.discard_count.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Err(TrySendError::Disconnected(queued)) => print_synchronously(&queued),
                 }
             }
+        }
+    }
+
+    fn send_before(
+        &self,
+        mut queued: Queued,
+        deadline: Instant,
+    ) -> Result<(), TrySendError<Queued>> {
+        loop {
+            queued = match self.queue.try_send(queued) {
+                Err(TrySendError::Full(queued)) if Instant::now() < deadline => queued,
+                sent => return sent,
+            };
+            std::thread::sleep(FULL_QUEUE_POLL);
         }
     }
 
@@ -577,8 +606,9 @@ impl AsyncLogger {
             log::warn!("The full log queue discarded {discarded} lines");
         }
         let (done, wait) = mpsc::sync_channel(1);
-        if self.queue.send(Queued::Flush(done)).is_ok() {
-            let _ = wait.recv_timeout(FLUSH_TIMEOUT);
+        let deadline = Instant::now() + FLUSH_TIMEOUT;
+        if self.send_before(Queued::Flush(done), deadline).is_ok() {
+            let _ = wait.recv_timeout(deadline.saturating_duration_since(Instant::now()));
         }
     }
 
@@ -664,6 +694,38 @@ mod tests {
             default.get_route(true, Level::Info),
             EventRoute::Synchronous
         );
+    }
+
+    #[test]
+    fn a_blocked_writer_stops_the_caller_once_and_not_for_ever() {
+        let (queue, _blocked) = mpsc::sync_channel(1);
+        let logger = AsyncLogger {
+            queue,
+            queue_full_enqueue_lock: Some(Mutex::default()),
+            queue_full_policy: AsyncQueueFullPolicy::Default,
+            discard_count: AtomicU64::new(0),
+            stalled: AtomicBool::new(false),
+            filter: Arc::default(),
+            recent: Mutex::default(),
+        };
+        let began = Instant::now();
+        for _ in 0..50 {
+            logger.log(LogEvent {
+                time: Local::now(),
+                thread: String::new(),
+                level: Level::Info,
+                logger_name: String::new(),
+                message: String::new(),
+                prefix: 0,
+                stderr: false,
+            });
+        }
+        let waited = began.elapsed();
+        assert!(waited >= ENQUEUE_TIMEOUT && waited < 5 * ENQUEUE_TIMEOUT, "{waited:?}");
+        assert_eq!(logger.discard_count.load(Ordering::Relaxed), 49);
+        let flush = Queued::Flush(mpsc::sync_channel(1).0);
+        let full = logger.send_before(flush, Instant::now());
+        assert!(matches!(full, Err(TrySendError::Full(_))));
     }
 
     #[test]

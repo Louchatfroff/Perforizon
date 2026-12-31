@@ -24,6 +24,23 @@ pub(super) fn mesh_section(
     sy: i32,
     recycled: SectionMesh,
 ) -> SectionMesh {
+    render_tweaks::meshed(settings.terrain, || {
+        mesh_look(
+            context, settings, faces, scratch, region, model_data, sy, recycled,
+        )
+    })
+}
+
+fn mesh_look(
+    context: &WorkerContext,
+    settings: &MeshSettings,
+    faces: &mut Faces,
+    scratch: &mut MeshScratch,
+    region: &Region,
+    model_data: &ModelData,
+    sy: i32,
+    recycled: SectionMesh,
+) -> SectionMesh {
     let section = region[1][1]
         .as_deref()
         .map(|chunk| &chunk.sections[sy as usize]);
@@ -66,8 +83,8 @@ pub(super) fn mesh_section(
     };
     scratch.better_grass_mode = settings.better_grass_mode;
     scratch.drop_small_plants = settings.distant;
-    scratch.fire_crop = render_tweaks::fire_crop();
-    scratch.hide_plants = render_tweaks::hide_plants();
+    scratch.fire_crop = settings.terrain.fire_crop();
+    scratch.hide_plants = settings.terrain.hide_plants();
     scratch.one_variant = flat;
     scratch.unmerged = settings.unmerged;
     // Solid leaves beside another column's cutout ones must keep the faces toward them.
@@ -96,6 +113,7 @@ impl Streaming {
             blend_radius: self.biome_blend,
             smooth_lighting: self.smooth_lighting,
             cutout_leaves: self.cutout_leaves,
+            terrain: self.terrain,
             better_grass_mode: self.better_grass_mode,
             opaque_ice: self.opaque_ice,
             translucent_layers: self.translucent_layers.clone(),
@@ -168,6 +186,7 @@ mod tests {
             blend_radius: 2,
             smooth_lighting: true,
             cutout_leaves,
+            terrain: Default::default(),
             better_grass_mode: Default::default(),
             opaque_ice: false,
             translucent_layers: Arc::from([]),

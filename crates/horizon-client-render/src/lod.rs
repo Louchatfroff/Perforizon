@@ -3183,6 +3183,7 @@ struct Shared {
     shader_pack: AtomicBool,
     /// Effective leaf setting for all workers meshing this view.
     leaf_faces: std::sync::atomic::AtomicU8,
+    terrain: crate::render_tweaks::SharedTerrain,
     /// The reduction levels `Lod::apply_detail` reads, one bit each (level
     /// `i` is a cell `2 << i` blocks wide), so the far terrain thread builds
     /// them before it sends a chunk's columns on.
@@ -3508,6 +3509,9 @@ impl Lod {
         let faces = mesh::LeafFaces::for_view(cutouts, mode);
         self.shared.leaf_faces.store(faces as u8, Ordering::Relaxed);
     }
+    pub fn set_terrain(&self, terrain: crate::render_tweaks::Terrain) {
+        self.shared.terrain.store(terrain);
+    }
     pub fn new(source: Arc<dyn LodSource>, context: Arc<WorkerContext>) -> Self {
         Self::assemble(Some(source), Some(context), true)
     }
@@ -3552,6 +3556,9 @@ impl Lod {
             looks: Default::default(),
             shader_pack: AtomicBool::new(false),
             leaf_faces: Default::default(),
+            terrain: crate::render_tweaks::SharedTerrain::new(
+                crate::render_tweaks::Terrain::VANILLA,
+            ),
             detail_widths: std::sync::atomic::AtomicU8::new(0),
             mesh_held: AtomicBool::new(false),
             near_loading: AtomicBool::new(false),
@@ -3612,15 +3619,18 @@ impl Lod {
                                     1 => mesh::LeafFaces::Shell,
                                     _ => mesh::LeafFaces::Opaque,
                                 };
-                                let mut mesh = mesher.mesh(
-                                    job.key,
-                                    &columns,
-                                    &job.covered,
-                                    job.bounds,
-                                    &context,
-                                    &edges,
-                                    &input.finer,
-                                );
+                                let terrain = shared.terrain.load();
+                                let mut mesh = crate::render_tweaks::meshed(terrain, || {
+                                    mesher.mesh(
+                                        job.key,
+                                        &columns,
+                                        &job.covered,
+                                        job.bounds,
+                                        &context,
+                                        &edges,
+                                        &input.finer,
+                                    )
+                                });
                                 // Sorts the quads by facing side without
                                 // building near-section compact records or
                                 // unused Meshelium quads: `Renderer::upload_lod`

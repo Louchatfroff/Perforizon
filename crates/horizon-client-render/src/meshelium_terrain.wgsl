@@ -193,18 +193,28 @@ fn ts_meshelium_terrain(
 
 
 
-struct MesheliumWire {
+struct MesheliumVertex {
     @builtin(position) clip: vec4<f32>,
     @location(0) vertex_color: vec4<f32>,
     @location(1) tex_fog: vec4<f32>,
-    @location(2) @interpolate(flat) material_bits: vec2<u32>,
-    @location(3) @interpolate(flat) sprite_rect: vec4<f32>,
 }
 
 
 
 struct MesheliumPrimitive {
     @builtin(triangle_indices) indices: vec3<u32>,
+    @location(2) @per_primitive @interpolate(flat) material_bits: vec2<u32>,
+    @location(3) @per_primitive @interpolate(flat) sprite_rect: vec4<f32>,
+}
+
+
+
+struct MesheliumWire {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) vertex_color: vec4<f32>,
+    @location(1) tex_fog: vec4<f32>,
+    @location(2) @per_primitive @interpolate(flat) material_bits: vec2<u32>,
+    @location(3) @per_primitive @interpolate(flat) sprite_rect: vec4<f32>,
 }
 
 
@@ -212,7 +222,7 @@ struct MesheliumPrimitive {
 struct MesheliumMeshOutput {
     @builtin(vertex_count) vertex_count: u32,
     @builtin(primitive_count) primitive_count: u32,
-    @builtin(vertices) vertices: array<MesheliumWire, MESHELIUM_MAX_VERTICES>,
+    @builtin(vertices) vertices: array<MesheliumVertex, MESHELIUM_MAX_VERTICES>,
     @builtin(primitives) primitives: array<MesheliumPrimitive, MESHELIUM_MAX_PRIMITIVES>,
 }
 var<workgroup> meshelium_out: MesheliumMeshOutput;
@@ -322,12 +332,10 @@ fn meshelium_emit_quad(slot: u32, quad: u32, origin: vec3<f32>) {
         let color = meshelium_vertex_color(v, pos);
         let distances = vec2<f32>(length(eye), max(length(eye.xz), abs(eye.y)));
         let merged = repeat_pair != 0u;
-        meshelium_out.vertices[vert_base + i] = MesheliumWire(
+        meshelium_out.vertices[vert_base + i] = MesheliumVertex(
             clip_pos,
             vec4<f32>(color.rgb, select(color.a, eye.z, merged)),
             vec4<f32>(decode_vertex_uv(v, tiled), select(distances, eye.xy, merged)),
-            material_bits,
-            vec4<f32>(uv_min, uv_max),
         );
     }
     if sub_pixel_armed && sub_pixel_front && all(round(px_min) == round(px_max)) {
@@ -335,10 +343,11 @@ fn meshelium_emit_quad(slot: u32, quad: u32, origin: vec3<f32>) {
         meshelium_out.vertices[vert_base + 2u].clip = clip_first;
         meshelium_out.vertices[vert_base + 3u].clip = clip_first;
     }
-    meshelium_out.primitives[slot * 2u].indices =
-        vec3<u32>(vert_base, vert_base + 1u, vert_base + 2u);
-    meshelium_out.primitives[slot * 2u + 1u].indices =
-        vec3<u32>(vert_base + 2u, vert_base + 3u, vert_base);
+    let sprite_rect = vec4<f32>(uv_min, uv_max);
+    meshelium_out.primitives[slot * 2u] = MesheliumPrimitive(
+        vec3<u32>(vert_base, vert_base + 1u, vert_base + 2u), material_bits, sprite_rect);
+    meshelium_out.primitives[slot * 2u + 1u] = MesheliumPrimitive(
+        vec3<u32>(vert_base + 2u, vert_base + 3u, vert_base), material_bits, sprite_rect);
 }
 
 

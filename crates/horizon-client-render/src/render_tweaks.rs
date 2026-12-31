@@ -14,6 +14,7 @@ use crate::{
 };
 use glam::Vec3;
 use horizon_hooks::look::World;
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU16, Ordering};
 
 const FIRE_PERCENT: u16 = 0x7F;
@@ -22,22 +23,73 @@ const HIDE_PLANTS: u16 = 1 << 8;
 
 pub const FLAT_LIGHTS: (Vec3, Vec3) = (Vec3::splat(10000.0), Vec3::splat(-10000.0));
 
-static TERRAIN: AtomicU16 = AtomicU16::new(100);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Terrain(u16);
 
-pub fn set_terrain(no_shading: bool, fire_percent: u8, hide_plants: bool) -> bool {
-    let bits = u16::from(fire_percent.min(100))
-        | if no_shading { NO_SHADING } else { 0 }
-        | if hide_plants { HIDE_PLANTS } else { 0 };
-    TERRAIN.swap(bits, Ordering::Relaxed) != bits
+impl Terrain {
+    pub(crate) const VANILLA: Self = Self(100);
+
+    pub fn new(no_shading: bool, fire_percent: u8, hide_plants: bool) -> Self {
+        Self(
+            u16::from(fire_percent.min(100))
+                | if no_shading { NO_SHADING } else { 0 }
+                | if hide_plants { HIDE_PLANTS } else { 0 },
+        )
+    }
+
+    pub(crate) fn hide_plants(self) -> bool {
+        self.0 & HIDE_PLANTS != 0
+    }
+
+    pub(crate) fn fire_crop(self) -> Option<f32> {
+        let percent = self.0 & FIRE_PERCENT;
+        (percent < 100).then(|| f32::from(percent) / 100.0)
+    }
+}
+
+impl Default for Terrain {
+    fn default() -> Self {
+        Self::VANILLA
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct SharedTerrain(AtomicU16);
+
+impl SharedTerrain {
+    pub(crate) const fn new(terrain: Terrain) -> Self {
+        Self(AtomicU16::new(terrain.0))
+    }
+
+    pub(crate) fn store(&self, terrain: Terrain) {
+        self.0.store(terrain.0, Ordering::Relaxed);
+    }
+
+    pub(crate) fn load(&self) -> Terrain {
+        Terrain(self.0.load(Ordering::Relaxed))
+    }
+}
+
+static DRAWN: SharedTerrain = SharedTerrain::new(Terrain::VANILLA);
+
+thread_local! {
+    static MESHED: Cell<Option<Terrain>> = const { Cell::new(None) };
+}
+
+pub fn set_drawn(terrain: Terrain) {
+    DRAWN.store(terrain);
+}
+
+pub(crate) fn meshed<T>(terrain: Terrain, mesh: impl FnOnce() -> T) -> T {
+    let before = MESHED.replace(Some(terrain));
+    let mesh = mesh();
+    MESHED.set(before);
+    mesh
 }
 
 #[inline]
 pub fn no_shading() -> bool {
-    TERRAIN.load(Ordering::Relaxed) & NO_SHADING != 0
-}
-
-pub fn hide_plants() -> bool {
-    TERRAIN.load(Ordering::Relaxed) & HIDE_PLANTS != 0
+    MESHED.get().unwrap_or_else(|| DRAWN.load()).0 & NO_SHADING != 0
 }
 
 pub(crate) fn is_foliage(name: &str) -> bool {
@@ -55,11 +107,6 @@ pub(crate) fn is_foliage(name: &str) -> bool {
             | "minecraft:seagrass"
             | "minecraft:tall_seagrass"
     )
-}
-
-pub fn fire_crop() -> Option<f32> {
-    let percent = TERRAIN.load(Ordering::Relaxed) & FIRE_PERCENT;
-    (percent < 100).then(|| f32::from(percent) / 100.0)
 }
 
 
@@ -155,6 +202,15 @@ mod tests {
             assert!(p.parse_line(key, value), "{key}");
         }
         p.look().world
+    }
+
+    #[test]
+    fn a_mesh_job_keeps_the_look_of_the_player_who_queued_it() {
+        let (flat, plain) = (Terrain::new(true, 0, true), Terrain::default());
+        assert_eq!((flat.fire_crop(), flat.hide_plants()), (Some(0.0), true));
+        assert_eq!((plain.fire_crop(), plain.hide_plants()), (None, false));
+        assert!(meshed(flat, || no_shading() && !meshed(plain, no_shading) && no_shading()));
+        assert!(!no_shading());
     }
 
     #[test]

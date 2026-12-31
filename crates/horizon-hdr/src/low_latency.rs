@@ -5,6 +5,7 @@ use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, RwLock, RwLockReadGuard};
 use std::time::{Duration, Instant};
 
+use ash::prelude::VkResult;
 use ash::{khr, nv, vk};
 use wgpu::hal::api::Vulkan;
 
@@ -12,6 +13,7 @@ use crate::Timings;
 use crate::anti_lag::{self, AntiLag};
 
 const SLEEP_LIMIT: Duration = Duration::from_millis(50);
+const MISSED_WAITS: u32 = 3;
 const SCREEN_SLICE: Duration = Duration::from_millis(20);
 const SCREEN_LIMIT: Duration = Duration::from_secs(1);
 const SCREEN_QUEUE: usize = 64;
@@ -46,6 +48,7 @@ struct Pace {
     mode: Mode,
     frame: Option<u64>,
     marked: u32,
+    missed: u32,
     failed: bool,
 }
 
@@ -55,6 +58,15 @@ impl Pace {
         let first = self.marked & bit == 0;
         self.marked |= bit;
         first
+    }
+
+    fn waited(&mut self, wait: VkResult<()>) -> VkResult<()> {
+        match wait {
+            Ok(()) => self.missed = 0,
+            Err(vk::Result::TIMEOUT) if self.missed < MISSED_WAITS => self.missed += 1,
+            Err(error) => return Err(error),
+        }
+        Ok(())
     }
 
     fn fail(&mut self) {
@@ -123,7 +135,7 @@ impl Pacer {
         self.pace.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn set_mode(&self, swapchain: vk::SwapchainKHR, mode: Mode) -> ash::prelude::VkResult<()> {
+    fn set_mode(&self, swapchain: vk::SwapchainKHR, mode: Mode) -> VkResult<()> {
         match &self.driver {
             Driver::Nvidia { functions, .. } => {
                 let info = vk::LatencySleepModeInfoNV::default()
@@ -148,8 +160,8 @@ impl Pacer {
         pace: &mut Pace,
         frame: u64,
         limit: u32,
-    ) -> ash::prelude::VkResult<()> {
-        let longest = sleep_limit(limit);
+    ) -> VkResult<()> {
+        let longest = sleep_limit(limit) * (1 << pace.missed);
         match &self.driver {
             Driver::Nvidia {
                 functions,
@@ -265,7 +277,9 @@ impl Drop for Live {
         }
         if let Some(pacer) = &self.pacer
             && let Driver::Nvidia { semaphore, .. } = &pacer.driver
-            && !pacer.pace().failed
+            && let pace = pacer.pace()
+            && !pace.failed
+            && pace.missed == 0
         {
             unsafe { self.raw.destroy_semaphore(*semaphore, None) };
         }
@@ -422,7 +436,8 @@ pub fn sleep(device: &wgpu::Device, boost: Option<bool>, limit: u32) -> bool {
         return true;
     }
     let frame = next();
-    if let Err(error) = pacer.sleep(&live.raw, live.swapchain, &mut pace, frame, limit) {
+    let wait = pacer.sleep(&live.raw, live.swapchain, &mut pace, frame, limit);
+    if let Err(error) = pace.waited(wait) {
         log::warn!("Horizon renderer: the low latency wait failed ({error}); it is off");
         pace.fail();
         let _ = pacer.set_mode(live.swapchain, None);
@@ -627,6 +642,24 @@ mod tests {
         assert!(pace.first(vk::LatencyMarkerNV::INPUT_SAMPLE));
         assert!(!pace.first(vk::LatencyMarkerNV::INPUT_SAMPLE));
         assert!(pace.first(vk::LatencyMarkerNV::SIMULATION_START));
+    }
+
+    #[test]
+    fn a_late_frame_does_not_end_the_pacing() {
+        let mut pace = Pace::default();
+        let late = Err(vk::Result::TIMEOUT);
+        for _ in 0..3 {
+            for _ in 0..MISSED_WAITS {
+                assert_eq!(pace.waited(late), Ok(()));
+            }
+            assert_eq!(pace.waited(Ok(())), Ok(()));
+        }
+        for _ in 0..MISSED_WAITS {
+            assert_eq!(pace.waited(late), Ok(()));
+        }
+        assert_eq!(pace.waited(late), late);
+        let lost = Err(vk::Result::ERROR_DEVICE_LOST);
+        assert_eq!(Pace::default().waited(lost), lost);
     }
 
     #[test]

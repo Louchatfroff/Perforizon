@@ -571,6 +571,8 @@ impl DrawerRig {
                 eye: glam::Vec3::ZERO,
                 cull_matrix: proj * view,
                 view_proj: proj * view,
+                unjittered_view_proj: proj * view,
+                jitter_phases: 1,
                 extent: [SIZE; 2],
                 half_res: None,
             },
@@ -681,6 +683,38 @@ fn the_drawer_hides_a_covered_section_and_skips_phase_b_at_rest() {
         assert_eq!(rig.frame(true)[center], GREEN);
     }
     assert_eq!(rig.frame(false)[center], GREEN);
+}
+
+
+
+#[test]
+fn a_jittered_view_skips_phase_b_after_a_quiet_cycle_only() {
+    let _gpu = test_gpu::lock();
+    let sections = [([0, -1, 0], 8.0, RED), ([0, -3, 0], 2.0, GREEN)];
+    for seen_once in [false, true] {
+        let Some(mut rig) = DrawerRig::new(CAMERA.as_dvec3(), &sections, &[]) else {
+            return;
+        };
+        let steady = rig.camera.unjittered_view_proj;
+        rig.camera.jitter_phases = 8;
+        let mut phase_b = Vec::new();
+        for frame in 0..40 {
+            let phase = frame % 8;
+            let shift = glam::Vec3::X * phase as f32 / 1000.0;
+            rig.camera.view_proj = if seen_once && phase == 3 {
+                steady * glam::Mat4::from_translation(glam::Vec3::Y * 40.0)
+            } else {
+                glam::Mat4::from_translation(shift) * steady
+            };
+            rig.frame(true);
+            phase_b.push(rig.terrain.drawer.phase_b());
+        }
+        assert!(phase_b[..9].iter().all(|&drawn| drawn), "{phase_b:?}");
+        assert!(
+            phase_b[24..].iter().all(|&drawn| drawn == seen_once),
+            "{phase_b:?}"
+        );
+    }
 }
 
 

@@ -331,6 +331,7 @@ pub struct Post {
     /// The world is jittered this frame: with `taa_on`, or for a native pack that resolves its
     /// own (`Capabilities::jitter`), which reads the offset in `frame.jitter`.
     jitter_on: bool,
+    jitter_phases: u32,
     target: Option<WorldTarget>,
     taa_resources: Option<TaaResources>,
     /// Frames jittered so far (the Halton index), and which history the next resolve writes.
@@ -523,6 +524,7 @@ impl Post {
             upscale_held: false,
             taa_on: false,
             jitter_on: false,
+            jitter_phases: 1,
             target: None,
             taa_resources,
             taa_frame: 0,
@@ -639,6 +641,7 @@ impl Post {
         self.taa_on = on && self.taa && self.taa_resources.is_some();
         self.motion = None;
         self.jitter_on = self.taa_on || pack;
+        self.jitter_phases = 1;
         if !self.jitter_on {
             self.taa_previous = None;
             return Mat4::IDENTITY;
@@ -649,6 +652,7 @@ impl Post {
         // pixels around the centre.
         let upscale = if self.taa_on { self.taa_upscale() } else { 1.0 };
         let phases = (8.0 * upscale * upscale).ceil() as u32;
+        self.jitter_phases = phases;
         let i = self.taa_frame % phases + 1;
         let offset = Vec2::new(halton(i, 2), halton(i, 3)) - 0.5;
         let jitter = offset * 2.0 / Vec2::new(size[0] as f32, size[1] as f32);
@@ -682,6 +686,11 @@ impl Post {
             motion,
         };
         Mat4::from_translation(jitter.extend(0.0))
+    }
+
+    /// How many frames pass before `jitter` repeats an offset; 1 while the world isn't jittered.
+    pub(super) fn jitter_phases(&self) -> u32 {
+        self.jitter_phases
     }
 
     /// This frame's jitter in clip space, the translation `jitter` multiplies into the

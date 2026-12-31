@@ -200,6 +200,7 @@ impl Game<'_> {
         let tweaks = self.settings.extras.pvp.tweaks;
         horizon_client::enchant::set_numeric_levels(tweaks.numeric_enchants);
         self.set_look(|look| self.settings.extras.pvp.apply(look));
+        horizon_client::render_tweaks::set_drawn(self.streaming.terrain);
         horizon_client::old_screen::set(self.settings.extras.pvp.ported.screen_looks());
         let a = self.settings.extras.pvp.assist;
         self.particles.hit_copies = tweaks.hit_particles;

@@ -192,7 +192,7 @@ impl Game<'_> {
         let greedy_water = s.horizon.greedy_water_effective(s.extras.dynamic_lights);
         let prev_water = horizon_client_render::mesher::greedy_water();
         let ported = &s.extras.pvp.ported;
-        let terrain_changed = horizon_client::render_tweaks::set_terrain(
+        let terrain = horizon_client::render_tweaks::Terrain::new(
             ported.no_shading != 0,
             ported.fire_height as u8,
             ported.hide_plants != 0,
@@ -228,6 +228,7 @@ impl Game<'_> {
             greedy_water,
             greedy_modes,
             s.horizon.simple_distant_chunks,
+            terrain,
         ) != (
             st.biome_blend,
             st.smooth_lighting,
@@ -239,10 +240,12 @@ impl Game<'_> {
             prev_water,
             prev_modes,
             st.distant_detail.from,
+            st.terrain,
         );
         self.streaming.biome_blend = self.settings.biome_blend;
         self.streaming.smooth_lighting = self.settings.smooth_lighting;
         self.streaming.cutout_leaves = self.settings.cutout_leaves;
+        self.streaming.terrain = terrain;
         self.streaming.better_grass_mode = self.settings.better_grass_mode();
         self.streaming.opaque_ice = self.settings.horizon.opaque_ice;
         self.streaming.leaf_culling = leaf_culling;
@@ -257,7 +260,7 @@ impl Game<'_> {
         self.streaming.merge_zone.min_distance = greedy_modes.3;
         horizon_client_render::mesher::set_greedy_water(greedy_water);
         horizon_client_render::mesher::set_distant_merging(self.streaming.distant_detail.from > 0);
-        if reload || terrain_changed {
+        if reload {
             self.all_sections_changed();
         }
         // A render distance that went down frees the peak view's sections and

@@ -1891,7 +1891,7 @@ pub(super) fn make_streaming(
     streaming.distant_detail.from = settings.horizon.simple_distant_chunks;
     horizon_client_render::mesher::set_distant_merging(settings.horizon.simple_distant_chunks > 0);
     let ported = &settings.extras.pvp.ported;
-    horizon_client_render::render_tweaks::set_terrain(
+    streaming.terrain = horizon_client_render::render_tweaks::Terrain::new(
         ported.no_shading != 0,
         ported.fire_height as u8,
         ported.hide_plants != 0,

@@ -563,7 +563,7 @@ impl MeshBench {
         ready
     }
 
-    /// One frame, its view nudged as TAA nudges it, so phase B is never skipped as at rest.
+    /// One frame, its view nudged by turns, so phase B is never skipped as at rest.
     fn draw(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -573,11 +573,14 @@ impl MeshBench {
     ) {
         self.frame += 1;
         let nudge = (self.frame % 2) as f32 / scene.width as f32;
+        let view_proj = Mat4::from_translation(Vec3::X * nudge) * scene.vp;
         let camera = CameraState {
             pos: DVec3::ZERO,
             eye: Vec3::ZERO,
             cull_matrix: scene.vp,
-            view_proj: Mat4::from_translation(Vec3::X * nudge) * scene.vp,
+            view_proj,
+            unjittered_view_proj: view_proj,
+            jitter_phases: 1,
             extent: [scene.width, scene.height],
             half_res: None,
         };

@@ -9346,6 +9346,8 @@ impl Renderer {
             eye: mesh_eye.unwrap_or_default(),
             cull_matrix: cull_proj,
             view_proj: jittered,
+            unjittered_view_proj: view_proj,
+            jitter_phases: self.world_post.jitter_phases(),
             extent: self.world_post.incoming_size(
                 [self.config.width, self.config.height],
                 self.executor.is_some() || fg,

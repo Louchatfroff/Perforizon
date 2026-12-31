@@ -36,6 +36,8 @@ pub struct CameraState {
     pub eye: Vec3,
     pub cull_matrix: Mat4,
     pub view_proj: Mat4,
+    pub unjittered_view_proj: Mat4,
+    pub jitter_phases: u32,
     pub extent: [u32; 2],
     pub half_res: Option<HalfResView>,
 }
@@ -59,6 +61,7 @@ struct SkipKey {
     pos: [u64; 3],
     frustum: [u32; 16],
     view_proj: [u32; 16],
+    jitter_phases: u32,
     extent: [u32; 2],
     half_res: bool,
 }
@@ -673,7 +676,11 @@ impl TerrainDrawer {
             epoch: self.residency.draw_epoch(),
             pos: camera.pos.to_array().map(f64::to_bits),
             frustum: camera.cull_matrix.to_cols_array().map(f32::to_bits),
-            view_proj: camera.view_proj.to_cols_array().map(f32::to_bits),
+            view_proj: camera
+                .unjittered_view_proj
+                .to_cols_array()
+                .map(f32::to_bits),
+            jitter_phases: camera.jitter_phases,
             extent: camera.extent,
             half_res,
         };
@@ -686,6 +693,10 @@ impl TerrainDrawer {
         let change = self
             .skip_input_change_stats_frame
             .max(self.last_dispatch_change_stats_frame);
+        if camera.jitter_phases > 1 {
+            let settled = change.max(self.last_phase_b_stats_frame);
+            return self.last_read_stats_frame > settled + i64::from(camera.jitter_phases);
+        }
         self.last_read_stats_frame >= change + 2 && self.last_phase_b_stats_frame <= change
     }
 
