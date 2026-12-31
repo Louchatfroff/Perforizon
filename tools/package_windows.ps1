@@ -10,8 +10,9 @@ $Asset = "Perforizon-windows-x64.zip"
 
 if (-not $SkipBuild) {
     $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
-    $Flags = @("--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$CargoHome=cargo", "--remap-path-prefix=$Root=perforizon")
+    $Flags = @("--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$CargoHome=cargo", "--remap-path-prefix=$Root=perforizon", "--remap-path-prefix=\\?\$Root=perforizon")
     if ($StaticCrt) { $Flags += "-Ctarget-feature=+crt-static" }
+    $env:CL = "/d1trimfile:$CargoHome\ $env:CL"
     $env:PERFORIZON_SOURCE_DIR = "perforizon/crates/horizon-client-render"
     $env:CARGO_ENCODED_RUSTFLAGS = $Flags -join [char]0x1f
     cargo build --profile $Profile --locked -p horizon-perforizon --bin horizon-perforizon -p horizon-ctl --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server -p horizon-media --bin perforizon-captions
