@@ -110,6 +110,7 @@ pub mod falling_block;
 pub mod file_id;
 pub mod fire_render;
 pub mod first_person;
+pub mod old_item_places;
 pub mod flatgen;
 pub mod fluid_tooltip;
 pub mod furnace;

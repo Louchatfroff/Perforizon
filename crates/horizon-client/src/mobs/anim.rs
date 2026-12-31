@@ -824,6 +824,10 @@ pub(super) fn crossbow_charge(p: &mut Poses, max: f32, ticks: f32, in_right: boo
     let x = lerp(alpha, p.get(pull)[3], -PI / 2.0);
     p.xrot(pull, x);
 }
+pub fn hand_blocks(m: &Mob, off_hand: bool) -> bool {
+    let [main, off] = humanoid_arm_poses(m, m.extra.held_arm_pose, 0.0);
+    matches!(if off_hand { off } else { main }, ArmPose::Block)
+}
 /// `HumanoidModel.SPYGLASS_ARM_ROT_X`.
 const SPYGLASS_ARM_ROT_X: f32 = 1.919_862_2;
 /// `HumanoidModel.poseRightArm` / `poseLeftArm`.

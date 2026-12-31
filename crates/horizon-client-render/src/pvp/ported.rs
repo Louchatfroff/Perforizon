@@ -62,6 +62,23 @@ const HIT_EFFECTS: &[(&str, &str)] = &[
     ("hurt_before", "Things hurt before"),
     ("real_damage", "Real damage"),
 ];
+const THIRD_PLACES: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("old_tools", "Blocks, bows and tools"),
+    ("old_all", "All items"),
+];
+const RODS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("rod_1_7", "1.7"),
+    ("rod_1_8", "1.8"),
+    ("rod_1_13", "1.13"),
+];
+const EQUIPS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("equip_1_7", "1.7"),
+    ("equip_1_8", "1.8"),
+    ("equip_none", "No animation"),
+];
 
 macro_rules! ported {
     ($($field:ident, $opt:ident, $key:literal, $kind:expr;)*) => {
@@ -154,6 +171,45 @@ ported! {
     backwards_walk, BackwardsWalk, "backwardsWalk", Kind::Switch;
     old_block_arm, OldBlockArm, "oldBlockArm", Kind::Switch;
     steady_bow_arms, SteadyBowArms, "steadyBowArms", Kind::Switch;
+    old_item_place, OldItemPlace, "oldItemPlace", Kind::Switch;
+    lunar_items, LunarItems, "lunarItems", Kind::Switch;
+    lunar_block, LunarBlock, "lunarBlock", Kind::Switch;
+    old_thin_blocks, OldThinBlocks, "oldThinBlocks", Kind::Switch;
+    old_heads, OldHeads, "oldHeads", Kind::Switch;
+    rod_version, RodVersion, "rodVersion", Kind::Choice(RODS);
+    old_third_place, OldThirdPlace, "oldThirdPlace", Kind::Choice(THIRD_PLACES);
+    old_mob_place, OldMobPlace, "oldMobPlace", Kind::Switch;
+    sword_block_side, SwordBlockSide, "swordBlockSide", hundredths(-100, 100, 5);
+    sword_block_height, SwordBlockHeight, "swordBlockHeight", hundredths(-100, 100, 5);
+    sword_block_depth, SwordBlockDepth, "swordBlockDepth", hundredths(-100, 100, 5);
+    sword_block_pitch, SwordBlockPitch, "swordBlockPitch", number(-180, 180, 5, 0, "°");
+    sword_block_yaw, SwordBlockYaw, "swordBlockYaw", number(-180, 180, 5, 0, "°");
+    sword_block_roll, SwordBlockRoll, "swordBlockRoll", number(-180, 180, 5, 0, "°");
+    sword_block_size, SwordBlockSize, "swordBlockSize", percent(25, 200, 5);
+    eat_side, EatSide, "eatSide", hundredths(-100, 100, 5);
+    eat_height, EatHeight, "eatHeight", hundredths(-100, 100, 5);
+    eat_depth, EatDepth, "eatDepth", hundredths(-100, 100, 5);
+    eat_pitch, EatPitch, "eatPitch", number(-180, 180, 5, 0, "°");
+    eat_yaw, EatYaw, "eatYaw", number(-180, 180, 5, 0, "°");
+    eat_roll, EatRoll, "eatRoll", number(-180, 180, 5, 0, "°");
+    eat_size, EatSize, "eatSize", percent(25, 200, 5);
+    eat_bob, EatBob, "eatBob", percent(0, 300, 10);
+    eat_speed, EatSpeed, "eatSpeed", percent(25, 300, 25);
+    eat_beside, EatBeside, "eatBeside", Kind::Switch;
+    swing_side, SwingSide, "swingSide", percent(0, 200, 10);
+    swing_height, SwingHeight, "swingHeight", percent(0, 200, 10);
+    swing_depth, SwingDepth, "swingDepth", percent(0, 200, 10);
+    hand_follows, HandFollows, "handFollows", Kind::Switch;
+    equip_version, EquipVersion, "equipVersion", Kind::Choice(EQUIPS);
+    equip_speed, EquipSpeed, "equipSpeed", percent(25, 250, 25);
+    equip_full, EquipFull, "equipFull", Kind::Switch;
+    old_use_dip, OldUseDip, "oldUseDip", Kind::Switch;
+    boat_items, BoatItems, "boatItems", Kind::Switch;
+    always_use_swing, AlwaysUseSwing, "alwaysUseSwing", Kind::Switch;
+    off_hand_use_swing, OffHandUseSwing, "offHandUseSwing", Kind::Switch;
+    hide_throw_swing, HideThrowSwing, "hideThrowSwing", Kind::Switch;
+    hide_entity_swing, HideEntitySwing, "hideEntitySwing", Kind::Switch;
+    one_use, OneUse, "oneUse", Kind::Switch;
 }
 impl Default for Ported {
     fn default() -> Self {
@@ -245,6 +301,60 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::SteadyBowArms,
         ],
     ),
+    (
+        "horizon.pvp.header.old_hand",
+        &[
+            Opt::OldItemPlace,
+            Opt::LunarItems,
+            Opt::LunarBlock,
+            Opt::OldThinBlocks,
+            Opt::OldHeads,
+            Opt::RodVersion,
+            Opt::OldThirdPlace,
+            Opt::OldMobPlace,
+        ],
+    ),
+    (
+        "horizon.pvp.header.old_moves",
+        &[
+            Opt::SwordBlockSide,
+            Opt::SwordBlockHeight,
+            Opt::SwordBlockDepth,
+            Opt::SwordBlockPitch,
+            Opt::SwordBlockYaw,
+            Opt::SwordBlockRoll,
+            Opt::SwordBlockSize,
+            Opt::EatSide,
+            Opt::EatHeight,
+            Opt::EatDepth,
+            Opt::EatPitch,
+            Opt::EatYaw,
+            Opt::EatRoll,
+            Opt::EatSize,
+            Opt::EatBob,
+            Opt::EatSpeed,
+            Opt::EatBeside,
+            Opt::SwingSide,
+            Opt::SwingHeight,
+            Opt::SwingDepth,
+            Opt::HandFollows,
+        ],
+    ),
+    (
+        "horizon.pvp.header.old_switch",
+        &[
+            Opt::EquipVersion,
+            Opt::EquipSpeed,
+            Opt::EquipFull,
+            Opt::OldUseDip,
+            Opt::BoatItems,
+            Opt::AlwaysUseSwing,
+            Opt::OffHandUseSwing,
+            Opt::HideThrowSwing,
+            Opt::HideEntitySwing,
+            Opt::OneUse,
+        ],
+    ),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -255,6 +365,8 @@ pub struct Held {
     pub swing_moves: bool,
     pub swing_turns: bool,
     pub use_swing: bool,
+    pub swing_path: [f32; 3],
+    pub eat: Eat,
 }
 impl Held {
     const VANILLA: Self = Self {
@@ -264,7 +376,50 @@ impl Held {
         swing_moves: true,
         swing_turns: true,
         use_swing: false,
+        swing_path: [1.0; 3],
+        eat: Eat::VANILLA,
     };
+}
+
+
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eat {
+    pub offset: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: f32,
+    pub bob: f32,
+    pub speed: f32,
+    pub centring: f32,
+    pub pitch: f32,
+    pub roll: f32,
+}
+impl Eat {
+    pub const VANILLA: Self = Self {
+        offset: [0.0; 3],
+        rotation: [0.0; 3],
+        scale: 1.0,
+        bob: 1.0,
+        speed: 1.0,
+        centring: 0.6,
+        pitch: 10.0,
+        roll: 30.0,
+    };
+}
+
+
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Places {
+    pub old: bool,
+    pub lunar: bool,
+    pub lunar_block: bool,
+    pub thin: bool,
+    pub heads: bool,
+    pub rod: i16,
+    pub block_offset: [f32; 3],
+    pub block_rotation: [f32; 3],
+    pub block_scale: f32,
 }
 
 fn colour(v: i16) -> Option<Colour> {
@@ -384,6 +539,76 @@ impl Ported {
             || self.swing_ignores_fatigue != 0
             || self.use_swing != 0
             || self.miss_swing != 0
+            || self.always_use_swing != 0
+            || self.off_hand_use_swing != 0
+            || self.hide_throw_swing != 0
+            || self.hide_entity_swing != 0
+    }
+
+
+
+    pub fn third_places(&self) -> u32 {
+        (match self.old_third_place {
+            0 => 0,
+            1 => 1,
+            _ => 2,
+        }) | (u32::from(self.old_mob_place != 0) << 2)
+            | (u32::from(self.rod_version == 1) << 3)
+            | (u32::from(self.old_thin_blocks != 0) << 4)
+            | (u32::from(self.old_block_arm != 0) << 5)
+    }
+
+
+
+    pub fn places(&self) -> Option<Places> {
+        let any = self.old_item_place
+            | self.lunar_items
+            | self.lunar_block
+            | self.old_thin_blocks
+            | self.old_heads
+            | self.rod_version;
+        (any != 0).then(|| Places {
+            old: self.old_item_place != 0,
+            lunar: self.lunar_items != 0,
+            lunar_block: self.lunar_block != 0,
+            thin: self.old_thin_blocks != 0,
+            heads: self.old_heads != 0,
+            rod: self.rod_version,
+            block_offset: [
+                self.sword_block_side,
+                self.sword_block_height,
+                self.sword_block_depth,
+            ]
+            .map(share),
+            block_rotation: [
+                self.sword_block_pitch,
+                self.sword_block_yaw,
+                self.sword_block_roll,
+            ]
+            .map(f32::from),
+            block_scale: share(self.sword_block_size),
+        })
+    }
+
+
+
+    fn eat(&self) -> Eat {
+        let lunar = self.lunar_items != 0;
+        let centring = if lunar { 0.66 } else { 0.6 };
+        Eat {
+            offset: [self.eat_side, self.eat_height, self.eat_depth].map(share),
+            rotation: [self.eat_pitch, self.eat_yaw, self.eat_roll].map(f32::from),
+            scale: share(self.eat_size),
+            bob: share(self.eat_bob),
+            speed: share(self.eat_speed),
+            centring: if self.eat_beside != 0 {
+                centring + 0.68
+            } else {
+                centring
+            },
+            pitch: if lunar { 5.0 } else { 10.0 },
+            roll: if lunar { 28.0 } else { 30.0 },
+        }
     }
 
     pub fn held(&self) -> Option<Held> {
@@ -396,7 +621,9 @@ impl Ported {
             rotation: [self.held_pitch, self.held_yaw, self.held_roll].map(f32::from),
             swing_moves: self.swing_stays == 0,
             swing_turns: self.swing_keeps_angle == 0,
-            use_swing: self.use_swing != 0,
+            use_swing: self.use_swing != 0 || self.always_use_swing != 0,
+            swing_path: [self.swing_side, self.swing_height, self.swing_depth].map(share),
+            eat: self.eat(),
         };
         (held != Held::VANILLA).then_some(held)
     }

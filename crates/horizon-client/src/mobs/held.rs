@@ -9,6 +9,7 @@ use crate::dynamic_light::Luminance;
 use crate::hud::Rect;
 use crate::item_render::ItemRenderer;
 use crate::items::ItemStack;
+use crate::old_item_places::{self, Holder};
 use horizon_assets::item_model::DisplayContext;
 use horizon_items::equipment::{MAINHAND, OFFHAND};
 
@@ -42,6 +43,17 @@ pub fn item_hdr_light_level(hdr_light: u8, light: u32) -> u32 {
     let block = ((light >> 8) & 0xff).max(u32::from(hdr_light) * 16);
     (light & !0xff00) | block << 8
 }
+
+pub fn holder(mob: &Mob, left: bool, off_hand: bool, cast_stick: bool) -> Holder {
+    Holder {
+        left,
+        avatar: mob.species() == Species::Mannequin || &*mob.kind.id == "minecraft:player",
+        blocks: super::anim::hand_blocks(mob, off_hand),
+        cast_stick,
+    }
+}
+
+
 
 /// `ItemRenderState::submit_skinned_poses`' sink of an item drawn in the level.
 pub fn sink(
@@ -118,6 +130,17 @@ pub(super) fn draw(
         let (display, _) = context(mob.species(), left);
         let Some(cached) = items.renderer.resolve_static_stack(&stack, display) else {
             return false;
+        };
+        let looks = super::old_looks::third_places();
+        let t = if looks == 0 {
+            t
+        } else {
+            t * old_item_places::third_person(
+                looks,
+                &stack.item,
+                &cached.state,
+                holder(mob, left, off_hand, false),
+            )
         };
         let hdr = items.luminance.item_hdr(&stack.item, items.hdr_on);
         if !cached.state.submit_skinned_poses(

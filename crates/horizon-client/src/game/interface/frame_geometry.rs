@@ -281,6 +281,13 @@ impl Game<'_> {
         // for every item but spears).
         let shown_swing = *self.pvp_shown_swing();
         let held_look = self.settings.extras.pvp.ported.held();
+        let places = self.settings.extras.pvp.ported.places();
+        let hand_follows = self.settings.extras.pvp.ported.hand_follows != 0;
+        let use_shown = self.settings.extras.pvp.ported.one_use == 0
+            || (self.right && self.screen == Screen::Playing);
+        let old_cast = places
+            .as_ref()
+            .is_some_and(|p| matches!(p.rod, 1 | 2) && self.hook.is_some());
         let swing = shown_swing.animation(a);
         let attacks = Hand::BOTH.map(|h| {
             if shown_swing.attack_hand() == h {
@@ -388,8 +395,14 @@ impl Game<'_> {
                     continue;
                 }
                 // renderPlayerArm
-                let m = to_world
+                let mut m = to_world
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
+                if hand_follows && let Some(held) = &held_look {
+                    m = to_world
+                        * horizon_client::old_item_places::hand(held, left)
+                        * to_world.inverse()
+                        * m;
+                }
                 runs.push((out.len() as u32, 0));
                 self.mark_hand_material(out.len(), None);
                 self.first_person_arm(left, m, packed, a, &mut out);
@@ -432,14 +445,15 @@ impl Game<'_> {
             let mut owner = self.player_owner(Some(&stack));
             // The other hand may hold an equal stack: only the used
             // hand's item is in use, only the main hand's selected.
-            owner.using_this_item &= used_hand == Some(hand);
+            owner.using_this_item &= used_hand == Some(hand) && use_shown;
             if hand == Hand::Off {
                 owner.is_selected = false;
                 owner.is_carried = false;
             }
             // The hand renderer's copy of the main hand stack.
             owner.fishing_cast_with_this_item =
-                self.main_hand_rod() && self.cast_rod() == Some(&stack);
+                (self.main_hand_rod() && self.cast_rod() == Some(&stack))
+                    || (old_cast && self.can_cast_rod(&stack));
             let using = owner.using_this_item && owner.use_item_remaining_ticks > 0;
             let ticks_used =
                 owner.use_duration as f32 - (owner.use_item_remaining_ticks as f32 - a + 1.0);
@@ -493,7 +507,19 @@ impl Game<'_> {
                 _ => ItemPose::Swing,
             };
             let item_pose = |attack| {
-                horizon_client::first_person::item_pose(left, inverse_height, attack, pose)
+                let drawn =
+                    horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
+                match &places {
+                    Some(places) => horizon_client::old_item_places::posed(
+                        places,
+                        &stack.item,
+                        left,
+                        inverse_height,
+                        pose,
+                        drawn,
+                    ),
+                    None => drawn,
+                }
             };
             let look_pose = |swings_already, draw: &dyn Fn(f32) -> glam::Mat4| match &held_look {
                 Some(held) => super::old_animations::held_pose(
@@ -531,6 +557,7 @@ impl Game<'_> {
                 horizon_client::cit::Hand::Main
             };
             let state = self.resolve_item_in_hand(&stack, context, Some(&owner), seed, cit_hand);
+            let mut already_old = false;
             // Combat feel Legacy: 1.8.9's pose for a flat item drawn with vanilla's display.
             if self.pvp_legacy_look()
                 && !state.layers.is_empty()
@@ -550,12 +577,21 @@ impl Game<'_> {
                     )
                 };
                 if let Some(legacy) = legacy_pose(attack) {
+                    already_old = true;
                     let swings_already = block || matches!(pose, ItemPose::Block);
                     m = to_world
                         * look_pose(swings_already, &|attack| {
                             legacy_pose(attack).unwrap_or(legacy)
                         });
                 }
+            }
+            if let Some(places) = places.as_ref().filter(|_| !already_old) {
+                m *= horizon_client::old_item_places::first_person(
+                    places,
+                    &stack.item,
+                    &state,
+                    left,
+                );
             }
             runs.push((out.len() as u32, item_id));
             self.mark_hand_material(out.len(), Some(&stack.item));

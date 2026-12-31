@@ -11,7 +11,7 @@ use horizon_hooks::look::Look;
 mod assist;
 mod ported;
 pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
-pub use ported::{Held, Ported};
+pub use ported::{Eat, Held, Places, Ported};
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
@@ -1517,6 +1517,84 @@ opts! {
         "In third person, the arm that blocks with an item other than a shield has its old pose.";
     SteadyBowArms, "steady_bow_arms", "Steady bow arms",
         "In third person, the arms that draw a bow follow the head only: they do not sway, swing or lower.";
+    OldItemPlace, "old_item_place", "Old item position",
+        "In first person, flat items, bows and swords that block have their 1.7 position. A resource pack that sets its own position keeps it.";
+    LunarItems, "lunar_items", "Client item position",
+        "In first person, swords, potions, rods, bows and thin blocks have the position that Lunar Client gives them. It replaces the old item position.";
+    LunarBlock, "lunar_block", "Client sword block",
+        "In first person, a sword that blocks has the position that Lunar Client gives it.";
+    OldThinBlocks, "old_thin_blocks", "Old thin block position",
+        "Carpets, trapdoors, pressure plates, snow and daylight detectors have their old position in the hand.";
+    OldHeads, "old_heads", "Old head position",
+        "In first person, heads and skulls have their old position in the hand.";
+    RodVersion, "rod_version", "Fishing rod version",
+        "The position of the rod, its cast look and its line are those of this version.";
+    OldThirdPlace, "old_third_place", "Old item position in third person",
+        "Held items have their 1.7 position on other players and on you.";
+    OldMobPlace, "old_mob_place", "Old item position on mobs",
+        "The old third person position is used for mobs too.";
+    SwordBlockSide, "sword_block_side", "Sword block: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    SwordBlockHeight, "sword_block_height", "Sword block: height",
+        "Up, in blocks. 0 is vanilla's.";
+    SwordBlockDepth, "sword_block_depth", "Sword block: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    SwordBlockPitch, "sword_block_pitch", "Sword block: tilt",
+        "In degrees. 0 is vanilla's.";
+    SwordBlockYaw, "sword_block_yaw", "Sword block: turn",
+        "In degrees. 0 is vanilla's.";
+    SwordBlockRoll, "sword_block_roll", "Sword block: roll",
+        "In degrees. 0 is vanilla's.";
+    SwordBlockSize, "sword_block_size", "Sword block: size",
+        "100% is vanilla's.";
+    EatSide, "eat_side", "Food and drink: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    EatHeight, "eat_height", "Food and drink: height",
+        "Up, in blocks. 0 is vanilla's.";
+    EatDepth, "eat_depth", "Food and drink: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    EatPitch, "eat_pitch", "Food and drink: tilt",
+        "In degrees. 0 is vanilla's.";
+    EatYaw, "eat_yaw", "Food and drink: turn",
+        "In degrees. 0 is vanilla's.";
+    EatRoll, "eat_roll", "Food and drink: roll",
+        "In degrees. 0 is vanilla's.";
+    EatSize, "eat_size", "Food and drink: size",
+        "100% is vanilla's.";
+    EatBob, "eat_bob", "Food and drink: up and down",
+        "How much the item moves while you eat or drink. 100% is vanilla's.";
+    EatSpeed, "eat_speed", "Food and drink: raise speed",
+        "How fast the item comes to the mouth. The time to eat does not change. 100% is vanilla's.";
+    EatBeside, "eat_beside", "Food and drink stay to the side",
+        "The item does not go to the middle of the screen.";
+    SwingSide, "swing_side", "Swing movement, sideways",
+        "How far the item moves to the side when you swing. 100% is vanilla's.";
+    SwingHeight, "swing_height", "Swing movement, height",
+        "How far the item moves up and down when you swing. 100% is vanilla's.";
+    SwingDepth, "swing_depth", "Swing movement, depth",
+        "How far the item moves forward when you swing. 100% is vanilla's.";
+    HandFollows, "hand_follows", "Empty hand follows the item settings",
+        "The size and the position of the held item apply to the empty hand too.";
+    EquipVersion, "equip_version", "Item switch animation",
+        "How the hand goes down and up when the held item changes.";
+    EquipSpeed, "equip_speed", "Item switch speed",
+        "How fast the hand goes down and up. 100% is vanilla's.";
+    EquipFull, "equip_full", "Hand stays up after a hit",
+        "The held item does not go down while the attack recharges.";
+    OldUseDip, "old_use_dip", "No hand drop when you use an item",
+        "The hand does not go down when you use an item, except on a block in Creative.";
+    BoatItems, "boat_items", "Items stay visible in a boat",
+        "Your hands do not go down while you row.";
+    AlwaysUseSwing, "always_use_swing", "Swing while you use an item, without a block",
+        "Your arm is drawn swinging while you hold attack and use an item, even if no block is in reach.";
+    OffHandUseSwing, "off_hand_use_swing", "Off hand swings too while you use an item",
+        "The swing during use is drawn for an item in your off hand too.";
+    HideThrowSwing, "hide_throw_swing", "No swing for thrown items and buckets",
+        "The swing is still sent. Only its picture is hidden on your screen.";
+    HideEntitySwing, "hide_entity_swing", "No swing when you use an entity",
+        "The swing is still sent. Only its picture is hidden on your screen.";
+    OneUse, "one_use", "Item use follows the use key",
+        "The held item stops its use movement as soon as you release the key or open a screen.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {

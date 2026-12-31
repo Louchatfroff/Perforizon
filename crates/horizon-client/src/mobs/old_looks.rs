@@ -3,13 +3,25 @@
 // Copyright (C) 2024-2027 mixces
 // Copyright (C) 2024-2027 Contributors to the project retain their copyright
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 static RED_ARMOUR: AtomicBool = AtomicBool::new(false);
 static BACKWARDS_WALK: AtomicBool = AtomicBool::new(false);
 
 static BLOCK_ARM: AtomicBool = AtomicBool::new(false);
 static BOW_ARMS: AtomicBool = AtomicBool::new(false);
+
+static THIRD: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_third_places(looks: u32) {
+    THIRD.store(looks, Ordering::Relaxed);
+}
+
+pub fn third_places() -> u32 {
+    THIRD.load(Ordering::Relaxed)
+}
+
+
 
 pub fn set(red_armour: bool, backwards_walk: bool, block_arm: bool, bow_arms: bool) {
     RED_ARMOUR.store(red_armour, Ordering::Relaxed);
