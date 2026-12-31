@@ -4,7 +4,6 @@
 // commit cd6ef94719056ba0209641182befe743c8b3c6d1:
 // src/client/java/hi/sierra/greedy_meshing/mixin/client/SectionCompilerMixin.java (the emission of merged quads)
 // Not translated: supportsMergedShader (sprites of 16, 32 or 64 pixels), which Horizon's texture arrays do not need.
-// decoders_read_merged is a limit of Horizon's mesh shaders, not of the mod.
 use super::super::{
     Mesher, QuadLook, SectionMesh, TerrainVertex, Tints, emitting, giving_off, lighting as light,
     pack_coords, packed, standard_uv,
@@ -67,31 +66,19 @@ pub(super) fn emit_greedy_quads(
             looks: mesher.looks,
             layers: face_layers,
         };
-        let mergeable = face_layers.iter().all(|l| decoders_read_merged(l.layer));
-        let uniform = mergeable
-            && face_layers.iter().all(|l| {
-                lighting::is_uniform_quad(&surface, tints, quad, LIGHT_STEP, l.tint_index)
-            });
+        let uniform = face_layers
+            .iter()
+            .all(|l| lighting::is_uniform_quad(&surface, tints, quad, LIGHT_STEP, l.tint_index));
         for face_layer in face_layers {
-            if mergeable {
-                emit_greedy_quad(
-                    out,
-                    &surface,
-                    tints,
-                    quad,
-                    face_layer,
-                    &visible_faces[face as usize],
-                    uniform,
-                );
-            } else {
-                let whole = SubQuad {
-                    off_u: 0,
-                    off_v: 0,
-                    sub_w: i32::from(quad.width),
-                    sub_h: i32::from(quad.height),
-                };
-                emit_tiled_quads(out, &surface, tints, quad, whole, face_layer);
-            }
+            emit_greedy_quad(
+                out,
+                &surface,
+                tints,
+                quad,
+                face_layer,
+                &visible_faces[face as usize],
+                uniform,
+            );
         }
         for face_layer in face_layers {
             let layer = face_layer.layer & !super::super::OPAQUE_LAYER;
@@ -100,12 +87,6 @@ pub(super) fn emit_greedy_quads(
             }
         }
     }
-}
-
-
-
-fn decoders_read_merged(layer: u16) -> bool {
-    layer & super::super::OPAQUE_LAYER != 0 || !super::super::meshlet::packing_meshlets()
 }
 
 

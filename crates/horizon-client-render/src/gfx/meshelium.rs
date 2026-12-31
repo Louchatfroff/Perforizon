@@ -61,7 +61,13 @@ pub fn encode_section(mesh: &mut SectionMesh, merge: bool) {
         return;
     }
     DECODED.with_borrow_mut(|quads| {
-        mesh_decoder::decode_section(&mesh.solid, &mesh.translucent, None, quads);
+        mesh_decoder::decode_section(
+            &mesh.solid,
+            &mesh.solid_greedy,
+            &mesh.translucent,
+            None,
+            quads,
+        );
         if merge {
             *quads = greedy_mesher::merge(std::mem::take(quads));
         }

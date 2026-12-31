@@ -290,7 +290,7 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, merge: bool) -> Vec<Frame> {
     for (i, (section, color)) in sections.into_iter().zip([RED, GREEN]).enumerate() {
         let solid = wall(8.0 - 6.0 * i as f32, OPAQUE_LAYER, color);
         let water = wall(10.0, 1, BLUE);
-        decode_section(&solid, if i == 0 { &water } else { &[] }, None, &mut quads);
+        decode_section(&solid, &[], if i == 0 { &water } else { &[] }, None, &mut quads);
         if merge {
             quads = greedy_mesher::merge(quads);
             assert_eq!(quads.len(), if i == 0 { 257 } else { 1 });
@@ -547,9 +547,9 @@ impl DrawerRig {
         let insert = |&(section, y, color): &([i32; 3], f32, u32)| {
             let (mut quads, mut geometry) = (Vec::new(), Vec::new());
             if water.contains(&color) {
-                decode_section(&[], &wall(y, 1, color), None, &mut quads);
+                decode_section(&[], &[], &wall(y, 1, color), None, &mut quads);
             } else {
-                decode_section(&wall(y, OPAQUE_LAYER, color), &[], None, &mut quads);
+                decode_section(&wall(y, OPAQUE_LAYER, color), &[], &[], None, &mut quads);
             }
             let mesh = encode_into(&quads, &mut geometry);
             let encoder = copy_encoder(&device, &mut copies);

@@ -348,6 +348,7 @@ mod tests {
             ],
             repeat_u: 1,
             repeat_v: 1,
+            tiled: false,
             layer: 7,
             emission: 0,
         }

@@ -867,7 +867,11 @@ impl SectionMesh {
     /// Then lays them out compactly (`packed`) while the renderer reads that.
     pub fn sort_solid(&mut self) {
         let merged = !self.solid_greedy.is_empty();
-        crate::gfx::meshelium::encode_section(self, self.merge || greedy_meshing());
+        let distant = self.merge || greedy_meshing() && !packed::packing();
+        crate::gfx::meshelium::encode_section(
+            self,
+            !merged && distant && packed::greedy_decodable(),
+        );
         if !merged && self.merge && packed::packing() && packed::greedy_decodable() {
             self.greedy_merge_solid_inner(narrow::narrowing());
         }

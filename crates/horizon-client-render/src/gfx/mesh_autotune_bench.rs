@@ -538,7 +538,7 @@ impl MeshBench {
             })
             .collect();
         let mut quads = Vec::new();
-        mesh_decoder::decode_section(&vertices, &[], None, &mut quads);
+        mesh_decoder::decode_section(&vertices, &[], &[], None, &mut quads);
         let mut encoded: Vec<EncodedQuad> = Vec::new();
         let mesh = section_encoder::encode_into(&quads, &mut encoded);
         let residency = &mut self.terrain.drawer.residency;

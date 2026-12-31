@@ -24,6 +24,8 @@ pub const LIGHT_MIN: u32 = 8;
 pub const LIGHT_MAX: u32 = 248;
 pub const REPEAT_STEPS: u32 = 5;
 pub const MAX_REPEAT: u32 = 16;
+pub const TILED_PAIR: u32 = REPEAT_STEPS * REPEAT_STEPS;
+pub const TILED_UV_STEPS: f32 = 128.0;
 
 
 
@@ -52,6 +54,7 @@ pub struct TerrainQuad {
     pub vertices: [TerrainVertex; 4],
     pub repeat_u: u32,
     pub repeat_v: u32,
+    pub tiled: bool,
     pub layer: u16,
     pub emission: u8,
 }
@@ -71,8 +74,8 @@ pub fn decode_position(q: u32) -> f32 {
 
 
 
-pub fn encode_uv(uv: f32) -> u32 {
-    round_f32(uv * TEXTURE_MAX_VALUE as f32) as u32 & 0xFFFF
+pub fn encode_uv(uv: f32, steps: f32) -> u32 {
+    round_f32(uv * steps) as u32 & 0xFFFF
 }
 
 
@@ -126,26 +129,36 @@ pub fn premultiply_color(color_abgr: u32) -> u32 {
 
 
 
-pub fn encode_vertex(v: &TerrainVertex, material_bits: u32) -> EncodedVertex {
+pub fn encode_vertex(v: &TerrainVertex, material_bits: u32, uv_steps: f32) -> EncodedVertex {
     let block_light = clamp_light(v.block_light);
     let sky_light = clamp_light(v.sky_light);
     [
         encode_position(v.pos[0]) | (encode_position(v.pos[1]) << 16),
         encode_position(v.pos[2]) | ((material_bits & 0xFF) << 16) | (block_light << 24),
         premultiply_color(v.color_abgr) | (sky_light << 24),
-        encode_uv(v.uv[0]) | (encode_uv(v.uv[1]) << 16),
+        encode_uv(v.uv[0], uv_steps) | (encode_uv(v.uv[1], uv_steps) << 16),
     ]
 }
 
 
 
 pub fn encode_quad(quad: &TerrainQuad) -> EncodedQuad {
-    let material = material_bits(
-        quad.alpha_cutoff_index,
-        quad.mip,
-        quad.repeat_u,
-        quad.repeat_v,
-    );
+    let (material, uv_steps) = if quad.tiled {
+        (
+            material_bits(quad.alpha_cutoff_index, quad.mip, 1, 1) | (TILED_PAIR << 3),
+            TILED_UV_STEPS,
+        )
+    } else {
+        (
+            material_bits(
+                quad.alpha_cutoff_index,
+                quad.mip,
+                quad.repeat_u,
+                quad.repeat_v,
+            ),
+            TEXTURE_MAX_VALUE as f32,
+        )
+    };
     let bytes = [
         material,
         u32::from(quad.layer & 0xFF),
@@ -154,7 +167,11 @@ pub fn encode_quad(quad: &TerrainQuad) -> EncodedQuad {
     ];
     let mut dst = [0; 16];
     for i in 0..4 {
-        dst[i * 4..i * 4 + 4].copy_from_slice(&encode_vertex(&quad.vertices[i], bytes[i]));
+        dst[i * 4..i * 4 + 4].copy_from_slice(&encode_vertex(
+            &quad.vertices[i],
+            bytes[i],
+            uv_steps,
+        ));
     }
     dst
 }
@@ -227,6 +244,7 @@ mod tests {
             ],
             repeat_u: 1,
             repeat_v: 1,
+            tiled: false,
             layer: 0x1234,
             emission: 3,
         };
@@ -251,5 +269,14 @@ mod tests {
                 0x4000_8000,
             ]
         );
+        let tiled = TerrainQuad {
+            repeat_u: 7,
+            repeat_v: 3,
+            tiled: true,
+            ..quad
+        };
+        let words = encode_quad(&tiled);
+        assert_eq!((words[1] >> 16) & 0xFF, 0xCE);
+        assert_eq!((words[3], words[11]), (0, 0x0080_0080));
     }
 }

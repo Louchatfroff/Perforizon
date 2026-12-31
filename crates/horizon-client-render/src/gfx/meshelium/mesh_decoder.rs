@@ -7,6 +7,7 @@
 
 use super::quad_facing::QuadFacing;
 use super::vertex_codec::{TEXTURE_MAX_VALUE, TerrainQuad, TerrainVertex};
+use crate::mesher::greedy::record;
 use crate::mesher::{OPAQUE_LAYER, TerrainVertex as MeshVertex};
 
 
@@ -17,6 +18,7 @@ const DOMINANCE: f32 = 0.9999;
 
 pub fn decode_section(
     solid: &[MeshVertex],
+    solid_greedy: &[[u8; 2]],
     translucent: &[MeshVertex],
     translucent_order: Option<&[u32]>,
     out: &mut Vec<TerrainQuad>,
@@ -25,7 +27,12 @@ pub fn decode_section(
     let solid = solid.as_chunks::<4>().0;
     let translucent = translucent.as_chunks::<4>().0;
     out.reserve(solid.len() + translucent.len());
-    out.extend(solid.iter().map(|quad| read_quad(quad, false)));
+    out.extend(solid.iter().enumerate().map(|(i, quad)| {
+        solid_greedy
+            .get(i)
+            .and_then(|&size| read_merged_quad(quad, size))
+            .unwrap_or_else(|| read_quad(quad, false))
+    }));
     match translucent_order {
         Some(order) => out.extend(
             order
@@ -49,9 +56,34 @@ fn read_quad(quad: &[MeshVertex; 4], translucent: bool) -> TerrainQuad {
         vertices,
         repeat_u: 1,
         repeat_v: 1,
+        tiled: false,
         layer: layer & !OPAQUE_LAYER,
         emission: 7 - ((quad[0].color >> 24) & 7) as u8,
     }
+}
+
+
+
+fn read_merged_quad(quad: &[MeshVertex; 4], size: [u8; 2]) -> Option<TerrainQuad> {
+    if size == [1, 1] || !record::is_marked(quad) {
+        return None;
+    }
+    let words = record::pack(quad, size)?;
+    let vertices = std::array::from_fn(|corner| {
+        let (vertex, uv) = record::merged_vertex(&words, corner);
+        TerrainVertex {
+            uv,
+            ..read_vertex(&vertex)
+        }
+    });
+    Some(TerrainQuad {
+        facing: derive_facing(&vertices),
+        vertices,
+        repeat_u: u32::from(size[0]),
+        repeat_v: u32::from(size[1]),
+        tiled: true,
+        ..read_quad(quad, false)
+    })
 }
 
 
@@ -143,7 +175,7 @@ mod tests {
         let mut translucent = quad(up, 5, 0xFFFF_FFFF);
         translucent.extend(quad(up, 6, 0xFFFF_FFFF));
         let mut out = Vec::new();
-        decode_section(&solid, &translucent, Some(&[1, 0]), &mut out);
+        decode_section(&solid, &[], &translucent, Some(&[1, 0]), &mut out);
         assert_eq!(
             out.iter().map(|q| q.layer).collect::<Vec<_>>(),
             [9, 4, 6, 5]
@@ -158,5 +190,39 @@ mod tests {
         assert_eq!(out[0].vertices[0].color_abgr, 0xFF11_2233);
         assert_eq!(out[0].vertices[0].block_light, 248);
         assert_eq!(out[0].vertices[0].sky_light, 88);
+    }
+
+
+
+    #[test]
+    fn a_marked_quad_keeps_its_size_skirt_lights_and_tiled_uvs() {
+        let corners = [
+            [2.0, 5.0, 3.0],
+            [2.0, 5.0, 6.0],
+            [9.0, 5.0, 6.0],
+            [9.0, 5.0, 3.0],
+        ];
+        let mut solid = quad(corners, OPAQUE_LAYER | 9, 0xFFFF_FFFF);
+        let marker = record::marker([2, 4, 3], horizon_assets::model::Direction::Up, 2);
+        for (i, v) in solid.iter_mut().enumerate() {
+            v.uv = marker;
+            v.light = (i as u16) << 12 | 0x40;
+        }
+        let mut out = Vec::new();
+        decode_section(&solid, &[[7, 3]], &[], None, &mut out);
+        let [merged] = out[..] else {
+            panic!("one quad stays one quad");
+        };
+        assert!(merged.tiled);
+        assert_eq!((merged.repeat_u, merged.repeat_v), (7, 3));
+        assert_eq!(merged.facing, QuadFacing::PosY);
+        let xs = merged.vertices.map(|v| v.pos[0]);
+        assert_eq!(xs.into_iter().fold(0.0, f32::max), 9.0 + record::CRACK_SKIRT);
+        assert_eq!(xs.into_iter().fold(16.0, f32::min), 2.0);
+        for (v, source) in merged.vertices.iter().zip(&solid) {
+            assert_eq!(v.uv, [1.0 + v.pos[0], 1.0 + v.pos[2]]);
+            assert_eq!(v.block_light, u32::from(source.light >> 8) + 8);
+            assert_eq!(v.sky_light, 0x48);
+        }
     }
 }

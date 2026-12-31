@@ -9,7 +9,7 @@ mod face_layer_cache;
 mod face_visibility;
 mod greedy_mesher;
 mod lighting;
-pub(super) mod record;
+pub(crate) mod record;
 mod section_compiler;
 mod sprite_support;
 #[cfg(test)]

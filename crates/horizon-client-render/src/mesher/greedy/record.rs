@@ -4,7 +4,6 @@
 // commit cd6ef94719056ba0209641182befe743c8b3c6d1:
 // src/client/java/hi/sierra/greedy_meshing/mixin/client/SectionCompilerMixin.java (CRACK_SKIRT, skirtCorners)
 // versions/26.3/src/client/resources/assets/minecraft/shaders/core/terrain.fsh
-#[cfg(test)]
 use super::section_compiler::{CORNER_UV_SIDES, fill_corners};
 use crate::mesher::{TerrainVertex, packed};
 use horizon_assets::model::Direction as ModelDirection;
@@ -13,13 +12,12 @@ use horizon_assets::model::Direction as ModelDirection;
 
 const MARKER: u16 = 0x100;
 pub(crate) const FLAT: u32 = 1 << 29;
-#[cfg(test)]
 pub(crate) const CRACK_SKIRT: f32 = 1.0 / 128.0;
 const OPAQUE: u32 = 0xFF00_0000;
 
 
 
-pub(super) fn marker([x, y, z]: [i32; 3], face: ModelDirection, skirt: u8) -> [u16; 2] {
+pub(crate) fn marker([x, y, z]: [i32; 3], face: ModelDirection, skirt: u8) -> [u16; 2] {
     [
         (x | y << 4 | z << 8) as u16 | (face as u16) << 12,
         MARKER | u16::from(skirt),
@@ -75,7 +73,6 @@ pub(crate) fn pack(quad: &[TerrainVertex; 4], [w, h]: [u8; 2]) -> Option<[u32; 6
 
 
 
-#[cfg(test)]
 pub(crate) fn merged_vertex(words: &[u32; 6], corner: usize) -> (TerrainVertex, [f32; 2]) {
     let [w0, w1, w2, w3, w4, w5] = *words;
     let face = ModelDirection::ALL[(w5 >> 24 & 7) as usize];

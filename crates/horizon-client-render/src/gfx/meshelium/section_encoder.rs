@@ -65,7 +65,13 @@ pub fn encode_into(quads: &[TerrainQuad], dst: &mut Vec<EncodedQuad>) -> Encoded
         geometry[*slot as usize] = encode_quad(quad);
         *slot += 1;
         for vertex in &quad.vertices {
-            bounds.add(vertex.pos.map(|v| decode_position(encode_position(v))));
+            bounds.add(vertex.pos.map(|v| {
+                if quad.tiled {
+                    v.round()
+                } else {
+                    decode_position(encode_position(v))
+                }
+            }));
         }
     }
     let (min, size) = bounds.clamp_like_repackager();
@@ -142,6 +148,7 @@ mod tests {
             vertices: [v(0.0, 0.0), v(0.0, 1.0), v(1.0, 1.0), v(1.0, 0.0)],
             repeat_u: 1,
             repeat_v: 1,
+            tiled: false,
             layer,
             emission: 0,
         }

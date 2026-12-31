@@ -6,6 +6,10 @@
 //   common/src/main/resources/assets/meshelium/shaders/terrain.mesh
 //   common/src/main/java/com/deds/meshelium/vk/TerrainDrawPipeline.java
 
+use super::vertex_codec::TILED_PAIR;
+
+
+
 pub const WORKGROUP_QUADS: u32 = 32;
 pub const TASK_WG_SECTIONS: u32 = 32;
 pub const TRANS_QUADS: u32 = 64;
@@ -39,6 +43,7 @@ pub fn terrain_shader(translucent: bool, arena_blocks: u32, arena_block_shift: u
             "const MESHELIUM_WG_SIZE: u32 = {WORKGROUP_QUADS}u;\n\
              const MESHELIUM_TASK_WG_SIZE: u32 = {TASK_WG_SECTIONS}u;\n\
              const MESHELIUM_TRANS_QUADS: u32 = {TRANS_QUADS}u;\n\
+             const MESHELIUM_TILED_PAIR: u32 = {TILED_PAIR}u;\n\
              const MESHELIUM_MAX_VERTICES: u32 = {}u;\n\
              const MESHELIUM_MAX_PRIMITIVES: u32 = {}u;\n",
             max_quads * 4,

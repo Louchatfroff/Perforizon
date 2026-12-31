@@ -14,9 +14,10 @@ All numbers below were measured on an RTX 4060 Ti, Vulkan, 1080p, unless stated.
 ## Terrain geometry
 
 - **20-byte section vertex** (was 24): u16 fixed-point position and a `mode` field, shared with LOD. 16.7% less vertex memory.
-- **Greedy meshing** (`mesher/greedy.rs`): merges coplanar faces with a tiling flag (bit 15 of `mode`) so textures
-  repeat per block. About 5% fewer vertices on land; translucent faces go through the same merge, which makes the
-  water pass about 80% cheaper in the ocean scene. Runtime switch `greedyMeshing`; automatically off with dynamic lights or shader packs.
+- **Greedy meshing** (`mesher/greedy/`): a translation of the Greedy Meshing mod (MIT). A merged face is one marked quad
+  with its size, its skirt and a UV in blocks (1/128 block a step), so textures repeat per block. The compact records
+  (`mesher/greedy/record.rs`) and the Meshelium quads (`gfx/meshelium/mesh_decoder.rs`) both read the mark. Runtime
+  switch `greedyMeshing`; automatically off with dynamic lights or shader packs.
 - **Distant leaves** (`leafDistance`, default 5 chunks): beyond the band, sections mesh with solid leaves. About a
   third fewer terrain triangles in the forest scene at render distance 32. Hysteresis of two chunks and a cap of
   8 re-dirtied columns per frame avoid remesh storms; a mesh built under a stale near/far flag is re-queued.

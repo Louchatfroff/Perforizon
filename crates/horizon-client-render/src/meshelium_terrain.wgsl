@@ -233,8 +233,15 @@ fn decode_vertex_color(v: vec4<u32>) -> vec3<f32> {
 
 
 
-fn decode_vertex_uv(v: vec4<u32>) -> vec2<f32> {
-    return vec2<f32>(vec2<u32>(v.w & 0xffffu, v.w >> 16u)) * (1.0 / 32768.0);
+fn decode_vertex_uv(v: vec4<u32>, tiled: bool) -> vec2<f32> {
+    return vec2<f32>(vec2<u32>(v.w & 0xffffu, v.w >> 16u))
+        * select(1.0 / 32768.0, 1.0 / 128.0, tiled);
+}
+
+
+
+fn meshelium_repeat_pair(material_bits: u32) -> u32 {
+    return (material_bits & 0xffu) >> 3u;
 }
 
 
@@ -274,7 +281,11 @@ fn meshelium_emit_quad(slot: u32, quad: u32, origin: vec3<f32>) {
     var uv_max = vec2<f32>(-1.0e9);
     for (var i = 0u; i < 4u; i++) {
         vs[i] = meshelium_fetch_vertex(quad, i);
-        let uv = decode_vertex_uv(vs[i]);
+    }
+    let repeat_pair = meshelium_repeat_pair(vs[0].y >> 16u);
+    let tiled = repeat_pair == MESHELIUM_TILED_PAIR;
+    for (var i = 0u; i < 4u; i++) {
+        let uv = decode_vertex_uv(vs[i], tiled);
         uv_min = min(uv_min, uv);
         uv_max = max(uv_max, uv);
     }
@@ -308,10 +319,13 @@ fn meshelium_emit_quad(slot: u32, quad: u32, origin: vec3<f32>) {
             }
         }
         let eye = pos - globals.view_origin.xyz;
+        let color = meshelium_vertex_color(v, pos);
+        let distances = vec2<f32>(length(eye), max(length(eye.xz), abs(eye.y)));
+        let merged = repeat_pair != 0u;
         meshelium_out.vertices[vert_base + i] = MesheliumWire(
             clip_pos,
-            meshelium_vertex_color(v, pos),
-            vec4<f32>(decode_vertex_uv(v), length(eye), max(length(eye.xz), abs(eye.y))),
+            vec4<f32>(color.rgb, select(color.a, eye.z, merged)),
+            vec4<f32>(decode_vertex_uv(v, tiled), select(distances, eye.xy, merged)),
             material_bits,
             vec4<f32>(uv_min, uv_max),
         );
@@ -441,7 +455,24 @@ fn ms_meshelium_translucent(
 
 
 
+fn meshelium_fogged(in: MesheliumWire) -> MesheliumWire {
+    if meshelium_repeat_pair(in.material_bits.x) == 0u {
+        return in;
+    }
+    let eye = vec3<f32>(in.tex_fog.zw, in.vertex_color.a);
+    return MesheliumWire(
+        in.clip,
+        vec4<f32>(in.vertex_color.rgb, 1.0),
+        vec4<f32>(in.tex_fog.xy, length(eye), max(length(eye.xz), abs(eye.y))),
+        in.material_bits,
+        in.sprite_rect,
+    );
+}
+
+
+
 struct MesheliumSample {
+    uv: vec2<f32>,
     texel: vec4<f32>,
     color: vec4<f32>,
     du: vec2<f32>,
@@ -454,8 +485,8 @@ fn meshelium_sample(in: MesheliumWire) -> MesheliumSample {
     var uv = in.tex_fog.xy;
     var du = dpdx(uv);
     var dv = dpdy(uv);
-    if (in.material_bits.x & 0xf8u) != 0u {
-        let repeat_pair = (in.material_bits.x & 0xffu) >> 3u;
+    let repeat_pair = meshelium_repeat_pair(in.material_bits.x);
+    if repeat_pair != 0u && repeat_pair != MESHELIUM_TILED_PAIR {
         let repeat = vec2<f32>(vec2<u32>(1u) << vec2<u32>(repeat_pair / 5u, repeat_pair % 5u));
         let uv_min = in.sprite_rect.xy;
         let span = max(in.sprite_rect.zw - uv_min, vec2<f32>(1.0e-9));
@@ -465,7 +496,7 @@ fn meshelium_sample(in: MesheliumWire) -> MesheliumSample {
         uv = uv_min + fract(scaled) * span;
     }
     let texel = sprite_at(uv, (in.material_bits.x >> 8u) & 0xffffu, du, dv);
-    return MesheliumSample(texel, texel * in.vertex_color, du, dv);
+    return MesheliumSample(uv, texel, texel * in.vertex_color, du, dv);
 }
 
 
@@ -477,7 +508,7 @@ fn meshelium_discarded(in: MesheliumWire, alpha: f32) -> bool {
 
 
 fn meshelium_finish(in: MesheliumWire, s: MesheliumSample) -> vec4<f32> {
-    let out = TerrainOut(in.clip, in.tex_fog.xy, (in.material_bits.x >> 8u) & 0xffffu,
+    let out = TerrainOut(in.clip, s.uv, (in.material_bits.x >> 8u) & 0xffffu,
         in.vertex_color, in.tex_fog.z, in.tex_fog.w, in.material_bits.x >> 24u, 0u,
         vec3<f32>(0.0), 1.0, 0.0, in.material_bits.y);
     return solid_finish(out, s.texel, s.color, s.du, s.dv);
@@ -485,7 +516,8 @@ fn meshelium_finish(in: MesheliumWire, s: MesheliumSample) -> vec4<f32> {
 
 
 
-@fragment fn fs_meshelium_terrain(in: MesheliumWire) -> @location(0) vec4<f32> {
+@fragment fn fs_meshelium_terrain(wire: MesheliumWire) -> @location(0) vec4<f32> {
+    let in = meshelium_fogged(wire);
     let s = meshelium_sample(in);
     if meshelium_discarded(in, s.color.a) {
         discard;
