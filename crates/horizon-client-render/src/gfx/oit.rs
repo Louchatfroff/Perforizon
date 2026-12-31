@@ -1020,6 +1020,12 @@ impl Oit {
         }
     }
 
+    pub(super) fn bind_bounds(&self, pass: &mut wgpu::RenderPass<'_>) -> bool {
+        let Some(t) = &self.targets else { return false };
+        pass.set_bind_group(GROUP, &t.sampled, &[]);
+        true
+    }
+
     /// Draws the full-screen OIT composite over the currently open world pass
     /// (`world_view` + `world_depth`), avoiding a separate `World after OIT` pass.
     pub fn draw_composite(&self, pass: &mut wgpu::RenderPass<'_>) {

@@ -23,6 +23,70 @@ impl Kind {
             Kind::Number { at, .. } => at,
         }
     }
+
+    pub(super) fn read(self, value: &str) -> Option<i16> {
+        match (self, value) {
+            (Kind::Switch, "true") => Some(1),
+            (Kind::Switch, "false") | (Kind::Colour, "off") => Some(0),
+            (Kind::Switch, _) => None,
+            (Kind::Colour, v) => Colour::ALL[1..]
+                .iter()
+                .position(|c| c.name() == v)
+                .map(|i| i as i16 + 1),
+            (Kind::Choice(all), v) => all.iter().position(|(n, _)| *n == v).map(|i| i as i16),
+            (Kind::Number { lo, hi, .. }, v) => v.parse::<i16>().ok().map(|v| v.clamp(lo, hi)),
+        }
+    }
+
+    pub(super) fn write(self, v: i16) -> String {
+        match self {
+            Kind::Switch => (v != 0).to_string(),
+            Kind::Colour => colour(v).map_or("off", Colour::name).to_owned(),
+            Kind::Choice(all) => all[v as usize].0.to_owned(),
+            Kind::Number { .. } => v.to_string(),
+        }
+    }
+
+    pub(super) fn text(self, v: i16) -> Option<String> {
+        match self {
+            Kind::Switch => None,
+            Kind::Colour => {
+                Some(colour(v).map_or_else(|| crate::lang::get_or("Off", "Off"), Colour::label))
+            }
+            Kind::Choice(all) => {
+                let (name, english) = all[v as usize];
+                Some(crate::lang::get_or(
+                    &format!("horizon.pvp.choice.{name}"),
+                    english,
+                ))
+            }
+            Kind::Number { div: 1, unit, .. } => Some(format!("{v}{unit}")),
+            Kind::Number { div, unit, .. } => {
+                let digits = if div == 10 { 1 } else { 2 };
+                Some(format!("{:.digits$}{unit}", f32::from(v) / f32::from(div)))
+            }
+        }
+    }
+
+    pub(super) fn step(self, v: i16, back: bool) -> i16 {
+        match self {
+            Kind::Switch => i16::from(v == 0),
+            Kind::Colour => {
+                let all: [i16; Colour::ALL.len()] = std::array::from_fn(|i| i as i16);
+                step(&all, v, back)
+            }
+            Kind::Choice(all) => {
+                let n = all.len() as i16;
+                (v + if back { n - 1 } else { 1 }) % n
+            }
+            Kind::Number { lo, hi, by, .. } => match back {
+                false if v >= hi => lo,
+                false => (v + by).min(hi),
+                true if v <= lo => hi,
+                true => (v - by).max(lo),
+            },
+        }
+    }
 }
 const fn number(lo: i16, hi: i16, by: i16, at: i16, unit: &'static str) -> Kind {
     Kind::Number {
@@ -54,13 +118,17 @@ const fn hundredths(lo: i16, hi: i16, by: i16) -> Kind {
         unit: "",
     }
 }
-const fn percent(lo: i16, hi: i16, by: i16) -> Kind {
+pub(super) const fn percent(lo: i16, hi: i16, by: i16) -> Kind {
     number(lo, hi, by, 100, "%")
 }
 const HIT_EFFECTS: &[(&str, &str)] = &[
     ("every_hit", "Every hit"),
     ("hurt_before", "Things hurt before"),
     ("real_damage", "Real damage"),
+];
+const RUNNERS: &[(&str, &str)] = &[
+    ("runners_all", "All"),
+    ("runners_visible", "Visible ones only"),
 ];
 const THIRD_PLACES: &[(&str, &str)] = &[
     ("off", "Off"),
@@ -158,11 +226,14 @@ ported! {
     border_growing_opacity, BorderGrowingOpacity, "borderGrowingOpacity", percent(0, 100, 10);
     border_shrinking_colour, BorderShrinkingColour, "borderShrinkingColour", Kind::Colour;
     border_shrinking_opacity, BorderShrinkingOpacity, "borderShrinkingOpacity", percent(0, 100, 10);
+    fire_height, FireHeight, "fireHeight", percent(50, 100, 5);
+    no_shading, NoShading, "noShading", Kind::Switch;
     particle_shield, ParticleShield, "particleShield", tenths(0, 50, 2, 0, "");
     particle_bright, ParticleBright, "particleBright", Kind::Switch;
     particle_replace_colour, ParticleReplaceColour, "particleReplaceColour", Kind::Switch;
     hide_own_potions, HideOwnPotions, "hideOwnPotions", Kind::Switch;
     hide_running_particles, HideRunningParticles, "hideRunningParticles", Kind::Switch;
+    running_particles_of, RunningParticlesOf, "runningParticlesOf", Kind::Choice(RUNNERS);
     hide_landing_particles, HideLandingParticles, "hideLandingParticles", Kind::Switch;
     always_critical, AlwaysCritical, "alwaysCritical", Kind::Switch;
     always_enchanted, AlwaysEnchanted, "alwaysEnchanted", Kind::Switch;
@@ -366,6 +437,8 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::BorderGrowingOpacity,
             Opt::BorderShrinkingColour,
             Opt::BorderShrinkingOpacity,
+            Opt::FireHeight,
+            Opt::NoShading,
         ],
     ),
     (
@@ -377,6 +450,7 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::HideOwnPotions,
             Opt::HideRunningParticles,
             Opt::HideLandingParticles,
+            Opt::RunningParticlesOf,
             Opt::AlwaysCritical,
             Opt::AlwaysEnchanted,
             Opt::HitEffectsOn,
@@ -405,6 +479,10 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::OtherColour,
             Opt::OtherFade,
         ],
+    ),
+    (
+        "horizon.pvp.header.particle_types",
+        super::particle_types::ROWS,
     ),
     (
         "horizon.pvp.header.animations",
@@ -695,7 +773,10 @@ fn colour(v: i16) -> Option<Colour> {
 fn argb(v: i16) -> Option<u32> {
     colour(v).map(Colour::argb)
 }
-fn share(v: i16) -> f32 {
+pub(super) fn rgb(v: i16) -> Option<[f32; 3]> {
+    argb(v).map(|c| [16, 8, 0].map(|by| ((c >> by) & 255) as f32 / 255.0))
+}
+pub(super) fn share(v: i16) -> f32 {
     f32::from(v) / 100.0
 }
 
@@ -708,18 +789,7 @@ impl Ported {
         let Some(&(opt, _, kind)) = TABLE.iter().find(|(_, k, _)| *k == key) else {
             return false;
         };
-        let read = match (kind, value) {
-            (Kind::Switch, "true") => Some(1),
-            (Kind::Switch, "false") | (Kind::Colour, "off") => Some(0),
-            (Kind::Switch, _) => None,
-            (Kind::Colour, v) => Colour::ALL[1..]
-                .iter()
-                .position(|c| c.name() == v)
-                .map(|i| i as i16 + 1),
-            (Kind::Choice(all), v) => all.iter().position(|(n, _)| *n == v).map(|i| i as i16),
-            (Kind::Number { lo, hi, .. }, v) => v.parse::<i16>().ok().map(|v| v.clamp(lo, hi)),
-        };
-        if let (Some(v), Some(slot)) = (read, self.slot(opt)) {
+        if let (Some(v), Some(slot)) = (kind.read(value), self.slot(opt)) {
             *slot = v;
         }
         true
@@ -728,13 +798,7 @@ impl Ported {
     pub(super) fn serialize(&self, out: &mut String) {
         use std::fmt::Write;
         for &(opt, key, kind) in TABLE {
-            let v = self.get(opt);
-            let _ = match kind {
-                Kind::Switch => writeln!(out, "{key}:{}", v != 0),
-                Kind::Colour => writeln!(out, "{key}:{}", colour(v).map_or("off", Colour::name)),
-                Kind::Choice(all) => writeln!(out, "{key}:{}", all[v as usize].0),
-                Kind::Number { .. } => writeln!(out, "{key}:{v}"),
-            };
+            let _ = writeln!(out, "{key}:{}", kind.write(self.get(opt)));
         }
     }
 
@@ -743,48 +807,14 @@ impl Ported {
     }
 
     pub(super) fn value(&self, opt: Opt) -> Option<String> {
-        let v = self.get(opt);
-        match kind(opt)? {
-            Kind::Switch => None,
-            Kind::Colour => {
-                Some(colour(v).map_or_else(|| crate::lang::get_or("Off", "Off"), Colour::label))
-            }
-            Kind::Choice(all) => {
-                let (name, english) = all[v as usize];
-                Some(crate::lang::get_or(
-                    &format!("horizon.pvp.choice.{name}"),
-                    english,
-                ))
-            }
-            Kind::Number { div: 1, unit, .. } => Some(format!("{v}{unit}")),
-            Kind::Number { div, unit, .. } => {
-                let digits = if div == 10 { 1 } else { 2 };
-                Some(format!("{:.digits$}{unit}", f32::from(v) / f32::from(div)))
-            }
-        }
+        kind(opt)?.text(self.get(opt))
     }
 
     pub(super) fn cycle(&mut self, opt: Opt, back: bool) -> bool {
         let (Some(kind), Some(slot)) = (kind(opt), self.slot(opt)) else {
             return false;
         };
-        *slot = match kind {
-            Kind::Switch => i16::from(*slot == 0),
-            Kind::Colour => {
-                let all: [i16; Colour::ALL.len()] = std::array::from_fn(|i| i as i16);
-                step(&all, *slot, back)
-            }
-            Kind::Choice(all) => {
-                let n = all.len() as i16;
-                (*slot + if back { n - 1 } else { 1 }) % n
-            }
-            Kind::Number { lo, hi, by, .. } => match back {
-                false if *slot >= hi => lo,
-                false => (*slot + by).min(hi),
-                true if *slot <= lo => hi,
-                true => (*slot - by).max(lo),
-            },
-        };
+        *slot = kind.step(*slot, back);
         true
     }
 
@@ -985,8 +1015,9 @@ impl Ported {
         let tune = |amount, size, colour, fade| Tune {
             amount: share(amount),
             scale: share(size),
-            colour: argb(colour).map(|c| [16, 8, 0].map(|by| ((c >> by) & 255) as f32 / 255.0)),
+            colour: rgb(colour),
             fade_start: share(fade),
+            ..Tune::NEUTRAL
         };
         let families = [
             tune(
@@ -1028,6 +1059,7 @@ impl Ported {
         ];
         let tuning = Tuning {
             families,
+            types: None,
             shield: f32::from(self.particle_shield) / 10.0,
             full_bright: self.particle_bright != 0,
             replace_colour: self.particle_replace_colour != 0,

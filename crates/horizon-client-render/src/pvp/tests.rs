@@ -304,7 +304,8 @@ fn every_option_and_value_has_its_english_text() {
         assert!(en.get(header).is_some(), "{header}");
     }
     for opt in Opt::ALL {
-        let Some(ported::Kind::Choice(all)) = ported::kind(*opt) else {
+        let kind = ported::kind(*opt).or_else(|| particle_types::kind(*opt));
+        let Some(ported::Kind::Choice(all)) = kind else {
             continue;
         };
         for (name, english) in all {
@@ -387,6 +388,32 @@ fn shield_chat_fluids_and_frame_colours_reach_the_look() {
     pvp.assist.small_titles = true;
     let overlays = pvp.look().overlays;
     assert!(overlays.hide_scores && overlays.small_titles && !overlays.hide_scoreboard);
+}
+
+#[test]
+fn a_particle_type_keeps_its_own_look_and_a_block_never_grows() {
+    let mut pvp = Pvp::default();
+    assert_eq!(pvp.particles(), None);
+    for line in [
+        "crit,false,300,100,red,colour_replace,50,blend_screen,100",
+        "block,false,300,400,off,colour_group,100,blend_screen,100",
+    ] {
+        assert!(pvp.parse_line("particleStyle", line));
+    }
+    let tuning = pvp.particles().unwrap();
+    use horizon_client_core::particle_type::ParticleType;
+    let crit = tuning.of(ParticleType::Crit);
+    assert_eq!((crit.amount, crit.opacity), (3.0, 0.5));
+    assert_eq!((crit.colour, crit.replace), (Some([1.0, 0.0, 0.0]), Some(true)));
+    assert_eq!(tuning.of(ParticleType::Block).scale, 1.0);
+    let mut text = String::new();
+    pvp.serialize(&mut text);
+    let mut read = Pvp::default();
+    for line in text.lines() {
+        let (key, value) = line.split_once(':').unwrap();
+        assert!(read.parse_line(key, value), "{line}");
+    }
+    assert_eq!(read, pvp);
 }
 
 #[test]

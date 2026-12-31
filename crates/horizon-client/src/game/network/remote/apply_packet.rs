@@ -1546,17 +1546,23 @@ impl Game<'_> {
                         if let Some(m) = m
                             && m.species() == horizon_client::mobs::Species::Rabbit
                         {
-                            let sample =
-                                (m.position, m.velocity, f64::from(m.width()), m.supporting);
+                            let sample = (
+                                m.position,
+                                m.velocity,
+                                f64::from(m.width()),
+                                m.supporting,
+                                m.is_invisible(),
+                            );
                             horizon_client::mobs::rabbit::hop_event(m);
                             Some(sample)
                         } else {
                             None
                         }
                     };
-                    if let Some((position, movement, width, support)) = hop {
+                    if let Some((position, movement, width, support, invisible)) = hop {
                         let id = p.id as u32;
-                        self.sprint_particle(position, movement, support, width, |game| {
+                        let hidden = self.hides_running_particles(Some(invisible));
+                        self.sprint_particle(position, movement, support, width, hidden, |game| {
                             // this.random: the rabbit's own, x then z.
                             game.mob_index
                                 .get_mut(&mut game.mobs, id)

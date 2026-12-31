@@ -354,6 +354,7 @@ mod inter_stage_tests;
 #[cfg(test)]
 mod look_pack_tests;
 mod msaa;
+mod particle_blend;
 mod particle_expand;
 pub use particle_expand::{ParticleQuad, ParticleQuads};
 mod section_fade;
@@ -368,7 +369,8 @@ mod world_text;
 use cull::occlusion_culling_requested;
 use entity_batch::EntityBatch;
 pub use entity_batch::{
-    ADDITIVE_PARTICLE_OVERLAY, ARMOR_GLINT_ONLY_OVERLAY, BANNER_PATTERN, CORE_ITEM_QUAD,
+    ADDITIVE_PARTICLE_OVERLAY, ARMOR_GLINT_ONLY_OVERLAY, BANNER_PATTERN, BLENDED_PARTICLE_OVERLAY,
+    CORE_ITEM_QUAD,
     DISSOLVE_OVERLAY, DRAGON_RAYS_OVERLAY, DYNAMIC_OPAQUE_OVERLAY, DYNAMIC_TRANSLUCENT_OVERLAY,
     ENERGY_SWIRL_OVERLAY, FADED_GLINT_ITEM_OVERLAY, FLUID_OVERLAY, OIT_ENTITY, SHADOW_OVERLAY,
     TERRAIN_MODEL_CUTOUT_MIPPED_OVERLAY, TERRAIN_MODEL_CUTOUT_OVERLAY, TERRAIN_MODEL_SOLID_OVERLAY,
@@ -2368,6 +2370,7 @@ pub struct Renderer {
     cloud_uniform: wgpu::Buffer,
     cloud_group: wgpu::BindGroup,
     additive_pipeline: wgpu::RenderPipeline,
+    particle_blends: Option<particle_blend::ParticleBlends>,
     dragon_rays_pipeline: wgpu::RenderPipeline,
     /// `RenderPipelines.ENERGY_SWIRL`: additive, unlit, the sprite repeated within itself.
     energy_swirl_pipeline: wgpu::RenderPipeline,
@@ -6123,6 +6126,7 @@ impl Renderer {
             cloud_uniform,
             cloud_group,
             additive_pipeline,
+            particle_blends: None,
             dragon_rays_pipeline,
             energy_swirl_pipeline,
             lightning_pipeline,
@@ -10587,6 +10591,15 @@ impl Renderer {
                 })
                 .fit(&self.device, size);
         }
+        if particle_blend::has_blended(frame.additive) {
+            particle_blend::ParticleBlends::ensure(
+                &mut self.particle_blends,
+                &self.device,
+                &self.entity_bindings,
+                (self.output.frame.format, self.output.frame.linear_light),
+                oit_on,
+            );
+        }
         // Off for want of room (#13624): its targets are let go until the size changes.
         if !oit_on
             && let Some(oit) = &mut self.oit
@@ -12877,6 +12890,7 @@ impl Renderer {
                 entity_buffer: &self.entity_buffer,
                 additive_pipeline: &self.additive_pipeline,
                 dragon_rays_pipeline: &self.dragon_rays_pipeline,
+                particle_blends: self.particle_blends.as_ref(),
                 world_group: &self.group,
             };
             let has_additive = |p| {
@@ -13095,7 +13109,21 @@ impl Renderer {
                             world_pixels,
                         );
                         pass.stage(self.own_timing.as_mut(), "OIT composite");
+                        self.draw_blended_side(
+                            &mut pass,
+                            oit,
+                            frame.additive,
+                            world_quads,
+                            particle_blend::Side::Behind,
+                        );
                         oit.draw_composite(&mut pass);
+                        self.draw_blended_side(
+                            &mut pass,
+                            oit,
+                            frame.additive,
+                            world_quads,
+                            particle_blend::Side::InFront,
+                        );
                         pass.split(self.own_timing.as_mut(), "after OIT");
                     }
                     pass.set_bind_group(0, &self.group, &[]);

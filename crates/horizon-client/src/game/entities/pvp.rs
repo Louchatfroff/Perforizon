@@ -204,7 +204,8 @@ impl Game<'_> {
         let a = self.settings.extras.pvp.assist;
         self.particles.hit_copies = tweaks.hit_particles;
         self.particles.hidden = [a.hide_explosions, a.hide_smoke, a.hide_potions];
-        self.particles.tuning = self.settings.extras.pvp.ported.particles();
+        self.particles.tuning = self.settings.extras.pvp.particles();
+        self.particles.hide_own_emitters = self.settings.extras.pvp.ported.hide_own_potions != 0;
     }
     /// Whether this window may draw PvP & HUD's own time and weather: only a client of a server
     /// (single player's included) draws them, never the server that ticks the world.

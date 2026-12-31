@@ -69,10 +69,19 @@ impl Game<'_> {
                 .mobs
                 .iter()
                 .find(|m| m.id == id && m.species() == Species::Rabbit);
-            m.map(|m| (m.position, m.velocity, f64::from(m.width()), m.supporting))
+            m.map(|m| {
+                (
+                    m.position,
+                    m.velocity,
+                    f64::from(m.width()),
+                    m.supporting,
+                    m.is_invisible(),
+                )
+            })
         };
-        if let Some((position, movement, width, support)) = hop {
-            self.sprint_particle(position, movement, support, width, |game| {
+        if let Some((position, movement, width, support, invisible)) = hop {
+            let hidden = self.hides_running_particles(Some(invisible));
+            self.sprint_particle(position, movement, support, width, hidden, |game| {
                 // this.random: the rabbit's own, x then z.
                 game.mobs
                     .iter_mut()

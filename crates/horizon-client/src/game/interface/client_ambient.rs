@@ -142,7 +142,8 @@ impl Game<'_> {
             }
         }
         for (position, movement, support, width, mob) in runners {
-            self.sprint_particle(position, movement, support, width, |game| {
+            let hidden = self.hides_running_particles(mob.map(|i| self.mobs[i].is_invisible()));
+            self.sprint_particle(position, movement, support, width, hidden, |game| {
                 // this.random: the runner's own, so one walking out of sight
                 // leaves the level's and the particles' random alone. The
                 // window's player has its own body's random too.
@@ -192,11 +193,19 @@ impl Game<'_> {
             Target::Mob(id) => Some(id),
             _ => None,
         };
+        let invisible = mob.map(|id| {
+            self.mobs
+                .iter()
+                .find(|m| m.id == id)
+                .is_some_and(|m| m.is_invisible())
+        });
+        let hidden = self.hides_running_particles(invisible);
         self.sprint_particle(
             Vec3::new(x, y, z),
             Vec3::new(vx, vy, vz),
             support,
             max[0] - min[0],
+            hidden,
             |game| {
                 let random = match mob {
                     Some(id) => &mut game.mob_index.get_mut(&mut game.mobs, id)?.random,
@@ -218,6 +227,7 @@ impl Game<'_> {
         movement: Vec3,
         support: Option<[i32; 3]>,
         width: f64,
+        hidden: bool,
         offsets: impl FnOnce(&mut Self) -> Option<(f64, f64)>,
     ) {
         // Entity.getOnPosLegacy: getOnPos(0.2).
@@ -256,7 +266,7 @@ impl Game<'_> {
         if position.z.floor() as i32 != at[2] {
             z = z.clamp(f64::from(at[2]), f64::from(at[2]) + 1.0);
         }
-        if self.settings.extras.pvp.ported.hide_running_particles != 0 {
+        if hidden {
             return;
         }
         self.particles.add(
@@ -265,6 +275,13 @@ impl Game<'_> {
             [x, position.y + 0.1, z],
             [movement.x * -4.0, 1.5, movement.z * -4.0],
         );
+    }
+
+    pub(super) fn hides_running_particles(&self, mob_invisible: Option<bool>) -> bool {
+        let ported = &self.settings.extras.pvp.ported;
+        ported.hide_running_particles != 0
+            && (ported.running_particles_of == 0
+                || !mob_invisible.unwrap_or_else(|| self.own_invisible()))
     }
 
     /// `LivingEntity.tickEffects` on a client: the swirls around an entity

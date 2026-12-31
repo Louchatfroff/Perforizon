@@ -9,8 +9,10 @@ pub use horizon_hooks::look::Frame;
 use horizon_hooks::look::Look;
 
 mod assist;
+mod particle_types;
 mod ported;
 pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
+pub use particle_types::ParticleTypes;
 pub use ported::{Eat, Held, Moved, Places, Ported};
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
@@ -851,6 +853,7 @@ pub struct Pvp {
     pub combat: Combat,
     pub assist: Assist,
     pub ported: Ported,
+    pub particle_types: ParticleTypes,
 }
 /// The HUD editor key's name for the controls (`Extras::set_key`).
 pub const HUD_EDITOR_KEY: &str = "horizon.hud_editor";
@@ -870,6 +873,7 @@ impl Default for Pvp {
             combat: Combat::default(),
             assist: Assist::default(),
             ported: Ported::default(),
+            particle_types: ParticleTypes::default(),
         }
     }
 }
@@ -895,7 +899,7 @@ impl Pvp {
             }
             return true;
         }
-        if self.ported.parse(key, value) {
+        if self.ported.parse(key, value) || self.particle_types.parse(key, value) {
             return true;
         }
         match key {
@@ -1166,6 +1170,20 @@ impl Pvp {
             c.indicator, c.sounds, c.rules
         );
         self.ported.serialize(out);
+        self.particle_types.serialize(out);
+    }
+
+    pub fn particles(&self) -> Option<crate::particles::tuning::Tuning> {
+        use crate::particles::tuning::Tuning;
+        let tuning = self.ported.particles();
+        let Some(types) = self.particle_types.tunes.clone() else {
+            return tuning;
+        };
+        Some(Tuning {
+            types: Some(types),
+            replace_colour: self.ported.particle_replace_colour != 0,
+            ..tuning.unwrap_or(Tuning::NEUTRAL)
+        })
     }
 }
 
@@ -1413,6 +1431,10 @@ opts! {
         "The colour of a world border that shrinks. Off is vanilla's red.";
     BorderShrinkingOpacity, "border_shrinking_opacity", "Border opacity, shrinking",
         "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
+    FireHeight, "fire_height", "Block fire height",
+        "The height of the flames on burning blocks, 50% at least. The world is drawn again when you change it.";
+    NoShading, "no_shading", "No shading",
+        "All sides of blocks, fluids, entities and clouds have the same brightness. Light and shadow in corners stay.";
     ParticleShield, "particle_shield", "Particle shield",
         "Particles closer to your eyes than this many blocks are not drawn. 0 is vanilla's.";
     ParticleBright, "particle_bright", "Bright particles",
@@ -1420,11 +1442,13 @@ opts! {
     ParticleReplaceColour, "particle_replace_colour", "Replace particle colours",
         "The colours below replace the particle's own colour instead of tinting it.";
     HideOwnPotions, "hide_own_potions", "Hide my potion particles",
-        "In first person, the particles of your own effects are not drawn. Other players still see them.";
+        "In first person, the particles of your own effects are not drawn, nor those of totems and hits on you. Other players still see them.";
     HideRunningParticles, "hide_running_particles", "Hide running particles",
         "The block particles under sprinting players and mobs are not drawn.";
     HideLandingParticles, "hide_landing_particles", "Hide landing particles",
         "The block particles of a hard landing are not drawn.";
+    RunningParticlesOf, "running_particles_of", "Hide running particles of",
+        "With visible ones only, invisible runners keep their particles, as in vanilla.";
     AlwaysCritical, "always_critical", "Always show critical particles",
         "Your hits show critical particles, critical or not. They then no longer tell you if a hit was critical.";
     AlwaysEnchanted, "always_enchanted", "Always show enchanted hit particles",
@@ -1479,6 +1503,24 @@ opts! {
         "A tint on all other particles. Off is vanilla's.";
     OtherFade, "other_particle_fade", "Other particles: fade from",
         "From this part of their life, all other particles fade out. 100% is vanilla's.";
+    TypePicked, "type_picked", "Particle type",
+        "The options below change this type only. They add to the options of its group.";
+    TypeHide, "type_hide", "Hide this type",
+        "Particles of this type are not added.";
+    TypeAmount, "type_amount", "Amount",
+        "How many particles of this type there are. Block particles stop at 100%.";
+    TypeSize, "type_size", "Size",
+        "The size of this type. Block particles stop at 100%.";
+    TypeColour, "type_colour", "Colour",
+        "Off keeps the colour of the group, or vanilla's.";
+    TypeReplace, "type_replace", "Colour mode",
+        "Tint multiplies the colour of the particle. Replace puts your colour in its place.";
+    TypeOpacity, "type_opacity", "Opacity",
+        "How opaque this type is. 100% is vanilla's.";
+    TypeBlend, "type_blend", "Blend mode",
+        "How this type mixes with the picture behind it. Block particles stay normal.";
+    TypeFade, "type_fade", "Fade from",
+        "From this part of its life, this type fades out. 100% is vanilla's.";
     HeldSize, "held_size", "Held item size",
         "The size of the item in your hand, in first person. 100% is vanilla's.";
     HeldSide, "held_side", "Held item position, sideways",
@@ -1904,7 +1946,7 @@ impl Opt {
     /// The switch this option belongs to.
     pub fn parent(self) -> Option<Opt> {
         use Opt::*;
-        if ported::kind(self).is_some() {
+        if ported::kind(self).is_some() || particle_types::has(self) {
             return None;
         }
         if Assist::default().get(self).is_some() {
@@ -1962,6 +2004,9 @@ impl Opt {
         if ported::kind(self).is_some() {
             return p.ported.switch(self);
         }
+        if particle_types::has(self) {
+            return p.particle_types.switch(self);
+        }
         Some(match self {
             Opt::HudItems => p.hud.items,
             Opt::HudToggles => p.hud.toggles,
@@ -2012,6 +2057,9 @@ impl Opt {
         let c = &p.crosshair;
         if ported::kind(self).is_some() {
             return p.ported.value(self);
+        }
+        if particle_types::has(self) {
+            return p.particle_types.value(self);
         }
         Some(match self {
             Opt::CrosshairShape => c.shape.label(),
@@ -2087,6 +2135,10 @@ impl Opt {
             return;
         }
         if p.ported.cycle(self, back) {
+            return;
+        }
+        if particle_types::has(self) {
+            p.particle_types.cycle(self, back);
             return;
         }
         let c = &mut p.crosshair;
