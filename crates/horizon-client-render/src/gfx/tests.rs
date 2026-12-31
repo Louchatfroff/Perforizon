@@ -569,6 +569,7 @@ pub(super) fn section(
         flat_id: None,
         gpu_id: None,
         gpu_fading: false,
+        suppressed: false,
         uploaded: None,
         fading,
         leaving: None,

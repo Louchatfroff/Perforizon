@@ -1292,6 +1292,7 @@ struct SectionGpu {
     /// while its instance carries a fade (`drawn_faded`), and GPU culling's
     /// pass leaves it out.
     gpu_fading: bool,
+    suppressed: bool,
     /// First upload in this column's lifetime, also kept by key for empty
     /// sections and remeshes. Visible draws already have the resident slot.
     uploaded: Option<Instant>,
@@ -1343,7 +1344,10 @@ impl SectionGpu {
     fn vertex_ranges(&self, split: bool) -> (Option<(u32, u64, u64)>, Option<(u32, u64, u64)>) {
         if !split {
             let vertices = self.solid_slots + self.translucent_slots;
-            return (Some((self.page, self.start, vertices)), None);
+            return (
+                (vertices > 0).then_some((self.page, self.start, vertices)),
+                None,
+            );
         }
         let (page, start) = self.translucent_at;
         (
@@ -1366,7 +1370,7 @@ impl SectionGpu {
     /// it has solid quads, in one of the level's `sections`, which the pass's
     /// tables span.
     fn gpu_recorded(&self, key: SectionKey, sections: usize) -> bool {
-        self.solid > 0 && (0..sections as i32).contains(&key.1)
+        (self.solid > 0 || self.suppressed) && (0..sections as i32).contains(&key.1)
     }
     /// The base vertex of its solid draws: quad `q`'s corners are `base + 4 * q` on (the
     /// quad indices). In a compact layout they name its record's slot past
@@ -1538,7 +1542,7 @@ fn decide_fade(
     fades: &mut gpu_culling::Fades,
     f: FadeInputs<'_>,
 ) -> bool {
-    let fading = s.drawn_faded(key, f);
+    let fading = !s.suppressed && s.drawn_faded(key, f);
     if let Some(end) = s.fade_end(key, f).filter(|_| fading) {
         fades.push(end, key);
     }
@@ -1553,7 +1557,7 @@ fn hold_fading(
     records: &mut impl FadeRecords,
     key: SectionKey,
 ) {
-    let Some(s) = sections.find_mut(key).filter(|s| !s.gpu_fading) else {
+    let Some(s) = sections.find_mut(key).filter(|s| !s.gpu_fading && !s.suppressed) else {
         return;
     };
     let Some(id) = s.gpu_id else {
@@ -8425,6 +8429,7 @@ impl Renderer {
             self.follow_translucent_layout();
             self.follow_packed_layout();
             self.follow_water_records();
+            self.follow_upload_seam();
         }
         let released = self.arena.trim();
         self.graveyard.add(released);
@@ -9288,9 +9293,17 @@ impl Renderer {
                 has_mirror_plane: mirror_plane.is_some(),
                 has_shadow_view: shadow_view.is_some(),
                 cull_non_hiz_active: self.cull_on && self.cull_non_hiz_override,
-                counters_frame: self.own_timing.as_ref().is_some_and(|t| t.counters_frame()),
+                counters_frame: self.own_timing.as_ref().is_some_and(|t| t.counters_frame())
+                    && !(self.mesh_terrain.as_ref()).is_some_and(|t| t.seam.holds_terrain()),
             },
         );
+        if (!mesh_frame || shadow_view.is_some())
+            && !frame.title
+            && !frame.gui_only
+            && let Some(terrain) = &mut self.mesh_terrain
+        {
+            terrain.seam.demote("a frame draws terrain without mesh shaders");
+        }
         let mesh_options = meshelium::options();
         let mesh_camera = meshelium::terrain_drawer::CameraState {
             pos: camera,

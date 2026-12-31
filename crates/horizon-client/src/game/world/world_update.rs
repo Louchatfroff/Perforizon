@@ -208,6 +208,9 @@ impl Game<'_> {
     /// far terrain's world-entry first-load hold.
     pub(super) fn clear_lod_for_world_entry(&mut self) {
         self.clear_lod();
+        if let Some(renderer) = &mut self.renderer {
+            renderer.arm_upload_seam();
+        }
         self.lod_first_load = true;
         self.lod_cache_invalidated = false;
         self.lod_cache_validated = false;

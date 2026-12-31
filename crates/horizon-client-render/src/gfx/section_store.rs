@@ -72,7 +72,8 @@ impl Renderer {
         let facts = MeshFacts::of(mesh);
         let had_upload_time = self.section_uploaded.contains_key(&key);
         let fading = self.before_mesh(key, &facts);
-        let mut section = self.upload_mesh(mesh, crate::mesher::UV_STEPS as u16);
+        let suppress = self.suppresses_upload(key, mesh);
+        let mut section = self.upload_mesh(mesh, crate::mesher::UV_STEPS as u16, suppress);
         // `before_mesh` stamped a first mesh's upload time; with no room in the arena nothing
         // was uploaded, so the stamp goes: a later upload fades in from its own time, and
         // `is_section_compiled_and_visible` does not read a fade that never began.
@@ -172,21 +173,33 @@ impl Renderer {
                     )
                 });
                 section.gpu_fading = fading || section.gpu_id.is_none();
+                if section.suppressed {
+                    terrain.seam.note_suppressed();
+                    if section.gpu_id.is_none() {
+                        terrain.seam.demote("the mesh terrain arena is full");
+                    }
+                }
             }
             let marked = section.listed(key, sections);
             self.sections
                 .insert_marked(key, section, mesh.bounds, marked);
         }
     }
-    pub(super) fn upload_mesh(&mut self, mesh: &SectionMesh, uv_steps: u16) -> Option<SectionGpu> {
-        let solid = (mesh.solid.len() / 4) as u32;
+    pub(super) fn upload_mesh(
+        &mut self,
+        mesh: &SectionMesh,
+        uv_steps: u16,
+        suppress: bool,
+    ) -> Option<SectionGpu> {
+        let solid_vertices: &[TerrainVertex] = if suppress { &[] } else { &mesh.solid };
+        let solid = (solid_vertices.len() / 4) as u32;
         let translucent_packed = self.water_records && !mesh.translucent_packed.is_empty();
         let translucent = if translucent_packed && mesh.translucent_merged > 0 {
             mesh.translucent_merged
         } else {
             (mesh.translucent.len() / 4) as u32
         };
-        if solid + translucent == 0 {
+        if solid + translucent == 0 && !suppress {
             return None;
         }
         let max = solid.max(translucent);
@@ -223,7 +236,7 @@ impl Renderer {
         let solid_slots = if packed {
             mesh.packed.len() as u64
         } else {
-            mesh.solid.len() as u64
+            solid_vertices.len() as u64
         };
         let translucent_slots = if translucent_packed {
             mesh.translucent_packed.len() as u64
@@ -391,7 +404,7 @@ impl Renderer {
         let solid_bytes: &[u8] = if packed {
             bytemuck::cast_slice(&mesh.packed)
         } else {
-            bytemuck::cast_slice(&mesh.solid)
+            bytemuck::cast_slice(solid_vertices)
         };
         let translucent_bytes: &[u8] = if translucent_packed {
             bytemuck::cast_slice(&mesh.translucent_packed)
@@ -450,6 +463,7 @@ impl Renderer {
             flat_id,
             gpu_id: None,
             gpu_fading: false,
+            suppressed: suppress,
             uploaded: None,
             fading: None,
             leaving: None,
@@ -1031,6 +1045,7 @@ impl Renderer {
         if let Some(mesh_terrain) = &mut self.mesh_terrain {
             mesh_terrain.drawer.residency.clear();
             mesh_terrain.fades.clear();
+            mesh_terrain.seam.reset_for_world();
         }
         self.graveyard.add(self.sorted_indices.clear());
         self.shared_quads = None;

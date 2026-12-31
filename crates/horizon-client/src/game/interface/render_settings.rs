@@ -402,6 +402,7 @@ impl Game<'_> {
         if !world_kept {
             // A new renderer starts with the vanilla column.
             renderer.clear_sections(self.world.layout());
+            renderer.arm_upload_seam();
         }
         // And has no wall for the world border.
         self.border_renderer.invalidate();

@@ -615,7 +615,7 @@ impl Renderer {
             Some(old) => old.remesh(keep, |mesh| self.release_mesh(mesh)),
             None => (None, None),
         };
-        match Bounds::mesh(mesh).zip(self.upload_mesh(mesh, crate::mesher::TILED_UV_STEPS as u16)) {
+        match Bounds::mesh(mesh).zip(self.upload_mesh(mesh, crate::mesher::TILED_UV_STEPS as u16, false)) {
             Some((bounds, mesh)) => {
                 let cull_slot = old_slot.unwrap_or_else(|| {
                     self.lod_cull_free.pop().unwrap_or_else(|| {

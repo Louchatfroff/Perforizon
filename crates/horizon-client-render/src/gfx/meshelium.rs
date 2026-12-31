@@ -15,6 +15,7 @@ pub mod terrain_arena;
 pub mod terrain_drawer;
 pub mod terrain_occlusion;
 pub mod terrain_residency;
+pub mod vanilla_upload_seam;
 pub mod vertex_codec;
 
 
@@ -33,6 +34,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use terrain_drawer::{CameraState, TerrainDrawer};
 use terrain_residency::TerrainResidency;
+use vanilla_upload_seam::VanillaUploadSeam;
 
 
 
@@ -117,6 +119,7 @@ pub(in crate::gfx) struct MeshTerrain {
     pub drawer: TerrainDrawer,
     pub fades: Fades,
     pub config: MeshTuneConfig,
+    pub seam: VanillaUploadSeam,
     gated_water: bool,
     water_runs: Vec<(bool, u32)>,
 }
@@ -150,6 +153,7 @@ impl MeshTerrain {
             drawer,
             fades: Fades::default(),
             config,
+            seam: VanillaUploadSeam::default(),
             gated_water: false,
             water_runs: Vec::new(),
         })
@@ -160,6 +164,7 @@ impl MeshTerrain {
     pub fn take_world(&mut self, from: &mut Self) {
         self.drawer.take_residency(&mut from.drawer);
         std::mem::swap(&mut self.fades, &mut from.fades);
+        std::mem::swap(&mut self.seam, &mut from.seam);
     }
 
 
