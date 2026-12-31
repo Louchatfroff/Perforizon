@@ -451,10 +451,11 @@ impl Title {
                     };
                     let scale = (1.8 - beat * 0.1) * 100.0 / (tw + 32.0);
                     let (sin, cos) = (-20.0f32).to_radians().sin_cos();
+                    let side = crate::old_screen::splash_side();
                     for v in &mut batch.vertices[start..] {
                         let [x, y] = v.pos;
                         v.pos = [
-                            w / 2.0 + 123.0 + scale * (x * cos - y * sin),
+                            w / 2.0 + side + scale * (x * cos - y * sin),
                             69.0 + scale * (x * sin + y * cos),
                         ];
                     }

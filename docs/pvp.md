@@ -304,8 +304,150 @@ the options below draw a second one (`PvpState::shown_swing`).
 | Old block arm | `oldBlockArm` | Third person, not for shields. |
 | Steady bow arms | `steadyBowArms` | Third person: no sway, swing or crouch on the arms. |
 
-Left out on purpose: what changes the game or the view (mining reset on use, sneak eye height, camera position), the mod's
-server functions, and hit particles for a click that did not hit.
+The flags of the interface and the sky are in `old_screen.rs`, the item positions in `old_item_places.rs`, the server's
+grant in `game/network/server_looks.rs`.
+
+### Old held items
+
+| Option | Key | What it does |
+|---|---|---|
+| Old item position | `oldItemPlace` | In first person, flat items, bows and swords that block have their 1.7 position. A resource pack that sets its own position keeps it. |
+| Client item position | `lunarItems` | In first person, swords, potions, rods, bows and thin blocks have the position that Lunar Client gives them. It replaces the old item position. |
+| Client sword block | `lunarBlock` | In first person, a sword that blocks has the position that Lunar Client gives it. |
+| Old thin block position | `oldThinBlocks` | Carpets, trapdoors, pressure plates, snow and daylight detectors have their old position in the hand. |
+| Old head position | `oldHeads` | In first person, heads and skulls have their old position in the hand. |
+| Fishing rod version | `rodVersion` | The position of the rod, its cast look and its line are those of this version. |
+| Old item position in third person | `oldThirdPlace` | Held items have their 1.7 position on other players and on you. |
+| Old item position on mobs | `oldMobPlace` | The old third person position is used for mobs too. |
+
+### Fine movements
+
+| Option | Key | What it does |
+|---|---|---|
+| Sword block: position, angles and size | `swordBlockSide`, `swordBlockHeight`, `swordBlockDepth`, `swordBlockPitch`, `swordBlockYaw`, `swordBlockRoll`, `swordBlockSize` | Offsets from the position in use. |
+| Food and drink: position, angles and size | `eatSide`, `eatHeight`, `eatDepth`, `eatPitch`, `eatYaw`, `eatRoll`, `eatSize` | Offsets from the position in use. |
+| Food and drink: up and down | `eatBob` | How much the item moves while you eat or drink. 100% is vanilla's. |
+| Food and drink: raise speed | `eatSpeed` | How fast the item comes to the mouth. The time to eat does not change. 100% is vanilla's. |
+| Food and drink stay to the side | `eatBeside` | The item does not go to the middle of the screen. |
+| Swing movement: distance | `swingSide`, `swingHeight`, `swingDepth` | Offsets from the position in use. |
+| Empty hand follows the item settings | `handFollows` | The size and the position of the held item apply to the empty hand too. |
+
+### Item switch and use
+
+| Option | Key | What it does |
+|---|---|---|
+| Item switch animation | `equipVersion` | How the hand goes down and up when the held item changes. |
+| Item switch speed | `equipSpeed` | How fast the hand goes down and up. 100% is vanilla's. |
+| Hand stays up after a hit | `equipFull` | The held item does not go down while the attack recharges. |
+| No hand drop when you use an item | `oldUseDip` | The hand does not go down when you use an item, except on a block in Creative. |
+| Items stay visible in a boat | `boatItems` | Your hands do not go down while you row. |
+| Swing while you use an item, without a block | `alwaysUseSwing` | Your arm is drawn swinging while you hold attack and use an item, even if no block is in reach. |
+| Off hand swings too while you use an item | `offHandUseSwing` | The swing during use is drawn for an item in your off hand too. |
+| No swing for thrown items and buckets | `hideThrowSwing` | The swing is still sent. Only its picture is hidden on your screen. |
+| No swing when you use an entity | `hideEntitySwing` | The swing is still sent. Only its picture is hidden on your screen. |
+| Item use follows the use key | `oneUse` | The held item stops its use movement as soon as you release the key or open a screen. |
+
+### Old items in the world
+
+| Option | Key | What it does |
+|---|---|---|
+| Dropped flat items | `drops` | How flat items on the ground are drawn. Blocks do not change. |
+| Dropped flat items tilt to the camera | `dropsTilt` | Items that face the camera also follow it up and down. |
+| Flat items in item frames | `flatFrames` | Flat items in frames have no thickness. |
+| No glint on flat items | `flatNoGlint` | Flat dropped items and flat framed items show no enchantment glint. |
+| Dropped items: position, angles and size | `droppedSide`, `droppedHeight`, `droppedDepth`, `droppedPitch`, `droppedYaw`, `droppedRoll`, `droppedSize` | Offsets from the position in use. |
+| Thrown items: position, angles and size | `thrownSide`, `thrownHeight`, `thrownDepth`, `thrownPitch`, `thrownYaw`, `thrownRoll`, `thrownSize` | Offsets from the position in use. |
+| Fireballs: position, angles and size | `fireballSide`, `fireballHeight`, `fireballDepth`, `fireballPitch`, `fireballYaw`, `fireballRoll`, `fireballSize` | Offsets from the position in use. |
+| Thrown items show at once | `thrownEarly` | Thrown potions near the camera are drawn from the first tick. |
+| Eggs break as snowballs | `eggSnow` | A broken egg shows snowball particles. |
+| Items you pick up go to the feet | `pickupFeet` | Items fly to the feet, not to the middle of the body. |
+| Pick up height | `pickupHeight` | Moves the end of the pick up movement, in blocks. 0 is vanilla's. |
+| No pick up animation | `noPickup` | Items disappear at once when they are picked up. |
+
+### Old glint and colours
+
+| Option | Key | What it does |
+|---|---|---|
+| Old glint speed in menus | `oldItemGlint` | The glint of items in menus moves as in 1.8. |
+| Full glint speed and strength | `fullGlint` | The glint has its full speed and strength, whatever the accessibility settings say. |
+| Glint on potions | `potionGlint` | Potions that have an effect show the enchantment glint, as before 1.19.4. |
+| Old durability bar colours | `oldDurability` | The bar goes from green to red as in 1.8, on a dark background. |
+| Old rarity colours | `oldRarity` | Names of golden apples, end crystals, nether stars, elytra, dragon heads and tridents have their old colour. |
+
+### Old screens
+
+| Option | Key | What it does |
+|---|---|---|
+| Crosshair in third person | `thirdCrosshair` | The crosshair stays in third person. |
+| Old crosshair position | `crosshairShift` | The crosshair is one pixel lower and to the right, as in old versions. |
+| Crosshair with F3 | `f3Crosshair` | The crosshair shown while the debug screen is open. |
+| No background behind F3 text | `f3NoBack` | The text of the debug screen has no background. |
+| Shadow on F3 text | `f3Shadow` | The text of the debug screen has a shadow. |
+| Player list style | `oldTab` | The list shown while you hold the player list key. |
+| Effects beside the inventory | `oldEffects` | Where and how wide the status effects are drawn. |
+| Old tooltip style | `oldTooltip` | Tooltips have their old dark background and purple border. |
+| Old slot highlight | `oldSlotHover` | The slot under the cursor has a flat white highlight. |
+| Old button text colours | `oldButtonText` | The text of a button turns yellow under the cursor. |
+| Shaded list edges | `listEdges` | Lists in menus have a dark shade at the top and at the bottom. |
+| Old chat position | `oldChatPlace` | The chat is 12 pixels lower. |
+
+### Old body movements
+
+| Option | Key | What it does |
+|---|---|---|
+| Sneak movement of the camera | `sneakVersion` | How the camera goes down and up when you sneak. 1.7 also uses the old crouch pose. |
+| Old rise after a sneak | `longRise` | The camera rises with the old movement. It has no effect with the 1.8 sneak movement. |
+| Feet stay on the ground | `sneakFeet` | In third person, your body is not drawn lower than the ground when you sneak. |
+| View tilts when you fall | `fallTilt` | With view bobbing, the view tilts while you go up or down in the air. |
+| Old damage tilt | `hurtTilt` | The view always tilts to the same side when you are hurt. |
+| Damage tilt starts later | `lateHurtTilt` | The damage tilt starts one tick later. |
+| Heads turn at once | `headSnap` | The heads of other players and mobs turn without smooth movement. |
+| Dead limbs keep moving | `deadLimbs` | The arms and legs of a dead body finish their walk. |
+| Old position of thin arms | `thinArmPlace` | Arms of 3 pixels are half a pixel lower. |
+| Blocking arm ignores the head | `lockedBlockArm` | The arm that blocks does not follow the head. |
+| Wavy arms | `wavyArms` | Arms swing wide while walking, as in the first versions. |
+| Left arm swings as the right one | `mirrorSwing` | A swing of the left arm is the mirror image of the right one. |
+| Old cape movement | `oldCape` | The cape moves as in 1.12. |
+| Cape without lean limit | `capeFreeLean` | The cape can rise above the back at high speed. |
+| Cape does not turn with a swing | `capeNoSwing` | The cape does not turn with the body when the arm swings. |
+| Cape stays on the back | `capeOnBack` | The cape does not move out over a chestplate. |
+| Old cape position while sneaking | `capeSneak` | The cape is 2 pixels lower on a player who sneaks. |
+| Red cape when hurt | `redCape` | The cape turns red with its wearer. |
+| Red hand when hurt | `redHand` | Your empty hand turns red when you are hurt. |
+| Old hurt colour | `hurtStyle` | The red of hurt bodies. A custom hit colour has priority. |
+
+### Old sky, water and effects
+
+| Option | Key | What it does |
+|---|---|---|
+| Fog near the void | `voidFog` | Dark places near height 0 have thick fog and grey dust. No fog in creative or spectator mode, and none when Horizon's fog is off. |
+| Void starts at height 0 | `oldVoidLevel` | The fog becomes black near height 0, not at the bottom of the world. |
+| Fog follows the light | `darkFog` | The fog becomes darker where you stand in the dark. |
+| Old water fog colour | `oldWaterFog` | Water fog is dark blue in all biomes. Respiration makes it lighter. |
+| Stronger water on the screen | `oldWaterOverlay` | The water texture on the screen is five times stronger. |
+| Blue sky below the horizon | `blueVoid` | A dark blue disc is below you when you are above the horizon. |
+| Old sky fog | `planarSky` | The fog of the sky follows the direction of the view. |
+| No sky at short distance | `nearSky` | The sky is not drawn when the render distance is less than 4 chunks. |
+| Clouds at height 128 | `lowClouds` | Clouds are at their old height. |
+| Clouds end with the terrain | `nearClouds` | Clouds disappear in the fog at the render distance. |
+| Old light on models | `oldLightSides` | Models in the Nether and in screens get light from the same sides as in the Overworld. |
+| Old flame size on players | `oldFlames` | The flames on a player do not change size with the pose. |
+| Higher flames on your body | `highFlames` | The flames on your own body are higher, as in the old versions. |
+| Hide your body in bed | `hideSleeper` | Your own model is not drawn while you sleep. |
+| Upside down models | `upsideDown` | Draws models as if their name were Dinnerbone. Hit zones do not change. |
+| Old cracks while you mine | `oldCracks` | Cracks on your block start one stage later. The mining time does not change. |
+| Particle images on time | `smoothParticles` | Particles change image between ticks. |
+| Potion particles in one colour | `blendPotions` | The particles of all effects of a body have one mixed colour. |
+| Centred strikethrough | `highStrike` | The strikethrough line is half a pixel higher. |
+| No empty attack indicator | `quietIndicator` | The attack indicator below the crosshair is hidden while its bar is empty. |
+| Old splash text position | `oldSplash` | The yellow text of the title screen is nearer to the logo. |
+| Title screen after a server | `titleAfterServer` | When you leave a server, the title screen opens, not the server list. |
+| Let the server hide the bobber | `serverBobber` | A server that supports Overflow Animations can hide the bobber hooked on you in first person. |
+
+Left out on purpose: what changes the game or the view (mining reset on use, sneak eye height, camera position, brighter
+old light), hit particles for a click that did not hit, and the mod's server functions that change the game (miss
+penalty, use while mining, hit zones, sneak height, sprint). Of these functions only the hidden bobber exists. It needs
+the option and the server's grant. Horizon does not announce the mod's channels, so a server must send the grant itself.
 
 ## PvP preset
 

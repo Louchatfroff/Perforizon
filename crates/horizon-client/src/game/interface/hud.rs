@@ -355,6 +355,12 @@ impl Game<'_> {
                 });
                 draws.clear();
                 hud_layout::crosshair_into(wi, hi, attack, full, &mut draws);
+                if self.settings.extras.pvp.ported.quiet_indicator != 0
+                    && !full
+                    && attack.is_some_and(|a| (a * 17.0) as i32 == 0)
+                {
+                    draws.truncate(1);
+                }
                 if self.settings.extras.pvp.ported.crosshair_shift != 0
                     && let Some(hud_layout::GuiDraw::Sprite { x, y, .. }) = draws.first_mut()
                 {

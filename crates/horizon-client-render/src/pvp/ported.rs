@@ -109,6 +109,17 @@ const HURT_STYLES: &[(&str, &str)] = &[
     ("hurt_1_7", "1.7: strong"),
     ("hurt_1_8", "1.8: light"),
 ];
+const VOID_FOGS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("void_fog", "Fog"),
+    ("void_dust", "Particles"),
+    ("void_both", "Fog and particles"),
+];
+const TURNED: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("turned_players", "Players"),
+    ("turned_all", "Players and mobs"),
+];
 
 macro_rules! ported {
     ($($field:ident, $opt:ident, $key:literal, $kind:expr;)*) => {
@@ -307,6 +318,29 @@ ported! {
     red_cape, RedCape, "redCape", Kind::Switch;
     red_hand, RedHand, "redHand", Kind::Switch;
     hurt_style, HurtStyle, "hurtStyle", Kind::Choice(HURT_STYLES);
+    void_fog, VoidFog, "voidFog", Kind::Choice(VOID_FOGS);
+    old_void_level, OldVoidLevel, "oldVoidLevel", Kind::Switch;
+    dark_fog, DarkFog, "darkFog", Kind::Switch;
+    old_water_fog, OldWaterFog, "oldWaterFog", Kind::Switch;
+    old_water_overlay, OldWaterOverlay, "oldWaterOverlay", Kind::Switch;
+    blue_void, BlueVoid, "blueVoid", Kind::Switch;
+    planar_sky, PlanarSky, "planarSky", Kind::Switch;
+    near_sky, NearSky, "nearSky", Kind::Switch;
+    low_clouds, LowClouds, "lowClouds", Kind::Switch;
+    near_clouds, NearClouds, "nearClouds", Kind::Switch;
+    old_light_sides, OldLightSides, "oldLightSides", Kind::Switch;
+    old_flames, OldFlames, "oldFlames", Kind::Switch;
+    high_flames, HighFlames, "highFlames", Kind::Switch;
+    hide_sleeper, HideSleeper, "hideSleeper", Kind::Switch;
+    upside_down, UpsideDown, "upsideDown", Kind::Choice(TURNED);
+    old_cracks, OldCracks, "oldCracks", Kind::Switch;
+    smooth_particles, SmoothParticles, "smoothParticles", Kind::Switch;
+    blend_potions, BlendPotions, "blendPotions", Kind::Switch;
+    high_strike, HighStrike, "highStrike", Kind::Switch;
+    quiet_indicator, QuietIndicator, "quietIndicator", Kind::Switch;
+    old_splash, OldSplash, "oldSplash", Kind::Switch;
+    title_after_server, TitleAfterServer, "titleAfterServer", Kind::Switch;
+    server_bobber, ServerBobber, "serverBobber", Kind::Switch;
 }
 impl Default for Ported {
     fn default() -> Self {
@@ -539,6 +573,34 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::HurtStyle,
         ],
     ),
+    (
+        "horizon.pvp.header.old_view",
+        &[
+            Opt::VoidFog,
+            Opt::OldVoidLevel,
+            Opt::DarkFog,
+            Opt::OldWaterFog,
+            Opt::OldWaterOverlay,
+            Opt::BlueVoid,
+            Opt::PlanarSky,
+            Opt::NearSky,
+            Opt::LowClouds,
+            Opt::NearClouds,
+            Opt::OldLightSides,
+            Opt::OldFlames,
+            Opt::HighFlames,
+            Opt::HideSleeper,
+            Opt::UpsideDown,
+            Opt::OldCracks,
+            Opt::SmoothParticles,
+            Opt::BlendPotions,
+            Opt::HighStrike,
+            Opt::QuietIndicator,
+            Opt::OldSplash,
+            Opt::TitleAfterServer,
+            Opt::ServerBobber,
+        ],
+    ),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -761,6 +823,12 @@ impl Ported {
             self.old_durability,
             self.old_rarity,
             self.old_item_glint,
+            self.old_water_overlay,
+            self.old_splash,
+            self.high_strike,
+            self.smooth_particles,
+            self.planar_sky,
+            self.old_light_sides,
         ]
         .iter()
         .enumerate()
@@ -810,6 +878,9 @@ impl Ported {
             self.cape_on_back,
             self.cape_sneak,
             self.red_cape,
+            self.old_flames,
+            self.upside_down,
+            i16::from(self.upside_down == 2),
         ]
         .iter()
         .enumerate()

@@ -882,7 +882,9 @@ impl Game<'_> {
     /// `LevelExtractor`'s skip of the camera entity: the body shows for
     /// detached views and sleepers.
     pub(super) fn own_body_in_view(&self) -> bool {
-        body_visible_in_view(self.view.detached, self.sleeping.is_some())
+        let sleeping = self.sleeping.is_some();
+        body_visible_in_view(self.view.detached, sleeping)
+            && !(sleeping && self.settings.extras.pvp.ported.hide_sleeper != 0)
     }
     /// Whether the player's own model shows in the world view (its body or,
     /// while invisible, only its armour and held items).
@@ -2049,7 +2051,15 @@ impl Game<'_> {
 pub(super) fn entity_in_ui_shade(normal: glam::Vec3) -> f32 {
     const LIGHT_0: glam::Vec3 = glam::Vec3::new(0.2, -1.0, 1.0);
     const LIGHT_1: glam::Vec3 = glam::Vec3::new(-0.2, -1.0, 0.0);
-    let light = LIGHT_0.normalize().dot(normal).max(0.0) + LIGHT_1.normalize().dot(normal).max(0.0);
+    static OLD: std::sync::LazyLock<(glam::Vec3, glam::Vec3)> =
+        std::sync::LazyLock::new(horizon_client::item_render::gui::items_3d_lights);
+    let (light_0, light_1) =
+        if horizon_client::old_screen::on(horizon_client::old_screen::LIGHT_SIDES) {
+            *OLD
+        } else {
+            (LIGHT_0.normalize(), LIGHT_1.normalize())
+        };
+    let light = light_0.dot(normal).max(0.0) + light_1.dot(normal).max(0.0);
     (light * 0.6 + 0.4).min(1.0)
 }
 

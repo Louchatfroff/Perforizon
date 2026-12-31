@@ -9538,6 +9538,9 @@ impl Game<'_> {
             post_biome: Some(post_of(biome)),
         });
         self.end_flash_sky(&mut sky, alpha);
+        if self.settings.extras.pvp.ported.low_clouds != 0 && !self.world.shape.has_ceiling {
+            sky.cloud_height = 128.0;
+        }
         // Shader pack uniforms can be absent, and use the world's weather rather than the
         // camera's. Resource pack lighting always follows the view, even without shaders.
         sky.lightmap_world = match self.dim {
@@ -10135,7 +10138,8 @@ impl Game<'_> {
                 self.potions.effects.get("blindness").is_some()
                     || self.potions.effects.get("darkness").is_some(),
                 self.boss_overlay.should_create_world_fog(),
-            ),
+            ) || (self.settings.extras.pvp.ported.near_sky != 0
+                && self.terrain_distance() < 4),
             skybox: self.overworld_skybox() && self.settings.horizon.sky,
             end_sky: self.end_skybox() && self.settings.horizon.sky,
             end_sky_sprite: self

@@ -289,6 +289,7 @@ pub struct Particle {
     sprite: Sprite,
     /// Age-driven sprite set (`setSpriteFromAge`).
     set: Option<u32>,
+    aged: bool,
     /// A mod particle's `loop` animation: ticks per sprite, 0 for none.
     frame_ticks: u16,
     /// Sub-rectangle of the sprite (u0, v0, u1, v1) in 0..1.
@@ -667,6 +668,7 @@ impl Particle {
             no_render: false,
             pre_tick: false,
             spawn_check: false,
+            aged: false,
             frame_ticks: 0,
             random: LegacyRandom::new(0),
             controller: None,
@@ -2060,6 +2062,11 @@ impl ParticleEngine {
         self.set_of(ty).map_or(Sprite::Index(u32::MAX), |s| {
             Sprite::Index(self.set_sprites[s as usize][0])
         })
+    }
+    fn smooth_sprite(&self, p: &Particle, partial: f32) -> Option<u32> {
+        let sprites = self.set_sprites.get(p.set? as usize)?;
+        let frame = crate::old_screen::smooth_frame(p.age, partial, p.lifetime, sprites.len());
+        sprites.get(frame).copied()
     }
     /// `SingleQuadParticle.setSpriteFromAge`.
     fn sprite_from_age(&self, p: &mut Particle) {
@@ -4871,6 +4878,7 @@ impl ParticleEngine {
         let mut last_named: Option<(&'s str, Option<(Rect, bool)>)> = None;
         let mut out_reserved = false;
         let tuning = self.tuning.as_ref().filter(|_| blend.is_none());
+        let smooth = crate::old_screen::on(crate::old_screen::SMOOTH_PARTICLES);
         for (idx, p) in particles.iter().enumerate() {
             if p.no_render {
                 continue;
@@ -4947,7 +4955,11 @@ impl ParticleEngine {
             // glass cannot hide the glass behind it (`getLayer`).
             let (r, sprite_translucent) = match &p.sprite {
                 Sprite::Index(i) => {
-                    let Some(rect) = self.rects.get(*i as usize).copied().flatten() else {
+                    let i = (smooth && p.aged)
+                        .then(|| self.smooth_sprite(p, partial))
+                        .flatten()
+                        .unwrap_or(*i);
+                    let Some(rect) = self.rects.get(i as usize).copied().flatten() else {
                         continue;
                     };
                     let translucent = if p.additive || blend.is_some() {

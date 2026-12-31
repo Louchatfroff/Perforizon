@@ -23,7 +23,9 @@ impl Game<'_> {
             None => stages.push((pos, stage)),
         };
         if let Some(m) = &self.mining
-            && let Some(stage) = m.stage()
+            && let Some(stage) = m
+                .stage()
+                .and_then(|s| s.checked_sub(u8::from(self.settings.extras.pvp.ported.old_cracks != 0)))
         {
             add(m.pos, u32::from(stage));
         }
@@ -187,7 +189,9 @@ impl Game<'_> {
                 light,
                 eye.map(|c| c.floor() as i32),
                 m,
-                horizon_client::block_entity_render::diffuse_lights(self.dim == Dim::Nether),
+                horizon_client::block_entity_render::diffuse_lights(
+                    self.dim == Dim::Nether && self.nether_lighting(),
+                ),
                 std::mem::take(out),
             )
             .animated(self.animation_time());
@@ -833,10 +837,15 @@ impl Game<'_> {
                     continue;
                 }
                 self.mark_entity(out.len(), &m.kind.id);
-                horizon_client::fire_render::flames(
-                    [at.x, at.y, at.z],
+                let (width, height) = horizon_client::mobs::old_looks::flame_size(
+                    &*m.kind.id == "minecraft:player",
                     m.width(),
                     m.height(),
+                );
+                horizon_client::fire_render::flames(
+                    [at.x, at.y, at.z],
+                    width,
+                    height,
                     camera,
                     fire_yaw,
                     &self.gui.atlas.sprites,
@@ -878,10 +887,24 @@ impl Game<'_> {
                 )
             }) && !self.own_flames_hidden()
             {
-                horizon_client::fire_render::flames(
-                    [feet.x, feet.y, feet.z],
+                let ported = &self.settings.extras.pvp.ported;
+                let raise = if ported.high_flames == 0 {
+                    0.0
+                } else {
+                    let crouching = p.pose == horizon_client::pose::Pose::Crouching;
+                    horizon_client::mobs::old_looks::flame_raise(
+                        ported.sneak_version == 1 && crouching,
+                    ) * self.player_model.as_ref().map_or(1.0, |m| m.model_scale())
+                };
+                let (width, height) = horizon_client::mobs::old_looks::flame_size(
+                    true,
                     p.dimensions.width,
                     p.dimensions.height,
+                );
+                horizon_client::fire_render::flames(
+                    [feet.x, feet.y + f64::from(raise), feet.z],
+                    width,
+                    height,
                     camera,
                     fire_yaw,
                     &self.gui.atlas.sprites,

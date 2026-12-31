@@ -1733,6 +1733,52 @@ opts! {
         "Your empty hand turns red when you are hurt.";
     HurtStyle, "hurt_style", "Old hurt colour",
         "The red of hurt bodies. A custom hit colour has priority.";
+    VoidFog, "void_fog", "Fog near the void",
+        "Dark places near height 0 have thick fog and grey dust. No fog in creative or spectator mode, and none when Horizon's fog is off.";
+    OldVoidLevel, "old_void_level", "Void starts at height 0",
+        "The fog becomes black near height 0, not at the bottom of the world.";
+    DarkFog, "dark_fog", "Fog follows the light",
+        "The fog becomes darker where you stand in the dark.";
+    OldWaterFog, "old_water_fog", "Old water fog colour",
+        "Water fog is dark blue in all biomes. Respiration makes it lighter.";
+    OldWaterOverlay, "old_water_overlay", "Stronger water on the screen",
+        "The water texture on the screen is five times stronger.";
+    BlueVoid, "blue_void", "Blue sky below the horizon",
+        "A dark blue disc is below you when you are above the horizon.";
+    PlanarSky, "planar_sky", "Old sky fog",
+        "The fog of the sky follows the direction of the view.";
+    NearSky, "near_sky", "No sky at short distance",
+        "The sky is not drawn when the render distance is less than 4 chunks.";
+    LowClouds, "low_clouds", "Clouds at height 128",
+        "Clouds are at their old height.";
+    NearClouds, "near_clouds", "Clouds end with the terrain",
+        "Clouds disappear in the fog at the render distance.";
+    OldLightSides, "old_light_sides", "Old light on models",
+        "Models in the Nether and in screens get light from the same sides as in the Overworld.";
+    OldFlames, "old_flames", "Old flame size on players",
+        "The flames on a player do not change size with the pose.";
+    HighFlames, "high_flames", "Higher flames on your body",
+        "The flames on your own body are higher, as in the old versions.";
+    HideSleeper, "hide_sleeper", "Hide your body in bed",
+        "Your own model is not drawn while you sleep.";
+    UpsideDown, "upside_down", "Upside down models",
+        "Draws models as if their name were Dinnerbone. Hit zones do not change.";
+    OldCracks, "old_cracks", "Old cracks while you mine",
+        "Cracks on your block start one stage later. The mining time does not change.";
+    SmoothParticles, "smooth_particles", "Particle images on time",
+        "Particles change image between ticks.";
+    BlendPotions, "blend_potions", "Potion particles in one colour",
+        "The particles of all effects of a body have one mixed colour.";
+    HighStrike, "high_strike", "Centred strikethrough",
+        "The strikethrough line is half a pixel higher.";
+    QuietIndicator, "quiet_indicator", "No empty attack indicator",
+        "The attack indicator below the crosshair is hidden while its bar is empty.";
+    OldSplash, "old_splash", "Old splash text position",
+        "The yellow text of the title screen is nearer to the logo.";
+    TitleAfterServer, "title_after_server", "Title screen after a server",
+        "When you leave a server, the title screen opens, not the server list.";
+    ServerBobber, "server_bobber", "Let the server hide the bobber",
+        "A server that supports Overflow Animations can hide the bobber hooked on you in first person.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {

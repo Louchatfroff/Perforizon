@@ -43,6 +43,9 @@ impl Game<'_> {
             {
                 self.receive_selector_tokens(&p.data)?;
             }
+            C::CustomPayload(p) if super::super::server_looks::is_channel(&p.channel) => {
+                self.server_looks_payload(&p.data);
+            }
             // Another level's world: its open, its packets and its close (`viewed_worlds`).
             C::CustomPayload(p) if p.channel == horizon_protocol::viewed_levels::CHANNEL => {
                 self.viewed_levels_payload(&p.data)?;

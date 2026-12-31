@@ -20,6 +20,7 @@ pub(in crate::game) struct PvpState {
     pub(in crate::game) shown_swing: horizon_client::first_person::SwingState,
     pub(in crate::game) quiet_items: [bool; 2],
     pub(in crate::game) fall_tilt: [f32; 2],
+    pub(in crate::game) fog_shade: [f32; 2],
     pub(in crate::game) hit_effects: crate::game::hit_effects::HitEffects,
     items: Widget<[u32; 3]>,
     toggles: Widget<[Option<&'static str>; 2]>,
@@ -199,6 +200,7 @@ impl Game<'_> {
         let tweaks = self.settings.extras.pvp.tweaks;
         horizon_client::enchant::set_numeric_levels(tweaks.numeric_enchants);
         self.set_look(|look| self.settings.extras.pvp.apply(look));
+        horizon_client::old_screen::set(self.settings.extras.pvp.ported.screen_looks());
         let a = self.settings.extras.pvp.assist;
         self.particles.hit_copies = tweaks.hit_particles;
         self.particles.hidden = [a.hide_explosions, a.hide_smoke, a.hide_potions];

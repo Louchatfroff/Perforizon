@@ -1127,7 +1127,7 @@ impl Game<'_> {
         let range =
             super::entity_culling::default_range(glam::DVec3::splat(0.25), self.view_scale());
         let skinning = self.skinning();
-        let lights = diffuse_lights(self.dim == Dim::Nether);
+        let lights = diffuse_lights(self.dim == Dim::Nether && self.nether_lighting());
         let hdr_on = self.renderer.as_ref().is_some_and(|r| r.hdr_on());
         let mut plain_items = PlainItems::default();
         let ported = &self.settings.extras.pvp.ported;

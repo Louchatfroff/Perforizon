@@ -515,6 +515,7 @@ pub struct State {
 /// `LivingEntityRenderer.isEntityUpsideDown`: named Dinnerbone or Grumm.
 pub fn upside_down(m: &Mob) -> bool {
     matches!(m.custom_name.as_deref(), Some("Dinnerbone" | "Grumm"))
+        || super::old_looks::turned(&*m.kind.id == "minecraft:player")
 }
 /// `WalkAnimationState.position(partial)`: babies' legs move 3 times as far.
 pub fn walk_position(m: &Mob, alpha: f32) -> f32 {

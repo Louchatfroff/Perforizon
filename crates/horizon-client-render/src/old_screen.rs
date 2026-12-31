@@ -6,10 +6,13 @@
 // Translated from ItemUtil.kt, MixinItem_DurabilityBarColor.java, MixinGuiGraphics_ToolTipItemBar.java,
 // MixinSlotWidget.java, MixinAbstractButton_LegacyTextHoverColor.java,
 // MixinAbstractSelectionList_ListGradientBackground.java, MixinTextureTransform_GlintSpeeds.java
-// and MixinPlayerTabOverlay_TabListStyle.java
+// MixinPlayerTabOverlay_TabListStyle.java, LegacySkyRenderer.kt, MixinFogRenderer_VoidFog.java,
+// MixinWaterFogEnvironment_OldWaterColor.java, MixinLevelExtractor_WaterTextureOverlay.java,
+// MixinFontPreparedTextBuilder_FixStrikethroughStyle.java, MixinSplashRenderer_LegacySplashPosition.java
+// and MixinParticleResources$MutableSpriteSet_Interpolate.java
 
 use crate::hud_layout::GuiDraw;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 pub const TOOLTIP: u32 = 1;
 pub const SLOT_HOVER: u32 = 2;
@@ -21,8 +24,16 @@ pub const CHAT_PLACE: u32 = 64;
 pub const DURABILITY: u32 = 128;
 pub const RARITY: u32 = 256;
 pub const ITEM_GLINT: u32 = 512;
+pub const WATER_OVERLAY: u32 = 1024;
+pub const SPLASH: u32 = 2048;
+pub const HIGH_STRIKE: u32 = 4096;
+pub const SMOOTH_PARTICLES: u32 = 8192;
+pub const PLANAR_SKY: u32 = 16384;
+pub const LIGHT_SIDES: u32 = 32768;
 
 static LOOKS: AtomicU32 = AtomicU32::new(0);
+static VOID_DEPTH: AtomicU32 = AtomicU32::new(0);
+static VOID_DUST: AtomicBool = AtomicBool::new(false);
 
 pub fn set(looks: u32) {
     LOOKS.store(looks, Ordering::Relaxed);
@@ -95,6 +106,71 @@ pub fn tab_columns(players: i32) -> (i32, i32, i32) {
     (columns, rows, (300 / columns).min(150))
 }
 
+pub fn set_void_depth(depth: f32) {
+    VOID_DEPTH.store(depth.to_bits(), Ordering::Relaxed);
+}
+
+pub fn void_depth() -> Option<f32> {
+    Some(f32::from_bits(VOID_DEPTH.load(Ordering::Relaxed))).filter(|depth| *depth > 0.0)
+}
+
+pub fn sky_word(sky: [f32; 3], blue: bool) -> u32 {
+    let planar = u32::from(on(PLANAR_SKY)) << 25;
+    if !blue {
+        return planar;
+    }
+    let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+    u32::from_le_bytes([
+        byte(sky[0] * 0.2 + 0.04),
+        byte(sky[1] * 0.2 + 0.04),
+        byte(sky[2] * 0.6 + 0.1),
+        1,
+    ]) | planar
+}
+
+pub fn set_void_dust(dust: bool) {
+    VOID_DUST.store(dust, Ordering::Relaxed);
+}
+
+pub fn void_dust() -> bool {
+    VOID_DUST.load(Ordering::Relaxed)
+}
+
+pub fn void_fog_end(sky_light: u8, y: f64) -> f32 {
+    let light = f64::from(sky_light) / 16.0;
+    if light + (y + 4.0) / 32.0 < 1.0 {
+        (100.0 * (light * light) as f32).max(5.0)
+    } else {
+        f32::INFINITY
+    }
+}
+
+pub fn water_fog(respiration: i32, water_breathing: bool) -> [f32; 3] {
+    let value = respiration as f32 * 0.2 * if water_breathing { 0.9 } else { 1.0 };
+    [0.02 + value, 0.02 + value, 0.2 + value]
+}
+
+
+
+pub fn water_overlay() -> f32 {
+    if on(WATER_OVERLAY) { 0.5 } else { 0.1 }
+}
+
+pub fn strike_top() -> f32 {
+    if on(HIGH_STRIKE) { 3.0 } else { 3.5 }
+}
+
+pub fn splash_side() -> f32 {
+    if on(SPLASH) { 90.0 } else { 123.0 }
+}
+
+pub fn smooth_frame(age: i32, partial: f32, lifetime: i32, sprites: usize) -> usize {
+    let frames = sprites.saturating_sub(1);
+    (((age as f32 + partial) * frames as f32 / lifetime.max(1) as f32) as usize).min(frames)
+}
+
+
+
 pub fn fill(x0: i32, y0: i32, x1: i32, y1: i32, color: u32) -> GuiDraw {
     GuiDraw::Fill {
         x0,
@@ -116,6 +192,22 @@ mod tests {
         assert_eq!(durability_colour(0, 100), 0x00_FF00);
         assert_eq!(durability_colour(100, 100), 0xFF_0000);
         assert_eq!(durability_colour(1, 0), 0xFF_0000);
+    }
+
+    #[test]
+    fn the_void_fog_needs_a_dark_low_place() {
+        assert_eq!(void_fog_end(0, 0.0), 5.0);
+        assert_eq!(void_fog_end(8, 2.0), 25.0);
+        assert_eq!(void_fog_end(15, 0.0), f32::INFINITY);
+        assert_eq!(void_fog_end(0, 28.0), f32::INFINITY);
+    }
+
+    #[test]
+    fn a_smooth_frame_stays_in_the_set() {
+        assert_eq!(smooth_frame(0, 0.0, 10, 5), 0);
+        assert_eq!(smooth_frame(5, 0.0, 10, 5), 2);
+        assert_eq!(smooth_frame(10, 1.0, 10, 5), 4);
+        assert_eq!(smooth_frame(3, 0.5, 0, 0), 0);
     }
 
     #[test]

@@ -1768,7 +1768,8 @@ impl Game<'_> {
         let right = forward.cross(glam::DVec3::Y).normalize_or_zero();
         let up = right.cross(forward).normalize_or_zero();
         let s = 0.25;
-        let look = self.world_look();
+        let mut look = self.world_look();
+        look.hide_hooked_bobber |= self.server_hides_bobber();
         let own_id = self.own_entity_id() as u32;
         let first_person = self.camera_type.is_first_person();
         let color = render_tweaks::vertex_colour(look.bobber, 0xFFFF_FFFF);
@@ -2855,7 +2856,8 @@ impl Game<'_> {
         };
         let hooks = self.remote_hooks.iter();
         let hooks = hooks.filter(|h| !self.render_canceled(h.id));
-        let look = self.world_look();
+        let mut look = self.world_look();
+        look.hide_hooked_bobber |= self.server_hides_bobber();
         let own_id = self.own_entity_id() as u32;
         let first_person = self.camera_type.is_first_person();
         let hooks = hooks.filter(move |h| {

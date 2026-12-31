@@ -8974,7 +8974,10 @@ impl Renderer {
             fog_ends: [
                 frame.fog.map_or(frame.distance.min(512.0), |f| f.sky_end),
                 frame.fog.map_or(2048.0, |f| f.cloud_end),
-                if frame.dark_disc { 1.0 } else { 0.0 },
+                match crate::old_screen::void_depth().filter(|_| frame.dark_disc) {
+                    Some(depth) => -depth,
+                    None => f32::from(frame.dark_disc),
+                },
                 frame.glint_alpha,
             ],
             end_portal_sprites: frame.end_portal_sprites,
@@ -9006,7 +9009,10 @@ impl Renderer {
                 frame.look.hurt_texel,
                 // PvP & HUD's glint colour: entity.wgsl's `tinted_glint`, 0 for vanilla's.
                 frame.look.glint,
-                0,
+                crate::old_screen::sky_word(
+                    frame.sky.sky_color,
+                    frame.dark_disc && crate::old_screen::void_depth().is_some(),
+                ),
             ],
             emissive_layers: {
                 let mut layers = [[0; 4]; crate::native_emissive::MAX];

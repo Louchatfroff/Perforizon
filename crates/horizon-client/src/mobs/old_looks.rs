@@ -2,7 +2,14 @@
 // Copyright (C) 2024-2027 lowercasebtw
 // Copyright (C) 2024-2027 mixces
 // Copyright (C) 2024-2027 Contributors to the project retain their copyright
+// https://github.com/Polyfrost/OverflowAnimationsV2 at 82141b6df19f876ba2103ea9fa63b068d44e1b8d
+// Translated from MixinHumanoidModel.java, MixinLivingEntityRenderer.java, MixinCapeLayer_Position.java,
+// MixinCapeLayer_DamageTintCape.java, MixinPlayerModel_SlimArmPosition.java,
+// MixinAvatarRenderer_FixSneakFeetPosition.java, MixinLivingEntity_ViewBobbingTilt.java,
+// rotations/MixinLivingEntity.java, MixinFlameFeatureRenderer_OldFlameDimensions.java
+// and MixinLivingEntity_Particles.java
 
+use crate::particles::{ParticleOptions, ParticleType};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 static RED_ARMOUR: AtomicBool = AtomicBool::new(false);
@@ -26,6 +33,9 @@ pub const CAPE_NO_SWING: u32 = 512;
 pub const CAPE_ON_BACK: u32 = 1024;
 pub const CAPE_SNEAK: u32 = 2048;
 pub const RED_CAPE: u32 = 4096;
+pub const OLD_FLAMES: u32 = 8192;
+pub const TURNED_PLAYERS: u32 = 16384;
+pub const TURNED_ALL: u32 = 32768;
 
 static BODY: AtomicU32 = AtomicU32::new(0);
 
@@ -39,6 +49,42 @@ pub fn lowered(crouching: bool) -> bool {
 
 pub fn body(look: u32) -> bool {
     BODY.load(Ordering::Relaxed) & look != 0
+}
+
+pub fn turned(player: bool) -> bool {
+    body(if player { TURNED_PLAYERS } else { TURNED_ALL })
+}
+
+pub fn flame_size(player: bool, width: f32, height: f32) -> (f32, f32) {
+    if player && body(OLD_FLAMES) {
+        (0.6, 1.8)
+    } else {
+        (width, height)
+    }
+}
+
+pub fn flame_raise(old_sneak: bool) -> f32 {
+    if old_sneak { 0.140_625 } else { 0.296_875 }
+}
+
+pub fn blend_swirls(list: &mut Vec<ParticleOptions>, color: Option<u32>, ambient: bool) {
+    let mixed = color.map_or_else(
+        || {
+            let shown = list.iter().filter(|p| p.ty == ParticleType::EntityEffect);
+            let count = shown.clone().count().max(1) as f32;
+            [0, 1, 2].map(|i| shown.clone().map(|p| p.color[i]).sum::<f32>() / count)
+        },
+        |rgb| [16, 8, 0].map(|shift| (rgb >> shift & 255) as f32 / 255.0),
+    );
+    list.clear();
+    if mixed != [0.0; 3] {
+        let [red, green, blue] = mixed;
+        let alpha = if ambient { 38.0 / 255.0 } else { 1.0 };
+        list.push(ParticleOptions::colored(
+            ParticleType::EntityEffect,
+            [red, green, blue, alpha],
+        ));
+    }
 }
 
 

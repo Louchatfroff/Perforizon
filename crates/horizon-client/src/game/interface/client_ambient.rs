@@ -6,6 +6,8 @@
 use super::Game;
 use horizon_client::blocks::RenderShape;
 use horizon_client::effects::effect_particle;
+use horizon_client::mobs::old_looks::blend_swirls;
+use horizon_client_core::potions::effects_color;
 use horizon_client::mobs::{MobEvent, Species, ambient};
 use horizon_client::motion::{LAVA, WATER};
 use horizon_client::particles::{ParticleEngine, ParticleOptions, ParticleType};
@@ -278,14 +280,20 @@ impl Game<'_> {
         self.ensure_item_particle_sprites();
         let hide_own = self.settings.extras.pvp.ported.hide_own_potions != 0
             && self.camera_type.is_first_person();
+        let blend = self.settings.extras.pvp.ported.blend_potions != 0;
         if let Some(p) = self.player.as_ref().filter(|_| !hide_own) {
             let effects = &self.potions.effects.list;
-            let list: Vec<_> = effects
+            let mut list: Vec<_> = effects
                 .iter()
                 .filter(|e| e.visible)
                 .filter_map(|e| effect_particle(e.id, e.ambient))
                 .collect();
             let ambient = effects.iter().filter(|e| e.visible).all(|e| e.ambient);
+            if blend && !list.is_empty() {
+                let shown = effects.iter().filter(|e| e.visible);
+                let color = effects_color(shown.map(|e| (e.id, e.amplifier)));
+                blend_swirls(&mut list, Some(color), ambient);
+            }
             let invisible = self.own_invisible();
             let size = (
                 f64::from(p.dimensions.width),
@@ -311,13 +319,19 @@ impl Game<'_> {
             let invisible = m.is_invisible();
             if m.extra.effect_particles.is_empty() {
                 // A mob of this game: its own effects, visible and not ambient.
-                let list: Vec<_> = m
+                let mut list: Vec<_> = m
                     .extra
                     .effects
                     .iter()
                     .filter(|e| !m.extra.hidden_effects.contains(&e.id))
                     .filter_map(|e| effect_particle(e.id, m.extra.ambient_effects.contains(&e.id)))
                     .collect();
+                if blend && !list.is_empty() {
+                    let hidden = &m.extra.hidden_effects;
+                    let shown = m.extra.effects.iter().filter(|e| !hidden.contains(&e.id));
+                    let color = effects_color(shown.map(|e| (e.id, e.amplifier)));
+                    blend_swirls(&mut list, Some(color), false);
+                }
                 swirl(
                     &mut self.particles,
                     m.position,
@@ -327,8 +341,14 @@ impl Game<'_> {
                     invisible,
                 );
             } else {
-                let list = &m.extra.effect_particles;
+                let mut mixed = Vec::new();
+                let mut list = &m.extra.effect_particles;
                 let ambient = m.extra.effect_ambient;
+                if blend {
+                    mixed.clone_from(list);
+                    blend_swirls(&mut mixed, None, ambient);
+                    list = &mixed;
+                }
                 swirl(
                     &mut self.particles,
                     m.position,

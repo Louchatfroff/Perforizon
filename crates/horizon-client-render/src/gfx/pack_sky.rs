@@ -469,7 +469,7 @@ pub(super) fn parts(
     if frame.stars.is_some() {
         parts.push(part("STARS", false, stars));
     }
-    if frame.dark_disc {
+    if frame.dark_disc && crate::old_screen::void_depth().is_none() {
         parts.push(part("VOID", false, void));
     }
     parts.retain(|part| match part.stage {
