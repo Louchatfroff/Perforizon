@@ -29,7 +29,7 @@
 //! the controllers). The player in seat N takes `horizon-ctl` on P1's socket path + "N".
 
 use super::{
-    Game, UiResources, build_renderer,
+    EventLoopCtl, Game, LoopApp, UiResources, build_renderer,
     pad::{PadId, PadRouter},
     start_game,
 };
@@ -43,10 +43,8 @@ use std::{
     time::{Duration, Instant},
 };
 use winit::{
-    application::ApplicationHandler,
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize},
     event::{DeviceEvent, DeviceId, ElementState, WindowEvent},
-    event_loop::ActiveEventLoop,
     monitor::MonitorHandle,
     window::WindowId,
 };
@@ -281,7 +279,7 @@ impl<'a> Split<'a> {
     }
 
     /// Player `i`'s game, in its turn, and its window's id.
-    fn player(&mut self, i: usize) -> Option<(&mut dyn ApplicationHandler, WindowId)> {
+    fn player(&mut self, i: usize) -> Option<(&mut dyn LoopApp, WindowId)> {
         self.turn(i);
         let focus = self.focus;
         let game = self.game_mut(i)?;
@@ -427,7 +425,7 @@ impl<'a> Split<'a> {
 
     /// Splitscreen off or P1 alone again: it draws on its window again.
     #[inline(never)]
-    fn disable(&mut self, event_loop: &ActiveEventLoop, watching: bool) -> Result<()> {
+    fn disable(&mut self, event_loop: &dyn EventLoopCtl, watching: bool) -> Result<()> {
         for k in (0..self.guests.len()).rev() {
             self.remove_guest(k);
         }
@@ -520,7 +518,7 @@ impl<'a> Split<'a> {
 
     /// The pads' players who accepted, and the testing players (`HORIZON_SPLIT`, one a frame),
     /// join: whether anyone did.
-    fn admit(&mut self, _event_loop: &ActiveEventLoop, pad_joins: Vec<PadId>) -> bool {
+    fn admit(&mut self, _event_loop: &dyn EventLoopCtl, pad_joins: Vec<PadId>) -> bool {
         let mut changed = false;
         // P1's turn may have left the world or turned splitscreen off since they accepted.
         let open = self.in_world() && (self.host.settings.extras.splitscreen || self.forced);
@@ -644,8 +642,8 @@ pub(crate) fn register() {
     super::loading_screen::app_hook::register(app);
 }
 
-impl ApplicationHandler for Split<'_> {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl LoopApp for Split<'_> {
+    fn resumed(&mut self, event_loop: &dyn EventLoopCtl) {
         #[cfg(target_os = "android")]
         let needs_surfaces = self.host.window.is_none();
         self.host.resumed(event_loop);
@@ -680,7 +678,7 @@ impl ApplicationHandler for Split<'_> {
     }
 
     #[cfg(target_os = "android")]
-    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+    fn suspended(&mut self, event_loop: &dyn EventLoopCtl) {
         self.host.suspended(event_loop);
         for surface in &mut self.surfaces {
             surface.compositor.suspend_android_surface();
@@ -688,7 +686,7 @@ impl ApplicationHandler for Split<'_> {
         self.frame_started = None;
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &dyn EventLoopCtl, id: WindowId, event: WindowEvent) {
         #[cfg(target_os = "android")]
         if self.host.window.is_none() {
             return;
@@ -811,7 +809,7 @@ impl ApplicationHandler for Split<'_> {
         self.turn(0);
     }
 
-    fn device_event(&mut self, event_loop: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
+    fn device_event(&mut self, event_loop: &dyn EventLoopCtl, id: DeviceId, event: DeviceEvent) {
         #[cfg(target_os = "android")]
         if self.host.window.is_none() {
             return;
@@ -826,7 +824,7 @@ impl ApplicationHandler for Split<'_> {
         self.turn(0);
     }
 
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &dyn EventLoopCtl) {
         #[cfg(target_os = "android")]
         if self.host.window.is_none() {
             return self.host.about_to_wait(event_loop);
@@ -989,7 +987,7 @@ impl ApplicationHandler for Split<'_> {
         }
     }
 
-    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+    fn exiting(&mut self, event_loop: &dyn EventLoopCtl) {
         for i in (0..self.players()).rev() {
             if let Some((player, _)) = self.player(i) {
                 player.exiting(event_loop);

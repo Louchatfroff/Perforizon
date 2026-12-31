@@ -25,15 +25,29 @@ pub(super) fn leave_fullscreen_after(
 
 pub(super) fn game_loop(
     buffered_raw_input: bool,
+    raw_input_handler: horizon_client::graphics::RawInputHandlerMode,
 ) -> std::result::Result<EventLoop<()>, EventLoopError> {
     let mut builder = EventLoop::builder();
     #[cfg(windows)]
-    if buffered_raw_input {
+    {
+        use horizon_client::graphics::RawInputHandlerMode as Mode;
+        use horizon_threads::raw_input_handler::{self, MessageOptimizationStrategy as Strategy};
         use winit::platform::windows::EventLoopBuilderExtWindows;
-        builder.with_msg_hook(horizon_threads::raw_mouse::hook());
+        match raw_input_handler {
+            Mode::NoLegacy => {
+                builder.with_msg_hook(raw_input_handler::hook(Strategy::NoLegacy));
+            }
+            Mode::Unoptimized => {
+                builder.with_msg_hook(raw_input_handler::hook(Strategy::Unoptimized));
+            }
+            Mode::Off if buffered_raw_input => {
+                builder.with_msg_hook(horizon_threads::raw_mouse::hook());
+            }
+            Mode::Off => {}
+        }
     }
     #[cfg(not(windows))]
-    let _ = buffered_raw_input;
+    let _ = (buffered_raw_input, raw_input_handler);
     builder.build()
 }
 
@@ -54,9 +68,9 @@ pub(super) fn run_event_loop(mut game: Game<'_>) -> Result<()> {
     // Before the event loop: AppKit starts napping apps once theirs runs.
     #[cfg(target_os = "macos")]
     app_nap::keep_away();
-    let buffered = game.settings.horizon.buffered_raw_input;
+    let horizon = game.settings.horizon.clone();
     let mut app = app_hook::app_for(game);
-    let result = game_loop(buffered)?.run_app(&mut app);
+    let result = event_loop::run_app(&horizon, &mut *app);
     game = app.into_game();
     narrator::stop();
     leave_fullscreen_after(&result, &mut game.settings);
@@ -73,7 +87,7 @@ pub(super) fn run_event_loop(mut game: Game<'_>) -> Result<()> {
 
 /// Ends the loop on a loading error, which its caller then reports. ios: `Loading::about_to_wait`
 /// ends it, once the player has read the error.
-fn stop_for_error(event_loop: &ActiveEventLoop) {
+fn stop_for_error(event_loop: &dyn EventLoopCtl) {
     #[cfg(not(target_os = "ios"))]
     event_loop.exit();
     #[cfg(target_os = "ios")]
@@ -155,7 +169,7 @@ fn recovery_apis(
 
 /// The window the game opens in, `size` in winit's units.
 fn create_window(
-    event_loop: &ActiveEventLoop,
+    event_loop: &dyn EventLoopCtl,
     size: winit::dpi::Size,
     fullscreen: bool,
     offscreen: bool,
@@ -182,7 +196,9 @@ fn create_window(
     horizon_client::window::settle_created_fullscreen(&window, fullscreen);
     #[cfg(windows)]
     if let Some(hwnd) = hwnd(&window) {
-        horizon_threads::system_menu::suppress(hwnd);
+        horizon_client::event_thread::on_main_thread(move || {
+            horizon_threads::system_menu::suppress(hwnd);
+        });
     }
     Ok(window)
 }
@@ -216,7 +232,7 @@ impl Loading {
             0.0
         }
     }
-    pub(super) fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+    pub(super) fn resumed(&mut self, event_loop: &dyn EventLoopCtl) {
         if self.window.is_some() {
             return;
         }
@@ -336,7 +352,7 @@ impl Loading {
     }
 
     #[cfg(target_os = "android")]
-    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+    fn suspended(&mut self, event_loop: &dyn EventLoopCtl) {
         if self.window.take().is_some()
             && let Some(renderer) = &mut self.renderer
         {
@@ -347,7 +363,7 @@ impl Loading {
 
     pub(super) fn window_event(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn EventLoopCtl,
         id: WindowId,
         mut event: WindowEvent,
     ) {
@@ -362,7 +378,7 @@ impl Loading {
     }
     /// Rebuilds the renderer on a new device after its own was lost, as `Game::recover_device`
     /// does once the game runs.
-    fn recover_device(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+    fn recover_device(&mut self, event_loop: &dyn EventLoopCtl) -> Result<()> {
         if !self.renderer.as_ref().is_some_and(Renderer::device_lost) {
             return Ok(());
         }
@@ -518,7 +534,7 @@ impl Loading {
         }
         crate::entry::failure_shown(&error)
     }
-    pub(super) fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+    pub(super) fn about_to_wait(&mut self, event_loop: &dyn EventLoopCtl) {
         // The loop may run once more after exit(): keep the first error, the
         // one that ended loading.
         if self.error.is_some() {
@@ -558,7 +574,7 @@ impl Loading {
         }
         if let Some((redraw, next)) = super::graphics_tuning::title_redraw() {
             if redraw && let Some(w) = &self.window {
-                w.request_redraw();
+                horizon_client::event_thread::request_redraw(w);
             }
             event_loop.set_control_flow(ControlFlow::WaitUntil(next));
             return;
@@ -567,7 +583,7 @@ impl Loading {
             if self.options.as_ref().is_some_and(|o| o.offscreen) {
                 self.draw();
             } else {
-                w.request_redraw();
+                horizon_client::event_thread::request_redraw(w);
             }
         }
         event_loop.set_control_flow(ControlFlow::Poll);
@@ -772,33 +788,33 @@ pub(super) enum App {
     Loading(Box<Loading>),
     Ready(Box<dyn GameApp<'static>>),
 }
-impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl LoopApp for App {
+    fn resumed(&mut self, event_loop: &dyn EventLoopCtl) {
         match self {
             App::Loading(loading) => loading.resumed(event_loop),
             App::Ready(game) => game.resumed(event_loop),
         }
     }
     #[cfg(target_os = "android")]
-    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+    fn suspended(&mut self, event_loop: &dyn EventLoopCtl) {
         match self {
             App::Loading(loading) => loading.suspended(event_loop),
             App::Ready(game) => game.suspended(event_loop),
         }
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &dyn EventLoopCtl, id: WindowId, event: WindowEvent) {
         match self {
             App::Loading(loading) => loading.window_event(event_loop, id, event),
             App::Ready(game) => game.window_event(event_loop, id, event),
         }
     }
-    fn device_event(&mut self, event_loop: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
+    fn device_event(&mut self, event_loop: &dyn EventLoopCtl, id: DeviceId, event: DeviceEvent) {
         if let App::Ready(game) = self {
             game.device_event(event_loop, id, event);
         }
     }
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &dyn EventLoopCtl) {
         enum Step {
             Waiting,
             Ready(Box<dyn GameApp<'static>>),
@@ -850,7 +866,7 @@ impl ApplicationHandler for App {
             }
         }
     }
-    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+    fn exiting(&mut self, event_loop: &dyn EventLoopCtl) {
         if let App::Ready(game) = self {
             game.exiting(event_loop);
         }

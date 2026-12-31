@@ -17,6 +17,10 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, NaiveDate};
 
+mod async_logger;
+
+const WRITER_THREAD: &str = "Log writer";
+
 /// DefaultRolloverStrategy's default `max`: archives kept for one date.
 pub const MAX_ARCHIVES_PER_DAY: u32 = 7;
 /// Formatted lines kept in memory for crash reports.
@@ -189,6 +193,26 @@ pub fn format_line(
     )
 }
 
+/// As log4j writes a multi-line message: the pattern once, the rest as it is.
+fn format_lines(
+    time: &DateTime<Local>,
+    thread: &str,
+    level: log::Level,
+    message: &str,
+) -> Vec<String> {
+    message
+        .lines()
+        .enumerate()
+        .map(|(i, line)| {
+            if i == 0 {
+                format_line(time, thread, level, line)
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
+}
+
 /// Gzips `text` into the next archive for `date` in `dir`.
 fn archive(dir: &Path, date: NaiveDate, text: &[u8]) -> io::Result<()> {
     let names: Vec<String> = fs::read_dir(dir)?
@@ -283,40 +307,44 @@ struct Writer {
 
 impl Writer {
     fn run(mut self, out: mpsc::Receiver<Out>) {
-        let stderr = io::stderr();
         for msg in out {
-            match msg {
-                Out::Write {
-                    date,
-                    lines,
-                    stderr: message,
-                } => {
-                    if let Some(message) = message {
-                        let _ = writeln!(stderr.lock(), "{message}");
-                    }
-                    if date != self.date {
-                        if let Some(latest) = &mut self.file
-                            && let Err(e) = roll(&mut latest.file, &self.dir, self.date)
-                        {
-                            let _ = writeln!(
-                                stderr.lock(),
-                                "Horizon: could not roll over the log: {e}"
-                            );
-                        }
-                        self.date = date;
-                    }
-                    if let Some(latest) = &mut self.file {
-                        let mut text = lines.join("\n");
-                        text.push('\n');
-                        let _ = latest.file.write_all(text.as_bytes());
-                    }
+            self.write(msg);
+        }
+    }
+
+    fn write(&mut self, msg: Out) {
+        let stderr = io::stderr();
+        match msg {
+            Out::Write {
+                date,
+                lines,
+                stderr: message,
+            } => {
+                if let Some(message) = message {
+                    let _ = writeln!(stderr.lock(), "{message}");
                 }
-                Out::Flush(done) => {
-                    if let Some(latest) = &mut self.file {
-                        let _ = latest.file.flush();
+                if date != self.date {
+                    if let Some(latest) = &mut self.file
+                        && let Err(e) = roll(&mut latest.file, &self.dir, self.date)
+                    {
+                        let _ = writeln!(
+                            stderr.lock(),
+                            "Horizon: could not roll over the log: {e}"
+                        );
                     }
-                    let _ = done.send(());
+                    self.date = date;
                 }
+                if let Some(latest) = &mut self.file {
+                    let mut text = lines.join("\n");
+                    text.push('\n');
+                    let _ = latest.file.write_all(text.as_bytes());
+                }
+            }
+            Out::Flush(done) => {
+                if let Some(latest) = &mut self.file {
+                    let _ = latest.file.flush();
+                }
+                let _ = done.send(());
             }
         }
     }
@@ -523,6 +551,12 @@ impl log::Log for Logger {
         if !self.enabled(record.metadata()) {
             return;
         }
+        let async_logger = async_logger::get();
+        if async_logger.is_some_and(|logger| {
+            logger.filter_before_event(record.target(), record.level(), *record.args())
+        }) {
+            return;
+        }
         let horizon = ours(record.target());
         let message = if horizon {
             record.args().to_string()
@@ -557,9 +591,25 @@ impl log::Log for Logger {
             }
             _ => {}
         }
-        let stderr = horizon.then(|| message.clone());
         tap(thread, level, &message);
-        self.send(thread, level, &message, stderr);
+        if let Some(async_logger) = async_logger {
+            async_logger.log(async_logger::LogEvent {
+                time: Local::now(),
+                thread: thread.to_owned(),
+                level,
+                logger_name: record.target().to_owned(),
+                prefix: if horizon {
+                    0
+                } else {
+                    record.target().len() + "[] ".len()
+                },
+                message,
+                stderr: horizon,
+            });
+        } else {
+            let stderr = horizon.then(|| message.clone());
+            self.send(thread, level, &message, stderr);
+        }
         if gate == Gate::Last {
             let notice = format!(
                 "{FLOOD_LINES} lines like this one in a minute: the next ones are counted, not logged"
@@ -571,6 +621,9 @@ impl log::Log for Logger {
 
     /// Waits (a second at most) until every line logged before is in the file.
     fn flush(&self) {
+        if let Some(async_logger) = async_logger::get() {
+            return async_logger.flush();
+        }
         let (done, wait) = mpsc::sync_channel(1);
         if self.out.send(Out::Flush(done)).is_ok() {
             let _ = wait.recv_timeout(std::time::Duration::from_secs(1));
@@ -580,23 +633,27 @@ impl log::Log for Logger {
 
 impl Logger {
     fn write(&self, thread: &str, level: log::Level, message: &str) {
+        if let Some(async_logger) = async_logger::get() {
+            let logger_name = module_path!();
+            if async_logger.filter_before_event(logger_name, level, format_args!("{message}")) {
+                return;
+            }
+            return async_logger.log(async_logger::LogEvent {
+                time: Local::now(),
+                thread: thread.to_owned(),
+                level,
+                logger_name: logger_name.to_owned(),
+                message: message.to_owned(),
+                prefix: 0,
+                stderr: false,
+            });
+        }
         self.send(thread, level, message, None);
     }
 
     fn send(&self, thread: &str, level: log::Level, message: &str, stderr: Option<String>) {
         let now = Local::now();
-        // As log4j writes a multi-line message: the pattern once, the rest as it is.
-        let lines: Vec<String> = message
-            .lines()
-            .enumerate()
-            .map(|(i, line)| {
-                if i == 0 {
-                    format_line(&now, thread, level, line)
-                } else {
-                    line.to_owned()
-                }
-            })
-            .collect();
+        let lines = format_lines(&now, thread, level, message);
         {
             let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
             for line in &lines {
@@ -625,6 +682,12 @@ impl Logger {
 /// Starts the log in `home/logs`. The main thread shows as `main_thread` in it. Messages are
 /// still printed when the file cannot be opened.
 pub fn init(home: &Path, main_thread: &'static str) {
+    init_with(home, None, main_thread);
+}
+
+pub fn init_with(home: &Path, settings_dir: Option<&Path>, main_thread: &'static str) {
+    let settings_dir =
+        settings_dir.filter(|dir| crate::graphics::Graphics::read(dir).async_logger);
     let dir = logs_dir(home);
     let file = match open_latest(&dir) {
         Ok(Some(latest)) => {
@@ -648,6 +711,7 @@ pub fn init(home: &Path, main_thread: &'static str) {
             None
         }
     };
+    let mut async_writer = None;
     let logger = LOGGER.get_or_init(|| {
         let (out, receive) = mpsc::channel();
         let writer = Writer {
@@ -655,8 +719,10 @@ pub fn init(home: &Path, main_thread: &'static str) {
             dir,
             date: Local::now().date_naive(),
         };
-        if let Err(e) = std::thread::Builder::new()
-            .name("Log writer".into())
+        if let Some(settings_dir) = settings_dir {
+            async_writer = Some((writer, settings_dir.join("config")));
+        } else if let Err(e) = std::thread::Builder::new()
+            .name(WRITER_THREAD.into())
             .spawn(move || writer.run(receive))
         {
             eprintln!("Horizon: could not start the log writer: {e}");
@@ -668,8 +734,20 @@ pub fn init(home: &Path, main_thread: &'static str) {
             floods: Mutex::new(Floods::default()),
         }
     });
+    let configured = async_writer
+        .map(|(writer, config_path)| async_logger::configure(writer, &config_path));
     if log::set_logger(logger).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
+    }
+    match configured {
+        Some(Ok(configured)) => {
+            log::info!("{}", configured.message);
+            for error in &configured.errors {
+                log::error!("{error}");
+            }
+        }
+        Some(Err(e)) => eprintln!("Horizon: could not start the log writer: {e}"),
+        None => {}
     }
 }
 
@@ -719,6 +797,9 @@ pub fn write_as(thread: &str, level: log::Level, message: &str) {
 
 /// The last lines written, oldest first (for crash reports).
 pub fn recent_lines() -> Vec<String> {
+    if let Some(async_logger) = async_logger::get() {
+        return async_logger.recent_lines();
+    }
     LOGGER.get().map_or_else(Vec::new, |l| {
         l.recent
             .lock()

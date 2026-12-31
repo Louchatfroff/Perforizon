@@ -42,7 +42,7 @@ pub(super) fn show(looked_in: &std::path::Path, settings: &Settings) -> Result<(
         error: None,
     };
 
-    EventLoop::new()?.run_app(&mut app)?;
+    event_loop::run_app(&settings.horizon, &mut app)?;
     app.error.map_or(Ok(()), Err)
 }
 
@@ -83,11 +83,11 @@ impl Missing {
         // rasterized never reached the atlas, so draw them again next frame.
         horizon_client::ui_theme::reset_atlas();
         if let Some(window) = &self.window {
-            window.request_redraw();
+            horizon_client::event_thread::request_redraw(window);
         }
     }
 
-    fn click(&mut self, event_loop: &ActiveEventLoop) {
+    fn click(&mut self, event_loop: &dyn EventLoopCtl) {
         let mut batch = HudBatch::new(self.size(), self.settings.gui_scale_inputs());
         let cursor = Game::gui_metrics(self.size(), self.settings.gui_scale_inputs())
             .project(self.pointer.into());
@@ -99,8 +99,8 @@ impl Missing {
     }
 }
 
-impl ApplicationHandler for Missing {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl LoopApp for Missing {
+    fn resumed(&mut self, event_loop: &dyn EventLoopCtl) {
         if self.window.is_some() {
             return;
         }
@@ -157,7 +157,7 @@ impl ApplicationHandler for Missing {
         });
         match made {
             Ok((window, renderer)) => {
-                window.request_redraw();
+                horizon_client::event_thread::request_redraw(&window);
                 self.window = Some(window);
                 self.renderer = Some(renderer);
             }
@@ -169,7 +169,7 @@ impl ApplicationHandler for Missing {
     }
 
     #[cfg(target_os = "android")]
-    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+    fn suspended(&mut self, _event_loop: &dyn EventLoopCtl) {
         if self.window.take().is_some()
             && let Some(renderer) = &mut self.renderer
         {
@@ -177,7 +177,7 @@ impl ApplicationHandler for Missing {
         }
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &dyn EventLoopCtl, id: WindowId, event: WindowEvent) {
         let Some(window) = self.window.clone().filter(|w| w.id() == id) else {
             return;
         };
@@ -187,12 +187,12 @@ impl ApplicationHandler for Missing {
                 if let Some(r) = &mut self.renderer {
                     r.resize(size.width, size.height);
                 }
-                window.request_redraw();
+                horizon_client::event_thread::request_redraw(&window);
             }
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::CursorMoved { position, .. } => {
                 self.pointer = (position.x, position.y);
-                window.request_redraw();
+                horizon_client::event_thread::request_redraw(&window);
             }
             WindowEvent::MouseInput {
                 state: ElementState::Released,
@@ -209,7 +209,7 @@ impl ApplicationHandler for Missing {
         }
     }
 
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &dyn EventLoopCtl) {
         if horizon_threads::stop_requests() > 0 {
             event_loop.exit();
             return;

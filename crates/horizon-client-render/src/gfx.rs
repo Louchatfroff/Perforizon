@@ -823,6 +823,7 @@ mod frame_gen;
 mod lightmap_test_support;
 pub use frame_export::{ExportFrame, FRAME_EXPORT_STALL_TIMEOUT};
 pub(crate) mod frame_targets;
+pub mod frame_warp;
 mod frustum;
 mod gpu_culling;
 mod gpu_wait;
@@ -2173,6 +2174,10 @@ pub struct Renderer {
     pub paced_elsewhere: bool,
     low_latency: crate::graphics::LowLatencyMode,
     latency_paced: bool,
+    latency_limit: u32,
+    late_look: Option<frame_warp::LateLook>,
+    frame_warp: Option<frame_warp::FrameWarp>,
+    shown_look: Option<(f64, f64)>,
     /// Which steps of the first frame on this device still go to the log
     /// (see `startup_step`).
     first_frame: FirstFrame,
@@ -3713,7 +3718,10 @@ impl Renderer {
                             .take();
                         Some(match spare {
                             Some(surface) => surface,
-                            None => renderer.instance.create_surface(target.current.clone())?,
+                            None => device::create_surface(
+                                &renderer.instance,
+                                target.current.clone(),
+                            )?,
                         })
                     },
                     instance: renderer.instance.clone(),
@@ -6024,6 +6032,10 @@ impl Renderer {
             paced_elsewhere: false,
             low_latency: settings.low_latency,
             latency_paced: false,
+            latency_limit: 0,
+            late_look: None,
+            frame_warp: None,
+            shown_look: None,
             first_frame: if previous.is_none() {
                 FirstFrame::Acquire
             } else {
@@ -6915,7 +6927,7 @@ impl Renderer {
         self.surface = None;
         let surface = match spare {
             Some(surface) => surface,
-            None => self.instance.create_surface(self.window.clone())?,
+            None => device::create_surface(&self.instance, self.window.clone())?,
         };
         let configured = Self::configure(
             &self.device,
@@ -8383,6 +8395,9 @@ impl Renderer {
         output: output::EffectiveOutput,
     ) -> Result<bool> {
         debug_assert_eq!(output.encoding, self.hdr.as_ref().map(|hdr| hdr.output));
+        if self.latency_paced {
+            horizon_hdr::low_latency::simulated(&self.device);
+        }
         // Its steps as spans (HORIZON_SPIKES): each lap names the step that just ended.
         let mut laps = crate::spans::laps();
         let landing = Instant::now();
@@ -9063,6 +9078,9 @@ impl Renderer {
                 .as_ref()
                 .and_then(|p| p.1.as_ref())
                 .is_some_and(|p| p.has_hand());
+        let warp = self.warps(frame)
+            && checks.is_none()
+            && !(pack_draws_hand && frame.hand.len() >= 4);
         // The sunrise fan as sixteen triangles. Its clip positions use the sky's
         // own view (no TAA jitter; the bob and the spin, as `fs_sky`'s `view_ray`),
         // and its apex weight interpolates the barycentric the shader used to
@@ -10685,6 +10703,7 @@ impl Renderer {
                 .is_some();
         let scene_hand = frame.hand.len() >= 4
             && !pack_draws_hand
+            && !warp
             && scene_hand_allowed(taa, self.world_post.taa, fg)
             && scaled.is_some()
             && (self.external.as_deref())
@@ -11608,6 +11627,7 @@ impl Renderer {
         // depth is reset.
         let hand_in_world = (frame.hand.len() / 4) > 0
             && !pack_draws_hand
+            && !warp
             && scaled.is_none()
             && self.hdr.is_none()
             // Frame generation draws the hand over the real and the made frame after the world.
@@ -13930,6 +13950,8 @@ impl Renderer {
                 msaa_depth: false,
                 real: false,
                 hand_drawn: !pack_draws_hand,
+                warp: false,
+                outlined: false,
                 hand_view_proj,
             };
             let onto = (&mut view_target, &mut target_texture, &frames.made[0]);
@@ -14011,6 +14033,8 @@ impl Renderer {
             msaa_depth: !fg && self.msaa_samples() > 1,
             real: true,
             hand_drawn: !pack_draws_hand,
+            warp,
+            outlined: false,
             hand_view_proj,
         };
         if mesh_frame && let Some(terrain) = &mut self.mesh_terrain {
@@ -14045,7 +14069,7 @@ impl Renderer {
     fn present_frame(&mut self, present: PresentFrame<'_, '_>) -> Result<bool> {
         let PresentFrame {
             frame,
-            overlay,
+            mut overlay,
             target_texture,
             view_target,
             mut encoder,
@@ -14055,7 +14079,7 @@ impl Renderer {
             fg_frames,
             mut fg_made,
             checks,
-            backstop,
+            mut backstop,
             started,
             mut laps,
             world,
@@ -14090,6 +14114,23 @@ impl Renderer {
         if let Some(frames) = by_mod {
             (self.frame_gen).keep_world(&mut encoder, &frames.real.texture);
         }
+        let mut warped = None;
+        if overlay.warp && self.warp_ready(&target_texture) {
+            let target = (&target_texture, &view_target);
+            self.outline_before_warp(&mut encoder, frame, target, &mut overlay);
+            warped = self.submit_world(&mut encoder, &mut copies, backstop.take(), target);
+            if warped.is_none() {
+                return self.abandon_frame(frame_targets::Abandoned {
+                    encoder: None,
+                    copies,
+                    surface: surface_frame,
+                    generated: fg_frames,
+                    screenshot: None,
+                    backstop: None,
+                });
+            }
+            backstop = Some(GpuChecks::push(&self.device));
+        }
         let readback = self.draw_overlay(
             &mut encoder,
             frame,
@@ -14113,7 +14154,9 @@ impl Renderer {
                 gpu.copy_stats(&mut encoder, serial, cpu);
             }
         }
-        if let Some(timer) = &mut self.gpu_timer {
+        if warped.is_none()
+            && let Some(timer) = &mut self.gpu_timer
+        {
             timer.end(&self.device, &mut encoder, (&view_target, overlay_format));
         }
         laps.lap("r_passes");
@@ -14220,8 +14263,9 @@ impl Renderer {
         }
         // What an external upscaler runs ahead of the encoder's rest.
         let mut head = self.world_post.take_head();
+        crate::latency::set_mode(self.latency_mode(), warped.is_some());
         let mut input = crate::latency::take_input();
-        let shown = input;
+        let mut shown = input;
         let (encoder, surface_frame, after) = if !exporting
             && readback.is_none()
             && !self.cube.has_drawn()
@@ -14233,6 +14277,7 @@ impl Renderer {
             && !reconfigure
             && self.hdr_marker.is_none()
             && !self.latency_paced
+            && warped.is_none()
             && (surface_frame.is_none() || self.config.present_mode != wgpu::PresentMode::Fifo)
         {
             let offscreen = surface_frame.is_none();
@@ -14318,6 +14363,12 @@ impl Renderer {
         if first_frame {
             startup_step(format_args!("submitting the first frame"));
             self.first_frame = FirstFrame::Drawn;
+        }
+        if let Some(world) = warped
+            && let Some(sampled) = self.aim_warp(world, frame)
+        {
+            input = input.or(Some(sampled));
+            shown = shown.or(Some(sampled));
         }
         let submission = crate::spans::time("submit", || {
             self.queue
@@ -14653,6 +14704,7 @@ impl Renderer {
         // LevelRenderer.render: a pack's `entity_outline` chain, after the main pass and before
         // the hand. Until it has compiled, vanilla's own draws below.
         let packed_outline = world
+            && !overlay.outlined
             && target_texture
                 .usage()
                 .contains(wgpu::TextureUsages::COPY_SRC)
@@ -14724,7 +14776,7 @@ impl Renderer {
             });
         }
         // GameRenderer.render: LevelRenderer.blitEntityOutline after the level and the hand.
-        if !frame.gui_only {
+        if !frame.gui_only && !overlay.outlined {
             self.entity_outline.draw(
                 encoder,
                 view_target,
@@ -15207,6 +15259,8 @@ struct Overlay {
     /// The game drew the first-person hand, in its own pass or at the end of the world's
     /// (`hand_in_world`), not a shader pack.
     hand_drawn: bool,
+    warp: bool,
+    outlined: bool,
     /// Camera-relative world to clip space for the hand: its own field of view and the bob.
     hand_view_proj: Mat4,
 }

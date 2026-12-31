@@ -6,12 +6,21 @@ use super::{Renderer, ScreenshotRequest, copy_frame, gpu_wait, submit};
 use crate::graphics::LowLatencyMode;
 use horizon_hdr::low_latency;
 
+const UNLIMITED: u32 = 260;
+
 fn frames_ahead(mode: LowLatencyMode, paced: bool) -> usize {
     if mode == LowLatencyMode::Off || paced {
         2
     } else {
         1
     }
+}
+
+fn driver_limit(limit: i32) -> u32 {
+    u32::try_from(limit)
+        .ok()
+        .filter(|limit| *limit < UNLIMITED)
+        .unwrap_or(0)
 }
 
 impl Drop for Renderer {
@@ -97,6 +106,32 @@ impl Renderer {
         self.latency_paced
     }
 
+    pub fn latency_sampled(&self) {
+        if self.latency_paced {
+            low_latency::sampled(&self.device);
+        }
+    }
+
+    pub fn latency_timings(&self) -> Option<horizon_hdr::Timings> {
+        self.latency_paced
+            .then(|| low_latency::timings(&self.device))
+            .flatten()
+    }
+
+    pub fn driver_limits(&mut self, limit: i32) -> bool {
+        let wanted = driver_limit(limit);
+        let limits = std::mem::replace(&mut self.latency_limit, wanted);
+        self.latency_paced && wanted != 0 && limits == wanted
+    }
+
+    pub(super) fn latency_mode(&self) -> LowLatencyMode {
+        if self.low_latency.paced().is_some() && !self.latency_paced {
+            LowLatencyMode::Queue
+        } else {
+            self.low_latency
+        }
+    }
+
     pub fn pace_latency(&mut self) {
         let boost = self.low_latency.paced().filter(|_| {
             self.surface.is_some()
@@ -108,7 +143,7 @@ impl Renderer {
             return;
         }
         self.queue.wait();
-        self.latency_paced = low_latency::sleep(&self.device, boost);
+        self.latency_paced = low_latency::sleep(&self.device, boost, self.latency_limit);
     }
 
     pub(super) fn number_present(&self, input: Option<std::time::Instant>) {
@@ -219,5 +254,11 @@ mod tests {
         assert_eq!(frames_ahead(LowLatencyMode::On, false), 1);
         assert_eq!(frames_ahead(LowLatencyMode::On, true), 2);
         assert_eq!(frames_ahead(LowLatencyMode::Boost, true), 2);
+    }
+
+    #[test]
+    fn the_driver_gets_only_a_real_frame_limit() {
+        assert_eq!([-1, 0, 260, 1000].map(driver_limit), [0; 4]);
+        assert_eq!([10, 144, 259].map(driver_limit), [10, 144, 259]);
     }
 }

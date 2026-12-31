@@ -497,6 +497,29 @@ impl Game<'_> {
             "{} fps{generated} T: {limit}{present} @{refresh}Hz{input}{screen}",
             self.fps.round() as i32,
         ));
+        if self.settings.horizon.latency_hud {
+            self.debug_latency_lines(d);
+        }
+    }
+    fn debug_latency_lines(&self, d: &mut Displayer) {
+        for mode in horizon_client::latency::comparison() {
+            let warp = if mode.frame_warp { " + frame warp" } else { "" };
+            let screen = mode.screen.map_or(String::new(), |s| {
+                format!(", screen {:.1}/{:.1} ms", s.median, s.p99)
+            });
+            d.priority(format!(
+                "latency {}{warp}: input {:.1}/{:.1} ms{screen} (median/p99)",
+                mode.low_latency.name(),
+                mode.input.median,
+                mode.input.p99,
+            ));
+        }
+        if let Some(t) = self.renderer.as_ref().and_then(|r| r.latency_timings()) {
+            d.priority(format!(
+                "driver: input to GPU end {:.1} ms (simulation {:.1}, submit {:.1}, driver {:.1}, queue {:.1}, GPU {:.1})",
+                t.total, t.simulation, t.submit, t.driver, t.queue, t.gpu,
+            ));
+        }
     }
     /// `DebugEntrySimplePerformanceImpactors`.
     pub(super) fn debug_performance_lines(&self, d: &mut Displayer) {

@@ -50,6 +50,9 @@ impl Game<'_> {
         {
             self.look_turn(xo, yo);
         }
+        if let Some(r) = &self.renderer {
+            r.latency_sampled();
+        }
     }
     /// A look from any device, in `Entity.turn` units: the tutorial's "look
     /// around" step hears it and Horizon's zoom slows it, for the mouse and a
@@ -292,6 +295,9 @@ impl Game<'_> {
             let _ = window.set_cursor_position(centre);
         };
         let was_grabbed = self.captured;
+        let suppressed = (capture != was_grabbed)
+            .then(horizon_client::event_thread::suppress_cursor_pos_callbacks)
+            .flatten();
         if self.internal_grab() {
             // Its grab is internal (an agent turns the view with `mouse-move`). A grab the
             // window already held when a scripted run began stays the system's until the
@@ -349,9 +355,18 @@ impl Game<'_> {
             self.capture_mode = None;
         }
         #[cfg(windows)]
-        if was_grabbed != self.captured {
-            let _ = horizon_threads::raw_mouse::take();
+        {
+            if horizon_threads::raw_input_handler::installed() {
+                let hwnd = (self.captured && self.capture_mode.is_some())
+                    .then(|| hwnd(window))
+                    .flatten();
+                horizon_client::event_thread::grab_raw_input(hwnd);
+            }
+            if was_grabbed != self.captured {
+                let _ = horizon_threads::raw_mouse::take();
+            }
         }
+        drop(suppressed);
         // MouseHandler.grabMouse and releaseMouse: the mouse position is
         // the window's centre whenever the pointer's grab state changes, so
         // a screen opened from gameplay starts with the cursor in the middle
@@ -491,7 +506,10 @@ impl Game<'_> {
             capture,
             title_open: self.title.is_some(),
             game_focused: self.focused,
-            window_focused: self.window.as_ref().is_none_or(|window| window.has_focus()),
+            window_focused: self
+                .window
+                .as_ref()
+                .is_none_or(|window| horizon_client::event_thread::has_focus(window)),
             internal_grab: self.internal_grab(),
             unclaimed_window: self.unclaimed_window,
             scripted_run: self.scripted_run(),
@@ -542,7 +560,10 @@ impl Game<'_> {
         // catches up, and the press would then attack.
         self.regrab_on_refocus = false;
         let Some(window) = &self.window else { return };
-        let (id, focused) = (window.id(), window.has_focus());
+        let (id, focused) = (
+            window.id(),
+            horizon_client::event_thread::has_focus(window),
+        );
         if focused != self.focused {
             self.handle_window_event(
                 event_loop,

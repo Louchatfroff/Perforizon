@@ -2,12 +2,11 @@
 //! the game is its own handler: no compositor and no extra check per frame, as without
 //! splitscreen. A platform part may register a factory that wraps the game in a handler of its
 //! own (splitscreen's `Split`); the engine gets the game back when the loop ends.
-use super::Game;
+use super::{Game, LoopApp};
 use std::sync::OnceLock;
-use winit::application::ApplicationHandler;
 
 /// An event-loop handler that owns a `Game` and gives it back when the loop ends.
-pub(crate) trait GameApp<'a>: ApplicationHandler {
+pub(crate) trait GameApp<'a>: LoopApp {
     /// The game it runs for.
     fn game(&mut self) -> &mut Game<'a>;
     fn into_game(self: Box<Self>) -> Game<'a>;

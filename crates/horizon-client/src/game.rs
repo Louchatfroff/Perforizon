@@ -105,7 +105,7 @@ pub(crate) use inventory_add::{inventory_add, place_whole_in_empty};
 mod host;
 mod native_hooks;
 use editor_overlay::EditorOverlay;
-use event_loop::EventLoopCtl;
+use event_loop::{EventLoopCtl, LoopApp};
 use hand::interact_location;
 pub(crate) use hit::Hit;
 use horizon_client::random_source;
@@ -194,10 +194,9 @@ use std::{
     time::{Duration, Instant},
 };
 use winit::{
-    application::ApplicationHandler,
     error::EventLoopError,
     event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    event_loop::{ControlFlow, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
     window::{CursorGrabMode, CustomCursor, Window, WindowId},
 };
@@ -10251,6 +10250,7 @@ impl Game<'_> {
         // Renderer encoding and GPU waiting belong to render, not prepare.
         drop(prepare);
         let debug_passes = self.debug_lists_gpu_passes() || self.slowdown.times_passes();
+        let late_look = self.late_look();
         let mut prepared_draws = std::mem::take(&mut *self.prepared_model_draws.borrow_mut());
         let result = match self.renderer.as_mut() {
             Some(renderer) => {
@@ -10275,6 +10275,7 @@ impl Game<'_> {
                 renderer.stage_particle_quads(&mut self.particle_quads);
                 renderer.set_outline_radius(outline_radius);
                 renderer.set_hand_shading(&self.hand_shading);
+                renderer.set_late_look(late_look);
                 consume(renderer, &frame)
             }
             None => Err("renderer".into()),
@@ -11898,6 +11899,7 @@ impl Game<'_> {
                         let target = self.tick_target_millis();
                         let steps = self.clock.advance(elapsed, target);
                         self.drain_native_world_request()?;
+                        self.apply_shown_look();
                         self.client_tick_steps(steps, Some(event_loop))?;
                     } else {
                         let result = (|| {
@@ -12055,7 +12057,7 @@ impl Game<'_> {
                             .frame(&r.gpu_times, presented_elapsed.filter(|_| !exporting));
                         r.gpu_times.clear();
                     }
-                    if !exporting {
+                    if !exporting && !(rendered && self.driver_limits(framerate_limit.value)) {
                         self.limit_frame(framerate_limit.value);
                     }
                     self.update_pause_state();
@@ -13145,7 +13147,15 @@ const NUMERIC_KEYS: [KeyCode; 11] = [
 /// The window's `HWND`, for the boot screen's GDI paint (`horizon_threads`):
 /// the raw handle read is safe, the paint is not.
 #[cfg(target_os = "windows")]
-fn hwnd(window: &Window) -> Option<isize> {
+fn hwnd(window: &Arc<Window>) -> Option<isize> {
+    let window = window.clone();
+    horizon_client::event_thread::on_main_thread(move || window_hwnd(&window))
+}
+
+
+
+#[cfg(target_os = "windows")]
+fn window_hwnd(window: &Window) -> Option<isize> {
     use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
     match window.window_handle() {
         Ok(raw) => match raw.as_raw() {

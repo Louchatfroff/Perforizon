@@ -862,6 +862,7 @@ impl Game<'_> {
             let scale = super::frame_autotune::world_scale(&s.horizon, &self.dynamic_resolution);
             super::frame_autotune::apply_world_post(r, &s.horizon, scale);
             r.set_low_latency(s.horizon.low_latency);
+            r.set_frame_warp(s.horizon.frame_warp);
             r.set_frame_generation(
                 s.horizon.frame_generation != horizon_client::graphics::FrameGeneration::Off,
             );
@@ -938,7 +939,7 @@ impl Game<'_> {
     /// Fires `window_resize` once when the physical or GUI-scaled dimensions change.
     pub(super) fn notify_window_resize(&mut self) {
         let Some(window) = &self.window else { return };
-        let now = self.resize_state_of(window.inner_size());
+        let now = self.resize_state_of(horizon_client::event_thread::inner_size(window));
         if now.differs_from(&mut self.resize_state) {
             if let Some(position) = self.cursor.physical {
                 // pad_follow_resize needs the old GUI point until the new layout is drawn.
@@ -1017,7 +1018,9 @@ impl Game<'_> {
             iconified: self
                 .window
                 .as_ref()
-                .is_some_and(|w| w.is_minimized().unwrap_or(false)),
+                .is_some_and(|w| {
+                    horizon_client::event_thread::is_minimized(w).unwrap_or(false)
+                }),
             focused: self.focused,
             // Window.isExclusiveFullscreen.
             exclusive_fullscreen: self
@@ -1073,6 +1076,14 @@ impl Game<'_> {
     /// and would never end (and would spin, as `limit_frame` does not pace those runs).
     pub(super) fn skips_render(&self, limit: i32) -> bool {
         limit == 0 && self.options.frames.is_none() && self.options.world_frames.is_none()
+    }
+    pub(super) fn driver_limits(&mut self, limit: i32) -> bool {
+        self.options.frames.is_none()
+            && !self.options.paced_by_split
+            && self
+                .renderer
+                .as_mut()
+                .is_some_and(|r| r.driver_limits(limit))
     }
     /// `Minecraft.runTick`'s frame limiter: `FramerateLimiter.limitDisplayFPS`
     /// below 260 frames per second, sleeping then spin-waiting until the

@@ -35,7 +35,7 @@ impl Renderer {
             .take();
         let surface = match spare {
             Some(surface) => surface,
-            None => self.instance.create_surface(window.clone())?,
+            None => super::device::create_surface(&self.instance, window.clone())?,
         };
         Compositor::new(
             surface,

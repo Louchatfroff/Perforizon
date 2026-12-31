@@ -32,6 +32,7 @@ pub(crate) enum Kind {
     Pack,
     GuiAtlas,
     OcclusionHalfDepth,
+    FrameWarp,
 }
 
 impl Kind {
@@ -69,6 +70,7 @@ impl Kind {
                 "mesh shader occlusion tests its boxes at full resolution until Half-Resolution \
                  Occlusion is set again"
             }
+            Kind::FrameWarp => "Frame Warp is off until the window's size changes",
         }
     }
 }

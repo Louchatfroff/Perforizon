@@ -46,6 +46,25 @@ Copyright (c) 2026 levzzz, under the MIT license
 [e8a9ebee34ec](https://github.com/decce6/Ixeris/tree/e8a9ebee34ec5c9c420e070e888b5d500d744833),
 copyright decce, under the LGPL-3.0-only license (`LICENSES/LGPL-3.0.txt`).
 
+These files are translated from the same project, commit and license:
+
+- `crates/horizon-threads/src/raw_input_handler.rs`, from `RawInputHandlerGlfwWin32.java`,
+  `RawInputDevice.java` and `KeyboardStateHelper.java`.
+- `crates/horizon-client-input/src/event_thread.rs`, from `MainThreadDispatcher.java`,
+  `RenderThreadDispatcher.java`, `RenderThreadStarter.java`, `MainMixin.java`,
+  `MouseHandlerMixin.java`, `GlfwWindowCache.java`, `GlfwGlobalCache.java`,
+  `WindowMinimizedStateWorkaround.java` and `IxerisConfig.java`.
+
+## Async Logger
+
+`crates/horizon-client-render/src/logging/async_logger.rs` is translated from `AsyncFilter.java`,
+`AsyncLogger.java`, `AsyncLoggerConfig.java`, `FilterImpl.java`, `FilteringInfo.java`,
+`LoggerConfigurator.java`, `FilteringPrintStream.java` and `ConfigLoader.java` of
+[Async Logger](https://github.com/decce6/asynclogger), at commit
+[6f676268f51d](https://github.com/decce6/asynclogger/tree/6f676268f51d826981c146a0aaf4f236979bd9f8),
+copyright decce, under the LGPL-3.0-only license (`LICENSES/LGPL-3.0.txt`). It contains no code of
+log4j or LMAX Disruptor.
+
 ## Code removed for its license
 
 Horizon once shipped three pieces of code under MIT that came from projects whose licenses don't allow that. All

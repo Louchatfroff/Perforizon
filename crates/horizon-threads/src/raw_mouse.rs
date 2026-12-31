@@ -14,14 +14,15 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_INPUT,
 };
 
-const HEADER: u32 = size_of::<RAWINPUTHEADER>() as u32;
+pub(crate) const HEADER: u32 = size_of::<RAWINPUTHEADER>() as u32;
 const REPORT: u32 = size_of::<RAWINPUT>() as u32;
-const SMALLEST: usize = 32;
-const LARGEST: usize = 1024;
-const FAILED: u32 = u32::MAX;
+pub(crate) const SMALLEST: usize = 32;
+pub(crate) const LARGEST: usize = 1024;
+pub(crate) const FAILED: u32 = u32::MAX;
 
 thread_local! {
     static MOTION: RefCell<Motion> = const { RefCell::new(Motion::new()) };
+    static REPORTS: RefCell<Vec<RAWINPUT>> = const { RefCell::new(Vec::new()) };
 }
 
 #[derive(Clone, Copy)]
@@ -90,7 +91,7 @@ impl Motion {
     }
 }
 
-fn read(message: &MSG) -> Option<RAWINPUT> {
+pub(crate) fn read(message: &MSG) -> Option<RAWINPUT> {
     let mut report = RAWINPUT::default();
     let mut size = REPORT;
     let read = unsafe {
@@ -103,6 +104,27 @@ fn read(message: &MSG) -> Option<RAWINPUT> {
         )
     };
     (read != FAILED && read != 0).then_some(report)
+}
+
+pub(crate) fn process_raw_input_buffer(
+    reports: &[RAWINPUT],
+    count: u32,
+    mut process_mouse: impl FnMut(&RAWMOUSE),
+) {
+    let bytes = size_of_val(reports);
+    let start = reports.as_ptr().cast::<u8>();
+    let mut offset = 0;
+    for _ in 0..count {
+        if offset + size_of::<RAWINPUTHEADER>() > bytes {
+            break;
+        }
+        let report = unsafe { start.add(offset) }.cast::<RAWINPUT>();
+        let header = unsafe { ptr::read(ptr::addr_of!((*report).header)) };
+        if header.dwType == RIM_TYPEMOUSE && offset + size_of::<RAWINPUT>() <= bytes {
+            process_mouse(&unsafe { ptr::read(ptr::addr_of!((*report).data.mouse)) });
+        }
+        offset += (header.dwSize as usize).next_multiple_of(align_of::<RAWINPUT>());
+    }
 }
 
 fn drain(reports: &mut Vec<RAWINPUT>, motion: &mut Motion) {
@@ -120,19 +142,7 @@ fn drain(reports: &mut Vec<RAWINPUT>, motion: &mut Motion) {
         if count == 0 {
             return;
         }
-        let start = reports.as_ptr().cast::<u8>();
-        let mut offset = 0;
-        for _ in 0..count {
-            if offset + size_of::<RAWINPUTHEADER>() > bytes {
-                break;
-            }
-            let report = unsafe { start.add(offset) }.cast::<RAWINPUT>();
-            let header = unsafe { ptr::read(ptr::addr_of!((*report).header)) };
-            if header.dwType == RIM_TYPEMOUSE && offset + size_of::<RAWINPUT>() <= bytes {
-                motion.mouse(&unsafe { ptr::read(ptr::addr_of!((*report).data.mouse)) });
-            }
-            offset += (header.dwSize as usize).next_multiple_of(align_of::<RAWINPUT>());
-        }
+        process_raw_input_buffer(reports, count, |mouse| motion.mouse(mouse));
         if count as usize >= reports.len() && reports.len() < LARGEST {
             reports.resize(reports.len() * 2, RAWINPUT::default());
         }
@@ -167,8 +177,28 @@ pub fn hook() -> impl FnMut(*const c_void) -> bool + 'static {
     }
 }
 
+pub fn peek() -> (f64, f64) {
+    if !crate::raw_input_handler::read_now() {
+        REPORTS.with_borrow_mut(|reports| {
+            if reports.is_empty() {
+                reports.resize(SMALLEST, RAWINPUT::default());
+            }
+            MOTION.with_borrow_mut(|motion| drain(reports, motion));
+        });
+    }
+    MOTION.with_borrow(|motion| (motion.sum.0 as f64, motion.sum.1 as f64))
+}
+
 pub fn take() -> Option<(f64, f64)> {
     MOTION.with_borrow_mut(Motion::take)
+}
+
+pub(crate) fn process_cursor(mouse: &RAWMOUSE) {
+    MOTION.with_borrow_mut(|motion| motion.mouse(mouse));
+}
+
+pub(crate) fn forget() {
+    MOTION.with_borrow_mut(|motion| *motion = Motion::new());
 }
 
 #[cfg(test)]
