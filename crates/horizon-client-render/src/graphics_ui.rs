@@ -6,6 +6,7 @@
 //! and what they do live here.
 use crate::{
     gfx::EffectiveOutput,
+    gnetum::config as gnetum,
     graphics::{
         EntityCullingMode, FarDetail, FrameGeneration, GpuCullingMode, GraphicsApi, HdrLook,
         HdrMode, HdrSetup as Setup, LOD_DISK_CACHE_STEPS, LeafCullingMode, Overlay, Pacing,
@@ -124,6 +125,17 @@ pub enum H {
     OpaqueIce,
     GreedyMeshing,
     GreedyWater,
+    Gnetum,
+    GnetumNumberOfPasses,
+    GnetumMaxFps,
+    GnetumScreenMaxFps,
+    GnetumAutoDisable,
+    GnetumShowHudFps,
+    GnetumDownscale,
+    GnetumFastFboBlit,
+    GnetumElement(u8),
+    Tekst,
+    TekstStringQuads,
     AggressiveGreedy,
     MergeOrientedBlocks,
     MergeCtmBlocks,
@@ -678,6 +690,61 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         ),
                     ],
                 ),
+                (
+                    "HUD and Text",
+                    vec![
+                        h(
+                            H::Gnetum,
+                            Saves,
+                            "Draws the HUD over several frames and shows its last picture between.",
+                        ),
+                        h(
+                            H::GnetumNumberOfPasses,
+                            Saves,
+                            "How many frames share one HUD update. More: less work, older picture.",
+                        ),
+                        h(
+                            H::GnetumMaxFps,
+                            Saves,
+                            "The most HUD updates in one second.",
+                        ),
+                        h(
+                            H::GnetumScreenMaxFps,
+                            Saves,
+                            "The most HUD updates in one second while a menu is open.",
+                        ),
+                        h(
+                            H::GnetumAutoDisable,
+                            None,
+                            "Measures the HUD's time and stops HUD Caching where it does not help.",
+                        ),
+                        h(
+                            H::GnetumShowHudFps,
+                            None,
+                            "Adds a line to F3 with the HUD updates in one second.",
+                        ),
+                        h(
+                            H::GnetumDownscale,
+                            Saves,
+                            "Keeps the HUD's picture at GUI size. Some items and text are less sharp.",
+                        ),
+                        h(
+                            H::GnetumFastFboBlit,
+                            Saves,
+                            "Skips the empty pixels when the HUD's picture goes on the frame.",
+                        ),
+                        h(
+                            H::Tekst,
+                            Saves,
+                            "Keeps the layout and the geometry of text that does not change.",
+                        ),
+                        h(
+                            H::TekstStringQuads,
+                            Saves,
+                            "Draws text that stays the same for 2 seconds as one picture.",
+                        ),
+                    ],
+                ),
             ],
         ),
         (
@@ -780,6 +847,18 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             "Reuses statue geometry until its block state changes.",
                         ),
                     ],
+                ),
+                (
+                    "HUD Caching Elements",
+                    (0..gnetum::ELEMENTS.len() as u8)
+                        .map(|element| {
+                            h(
+                                H::GnetumElement(element),
+                                None,
+                                "Auto: kept unless its look depends on what is behind it. Off: drawn on every frame.",
+                            )
+                        })
+                        .collect(),
                 ),
             ],
         ),
@@ -1093,6 +1172,14 @@ impl H {
             }),
             H::HdrBlackLevel => Some(g.hdr_black_level as f32 / 100.0),
             H::HdrColorBoost => Some(g.hdr_color_boost as f32 / 100.0),
+            H::GnetumNumberOfPasses => Some(
+                (g.gnetum.number_of_passes - gnetum::MIN_PASSES) as f32
+                    / (gnetum::MAX_PASSES - gnetum::MIN_PASSES) as f32,
+            ),
+            H::GnetumMaxFps => Some(g.gnetum.max_fps as f32 / gnetum::UNLIMITED_FPS as f32),
+            H::GnetumScreenMaxFps => {
+                Some(g.gnetum.screen_max_fps as f32 / gnetum::SCREEN_UNLIMITED_FPS as f32)
+            }
             _ => None,
         }
     }
@@ -1114,6 +1201,9 @@ impl H {
             H::HdrBlackLevel => Some(100),
             // 0..100% by 5.
             H::HdrColorBoost => Some(20),
+            H::GnetumNumberOfPasses => Some(gnetum::MAX_PASSES - gnetum::MIN_PASSES),
+            H::GnetumMaxFps => Some(gnetum::UNLIMITED_FPS / 5),
+            H::GnetumScreenMaxFps => Some(gnetum::SCREEN_UNLIMITED_FPS / 5),
             _ => None,
         }
     }
@@ -1169,6 +1259,33 @@ impl H {
             H::OpaqueIce => labelled("Opaque Ice", on_off(g.opaque_ice)),
             H::GreedyMeshing => labelled("Greedy Meshing", on_off(g.greedy_meshing)),
             H::GreedyWater => labelled("Greedy Water", on_off(g.greedy_water)),
+            H::Gnetum => labelled("HUD Caching (Gnetum)", on_off(g.gnetum.enabled)),
+            H::GnetumNumberOfPasses => labelled("HUD Passes", g.gnetum.number_of_passes),
+            H::GnetumMaxFps => match g.gnetum.max_fps {
+                gnetum::UNLIMITED_FPS => labelled("HUD Framerate Limit", "Unlimited"),
+                n => labelled("HUD Framerate Limit", lang::tr("%s per second", &[&n])),
+            },
+            H::GnetumScreenMaxFps => match g.gnetum.screen_max_fps {
+                gnetum::SCREEN_UNLIMITED_FPS => {
+                    labelled("HUD Framerate Limit in Menus", "Unlimited")
+                }
+                n => labelled(
+                    "HUD Framerate Limit in Menus",
+                    lang::tr("%s per second", &[&n]),
+                ),
+            },
+            H::GnetumAutoDisable => {
+                labelled("Turn Off HUD Caching If Slower", on_off(g.gnetum.auto_disable))
+            }
+            H::GnetumShowHudFps => labelled("HUD FPS in F3", on_off(g.gnetum.show_hud_fps)),
+            H::GnetumDownscale => labelled("Low Resolution HUD", on_off(g.gnetum.downscale)),
+            H::GnetumFastFboBlit => labelled("Skip Empty HUD Pixels", on_off(g.gnetum.fast_fbo_blit)),
+            H::GnetumElement(element) => labelled(
+                gnetum::ELEMENT_LABELS[usize::from(element)],
+                g.gnetum.map[usize::from(element)].label(),
+            ),
+            H::Tekst => labelled("Text Caching (Tekst)", on_off(g.tekst)),
+            H::TekstStringQuads => labelled("Text as One Picture", on_off(g.tekst_string_quads)),
             H::AggressiveGreedy => {
                 labelled("Aggressive Merging", on_off(g.aggressive_greedy))
             }
@@ -1361,6 +1478,18 @@ impl H {
             }
             H::HdrBlackLevel => g.hdr_black_level = (v * 100.0).round() as u32,
             H::HdrColorBoost => g.hdr_color_boost = (v * 20.0).round() as u32 * 5,
+            H::GnetumNumberOfPasses => {
+                let steps = (gnetum::MAX_PASSES - gnetum::MIN_PASSES) as f32;
+                g.gnetum.number_of_passes = gnetum::MIN_PASSES + (v * steps).round() as u32
+            }
+            H::GnetumMaxFps => {
+                let steps = (gnetum::UNLIMITED_FPS / 5) as f32;
+                g.gnetum.max_fps = ((v * steps).round() as u32 * 5).max(1)
+            }
+            H::GnetumScreenMaxFps => {
+                let steps = (gnetum::SCREEN_UNLIMITED_FPS / 5) as f32;
+                g.gnetum.screen_max_fps = ((v * steps).round() as u32 * 5).max(1)
+            }
             _ => {}
         }
     }
@@ -1401,6 +1530,17 @@ impl H {
             H::OpaqueIce => g.opaque_ice = !g.opaque_ice,
             H::GreedyMeshing => g.greedy_meshing = !g.greedy_meshing,
             H::GreedyWater => g.greedy_water = !g.greedy_water,
+            H::Gnetum => g.gnetum.enabled = !g.gnetum.enabled,
+            H::GnetumAutoDisable => g.gnetum.auto_disable = !g.gnetum.auto_disable,
+            H::GnetumShowHudFps => g.gnetum.show_hud_fps = !g.gnetum.show_hud_fps,
+            H::GnetumDownscale => g.gnetum.downscale = !g.gnetum.downscale,
+            H::GnetumFastFboBlit => g.gnetum.fast_fbo_blit = !g.gnetum.fast_fbo_blit,
+            H::GnetumElement(element) => {
+                let value = &mut g.gnetum.map[usize::from(element)];
+                *value = step(&gnetum::AnyBooleanValue::ALL, *value, back);
+            }
+            H::Tekst => g.tekst = !g.tekst,
+            H::TekstStringQuads => g.tekst_string_quads = !g.tekst_string_quads,
             H::AggressiveGreedy => g.aggressive_greedy = !g.aggressive_greedy,
             H::MergeOrientedBlocks => g.merge_oriented_blocks = !g.merge_oriented_blocks,
             H::MergeCtmBlocks => g.merge_ctm_blocks = !g.merge_ctm_blocks,
@@ -1555,6 +1695,17 @@ fn graphics_key_item(key: &str) -> Option<H> {
         "opaqueIce" => H::OpaqueIce,
         "greedyMeshing" => H::GreedyMeshing,
         "greedyWater" => H::GreedyWater,
+        "gnetum" => H::Gnetum,
+        "gnetumAutoDisable" => H::GnetumAutoDisable,
+        "gnetumShowHudFps" => H::GnetumShowHudFps,
+        "gnetumDownscale" => H::GnetumDownscale,
+        "gnetumFastFboBlit" => H::GnetumFastFboBlit,
+        "gnetumNumberOfPasses" => H::GnetumNumberOfPasses,
+        "gnetumMaxFps" => H::GnetumMaxFps,
+        "gnetumScreenMaxFps" => H::GnetumScreenMaxFps,
+        "gnetumElements" => H::GnetumElement(0),
+        "tekst" => H::Tekst,
+        "tekstStringQuads" => H::TekstStringQuads,
         "aggressiveGreedy" => H::AggressiveGreedy,
         "mergeOrientedBlocks" => H::MergeOrientedBlocks,
         "mergeCtmBlocks" => H::MergeCtmBlocks,
@@ -1716,6 +1867,19 @@ impl Item {
                 Some("Requires Dynamic Lights: Off.")
             }
             Item::Horizon(
+                H::GnetumNumberOfPasses
+                | H::GnetumMaxFps
+                | H::GnetumScreenMaxFps
+                | H::GnetumAutoDisable
+                | H::GnetumShowHudFps
+                | H::GnetumDownscale
+                | H::GnetumFastFboBlit
+                | H::GnetumElement(_),
+            ) if !s.horizon.gnetum.enabled => Some("Requires HUD Caching: On."),
+            Item::Horizon(H::TekstStringQuads) if !s.horizon.tekst => {
+                Some("Requires Text Caching: On.")
+            }
+            Item::Horizon(
                 H::AggressiveGreedy
                 | H::MergeOrientedBlocks
                 | H::MergeCtmBlocks
@@ -1830,6 +1994,13 @@ impl Item {
             Item::Horizon(H::OpaqueIce) => g.opaque_ice,
             Item::Horizon(H::GreedyMeshing) => g.greedy_meshing,
             Item::Horizon(H::GreedyWater) => g.greedy_water,
+            Item::Horizon(H::Gnetum) => g.gnetum.enabled,
+            Item::Horizon(H::GnetumAutoDisable) => g.gnetum.auto_disable,
+            Item::Horizon(H::GnetumShowHudFps) => g.gnetum.show_hud_fps,
+            Item::Horizon(H::GnetumDownscale) => g.gnetum.downscale,
+            Item::Horizon(H::GnetumFastFboBlit) => g.gnetum.fast_fbo_blit,
+            Item::Horizon(H::Tekst) => g.tekst,
+            Item::Horizon(H::TekstStringQuads) => g.tekst_string_quads,
             Item::Horizon(H::AggressiveGreedy) => g.aggressive_greedy,
             Item::Horizon(H::MergeOrientedBlocks) => g.merge_oriented_blocks,
             Item::Horizon(H::MergeCtmBlocks) => g.merge_ctm_blocks,
@@ -1938,6 +2109,17 @@ impl Item {
                         | H::FrameGeneration
                         | H::BatteryMode
                         | H::ShadowCache
+                        | H::Gnetum
+                        | H::GnetumNumberOfPasses
+                        | H::GnetumMaxFps
+                        | H::GnetumScreenMaxFps
+                        | H::GnetumAutoDisable
+                        | H::GnetumShowHudFps
+                        | H::GnetumDownscale
+                        | H::GnetumFastFboBlit
+                        | H::GnetumElement(_)
+                        | H::Tekst
+                        | H::TekstStringQuads
                         | H::RayTracing
                         | H::GraphicsApi
                         | H::TerrainPipeline

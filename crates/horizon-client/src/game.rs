@@ -1598,6 +1598,7 @@ struct Game<'a> {
     hud_batch: HudBatch,
     /// When `hud_batch` was built, and whether this frame may reuse it (game/interface/hud_throttle.rs).
     hud_throttle: hud_throttle::HudThrottle,
+    gnetum: horizon_client::gnetum::Gnetum,
     /// The hotbar's items as the last HUD build drew them (game/interface/hotbar_memo.rs).
     hotbar_items: hotbar_memo::HotbarItems,
     /// Reusable per-frame HUD layout draw list shared across crosshair/hotbar/health/xp passes.
@@ -9048,6 +9049,7 @@ impl Game<'_> {
         }
         // Before any text of this frame: a full glyph region starts over.
         self.gui.atlas.font.begin_frame();
+        self.next_text_frame();
         if self.clock.still() {
             // Obfuscated text picks the same glyphs in a frame of the same world tick.
             self.gui.atlas.font.reseed(self.visual_ticks() as i64);
@@ -10286,6 +10288,7 @@ impl Game<'_> {
         // A frame the surface refused (occluded, lost, timed out) is `Ok(false)`.
         self.frame_drawn = matches!(result, Ok(true));
         self.hud_throttle.frame_ended(self.frame_drawn);
+        self.gnetum.frame_ended(self.frame_drawn);
         if self.frame_drawn
             && matches!(
                 self.loading_overlay_preview.get(),
@@ -10333,7 +10336,9 @@ impl Game<'_> {
         // A reload overlay draws this frame only, so neither reuse nor cache its batch.
         let transient_overlay = reload.is_some() || self.reload_overlay_draw.is_some();
         // Past a few hundred fps the HUD is the same batch frame after frame.
-        if !transient_overlay && self.reuse_hud(&mut hud, size) {
+        let gnetum = self.prepare_gnetum(size, transient_overlay);
+        if !transient_overlay && !gnetum && self.reuse_hud(&mut hud, size) {
+            self.gnetum.hud_reused(&mut hud);
             return hud;
         }
         self.screen_state.build.clear_drawn_widgets();
@@ -10353,7 +10358,8 @@ impl Game<'_> {
         if let Some((frame, style, logo)) = reload {
             frame.draw(&mut hud, &self.gui.atlas, &style, &logo);
         }
-        self.hud_built(&hud, size, !transient_overlay);
+        self.gnetum.hud_built();
+        self.hud_built(&hud, size, !transient_overlay && !gnetum);
         hud
     }
 
@@ -10392,6 +10398,7 @@ impl Game<'_> {
         let result = consume(renderer, &frame);
         self.frame_drawn = matches!(result, Ok(true));
         self.hud_throttle.frame_ended(self.frame_drawn);
+        self.gnetum.frame_ended(self.frame_drawn);
         drop(frame);
         self.hud_batch = hud;
         result
@@ -12517,6 +12524,7 @@ impl<'a> Game<'a> {
             health_hud: hud_layout::HealthHud::default(),
             hud_batch: HudBatch::scratch([1, 1]),
             hud_throttle: Default::default(),
+            gnetum: Default::default(),
             hotbar_items: Default::default(),
             hud_draws: Vec::new(),
             hud_glyph_scratch: HudGlyphScratch::new(),

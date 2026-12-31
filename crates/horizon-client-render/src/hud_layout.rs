@@ -1402,6 +1402,7 @@ fn paint_translated_with_scratch(
             }
         }
         if pose != IDENTITY {
+            batch.pose_since(start);
             for v in &mut batch.vertices[start..] {
                 let [x, y] = v.pos;
                 v.pos = [

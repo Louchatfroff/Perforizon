@@ -442,6 +442,7 @@ pub fn text_scaled(
 ) {
     let start = batch.vertices.len();
     batch.text_styled(atlas, text, 0.0, 0.0, color, true);
+    batch.pose_since(start);
     for v in &mut batch.vertices[start..] {
         v.pos = [x + v.pos[0] * scale, y + v.pos[1] * scale];
     }

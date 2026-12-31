@@ -500,6 +500,9 @@ impl Game<'_> {
         if self.settings.horizon.latency_hud {
             self.debug_latency_lines(d);
         }
+        if let Some(hud) = self.gnetum.fps_string() {
+            d.priority(hud);
+        }
     }
     fn debug_latency_lines(&self, d: &mut Displayer) {
         for mode in horizon_client::latency::comparison() {

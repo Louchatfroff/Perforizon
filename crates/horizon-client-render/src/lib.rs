@@ -59,6 +59,7 @@ pub mod font;
 pub mod fusion;
 pub mod gfx;
 pub mod ghost_blocks;
+pub mod gnetum;
 pub mod graphics;
 pub mod graphics_style;
 pub mod graphics_ui;

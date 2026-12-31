@@ -163,6 +163,7 @@ fn fade_vertices_since(batch: &mut HudBatch, from: usize, alpha: f32) {
     if alpha >= 1.0 {
         return;
     }
+    batch.recolour_since(from);
     for vertex in &mut batch.vertices[from..] {
         let a = (f32::from((vertex.color >> 24) as u8) * alpha).round() as u32;
         vertex.color = vertex.color & 0x00FF_FFFF | a << 24;

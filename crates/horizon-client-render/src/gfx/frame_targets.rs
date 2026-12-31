@@ -33,6 +33,7 @@ pub(crate) enum Kind {
     GuiAtlas,
     OcclusionHalfDepth,
     FrameWarp,
+    GnetumFramebuffers,
 }
 
 impl Kind {
@@ -71,6 +72,7 @@ impl Kind {
                  Occlusion is set again"
             }
             Kind::FrameWarp => "Frame Warp is off until the window's size changes",
+            Kind::GnetumFramebuffers => "the HUD is drawn whole on every frame",
         }
     }
 }

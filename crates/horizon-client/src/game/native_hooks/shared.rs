@@ -2999,7 +2999,22 @@ impl Game<'_> {
         let mut canceled = false;
         self.native_gui_layer_pre(layer, batch, &mut canceled);
         let start = batch.vertices.len();
-        let drawn = (!canceled).then(|| draw(self, batch));
+        let drawn = if canceled {
+            None
+        } else {
+            match horizon_client::gnetum::config::element_index(layer)
+                .filter(|_| self.gnetum.active())
+            {
+                Some(element) => {
+                    let drawn = self.gnetum_element(element, batch, draw);
+                    if drawn.is_none() {
+                        self.hud_layers_drawn.keep(layer);
+                    }
+                    drawn
+                }
+                None => Some(draw(self, batch)),
+            }
+        };
         let vertices = batch.vertices.get(start..).unwrap_or_default();
         self.hud_layers_drawn.record(layer, vertices);
         let order = horizon_client::gui_layers::order();

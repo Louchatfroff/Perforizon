@@ -403,7 +403,8 @@ impl DrawContext for GameDrawContext<'_, '_> {
         true
     }
     fn game_time_delta_ticks(&self) -> f32 {
-        self.game.clock.game_time_delta_ticks()
+        (self.game.gnetum.game_time_delta_ticks())
+            .unwrap_or_else(|| self.game.clock.game_time_delta_ticks())
     }
     fn hotbar_origin(&self) -> Option<[f32; 2]> {
         self.surface.stock_hotbar_origin

@@ -2,6 +2,7 @@
 //! world's HUD and the screen over it, laid out into one `HudBatch`.
 use super::subtitles::{Subtitles, in_game_ui, subtitles};
 use super::{Game, GuiMetrics, Screen};
+use horizon_client::gnetum::config::{MESSAGE, WIDGETS};
 use horizon_client::{
     hud::{HudAtlas, HudBatch},
     hud_layout, hud_overlays,
@@ -80,7 +81,9 @@ impl Game<'_> {
         self.draw_mod_toasts(batch);
         // Gui.extractRenderState: the debug overlay comes after the screen
         // and the toasts, so it is over everything, menus included.
-        self.draw_debug_overlay(batch, size);
+        if !std::mem::take(&mut self.gnetum.debug_overlay_drawn) {
+            self.draw_debug_overlay(batch, size);
+        }
         self.frame_graph
             .draw(self.settings.horizon.overlay, batch, &self.gui.atlas);
         self.draw_pad_over_hud(batch);
@@ -324,6 +327,7 @@ impl Game<'_> {
         );
         // The mods' layers (`register_gui_layers`) draw among vanilla's while the HUD shows.
         self.begin_hud_layers(show_hud);
+        self.gnetum.begin_hud(!show_hud);
         self.ui.room = self.hud_room(w, h, show_hud);
         let mut guide_from = 0;
         let mut draws = std::mem::take(&mut self.hud_draws);
@@ -435,7 +439,7 @@ impl Game<'_> {
             self.gui_layer("minecraft:boss_overlay", batch, |g, batch| {
                 g.draw_boss_bars(batch);
             });
-            self.draw_extras(batch);
+            self.gnetum_element(WIDGETS, batch, |g, batch| g.draw_extras(batch));
         }
         if show_hud {
             // Hud.nextContextualInfoState and the status-row layout inputs are collected once,
@@ -632,21 +636,24 @@ impl Game<'_> {
                 g.draw_subtitles(batch);
             });
         }
-        let atlas = &self.gui.atlas;
         if show_hud
-            && let Some((text, at)) = &self.message
+            && let Some((_, at)) = &self.message
             && at.elapsed() < Duration::from_secs(3)
         {
-            let tw = HudBatch::text_width(atlas, text);
-            batch.text_with_scratch(
-                atlas,
-                text,
-                (w - tw) / 2.0,
-                h - 59.0,
-                u32::MAX,
-                true,
-                &mut glyph_scratch,
-            );
+            self.gnetum_element(MESSAGE, batch, |g, batch| {
+                let atlas = &g.gui.atlas;
+                let text = g.message.as_ref().map_or("", |(text, _)| text);
+                let tw = HudBatch::text_width(atlas, text);
+                batch.text_with_scratch(
+                    atlas,
+                    text,
+                    (w - tw) / 2.0,
+                    h - 59.0,
+                    u32::MAX,
+                    true,
+                    &mut glyph_scratch,
+                );
+            });
         }
         // The chat screen draws the focused chat itself; F1 hides the rest.
         let mut tab_list_drawn = false;
@@ -682,6 +689,7 @@ impl Game<'_> {
         if !focused_chat {
             self.end_hud_layers(batch);
         }
+        self.finish_gnetum(batch, size);
         // Screen.extractBlurredBackground blurs the world and HUD, while the
         // screen's background, widgets, toasts and debug overlay stay sharp.
         batch.blur_at = batch.vertices.len() as u32;

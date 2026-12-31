@@ -451,6 +451,7 @@ impl Title {
                     };
                     let scale = (1.8 - beat * 0.1) * 100.0 / (tw + 32.0);
                     let (sin, cos) = (-20.0f32).to_radians().sin_cos();
+                    batch.pose_since(start);
                     for v in &mut batch.vertices[start..] {
                         let [x, y] = v.pos;
                         v.pos = [

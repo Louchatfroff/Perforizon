@@ -1157,6 +1157,9 @@ pub struct Graphics {
     pub raw_input_handler: RawInputHandlerMode,
     pub event_thread: bool,
     pub async_logger: bool,
+    pub gnetum: crate::gnetum::config::GnetumConfig,
+    pub tekst: bool,
+    pub tekst_string_quads: bool,
     pub overlay: Overlay,
     /// World resolution as a percentage of the window's (50..=200).
     pub resolution_scale: u32,
@@ -1262,6 +1265,9 @@ impl Default for Graphics {
             raw_input_handler: RawInputHandlerMode::Off,
             event_thread: false,
             async_logger: false,
+            gnetum: Default::default(),
+            tekst: false,
+            tekst_string_quads: true,
             entity_culling: EntityCullingMode::Off,
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
@@ -1483,6 +1489,11 @@ impl Graphics {
                 "rawInputHandler" => g.raw_input_handler = RawInputHandlerMode::parse(value),
                 "eventThread" => g.event_thread = flag(g.event_thread),
                 "asyncLogger" => g.async_logger = flag(g.async_logger),
+                "tekst" => g.tekst = flag(g.tekst),
+                "tekstStringQuads" => g.tekst_string_quads = flag(g.tekst_string_quads),
+                key if key.starts_with("gnetum") => {
+                    g.gnetum.parse_key(key, value);
+                }
                 "ditherCutoutMips" => g.dither_cutout_mips = flag(g.dither_cutout_mips),
                 "simpleDistantChunks" => {
                     let chunks = number(g.simple_distant_chunks);
@@ -1718,6 +1729,9 @@ impl Graphics {
             bool_text(self.mesh_half_res_occlusion)
         );
         text += &format!("meshSingleUpload:{}\n", bool_text(self.mesh_single_upload));
+        text += &self.gnetum.serialize();
+        text += &format!("tekst:{}\n", bool_text(self.tekst));
+        text += &format!("tekstStringQuads:{}\n", bool_text(self.tekst_string_quads));
         text
     }
 
@@ -2091,6 +2105,13 @@ mod tests {
             raw_input_handler: RawInputHandlerMode::Unoptimized,
             event_thread: true,
             async_logger: true,
+            gnetum: crate::gnetum::config::GnetumConfig {
+                enabled: true,
+                max_fps: 90,
+                ..Default::default()
+            },
+            tekst: true,
+            tekst_string_quads: false,
             entity_culling: EntityCullingMode::Synchronous,
             entity_culling_precheck: 128,
             particle_culling: ParticleCullingMode::Asynchronous,
