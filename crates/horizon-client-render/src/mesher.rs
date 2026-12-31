@@ -9,6 +9,7 @@ pub use block_layers::BlockLayerTable;
 pub use mod_api::client::mesher::TintSource;
 mod fluid;
 pub mod fluid_records;
+pub mod greedy;
 #[cfg(test)]
 mod greedy_area_tests;
 mod leaf_culling;
@@ -57,7 +58,7 @@ pub use mod_tint::{
 pub(crate) use sides::sort_tinted;
 pub use sides::{Part, Sides, group_parts};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static GREEDY_MESHING: AtomicBool = AtomicBool::new(false);
 
@@ -865,9 +866,9 @@ impl SectionMesh {
     /// leave out those facing away from the eye (`sides`).
     /// Then lays them out compactly (`packed`) while the renderer reads that.
     pub fn sort_solid(&mut self) {
-        self.solid_greedy.clear();
+        let merged = !self.solid_greedy.is_empty();
         crate::gfx::meshelium::encode_section(self, self.merge || greedy_meshing());
-        if (self.merge || greedy_meshing()) && packed::packing() && packed::greedy_decodable() {
+        if !merged && self.merge && packed::packing() && packed::greedy_decodable() {
             self.greedy_merge_solid_inner(narrow::narrowing());
         }
         let quads = self.solid.len() / 4;
@@ -889,7 +890,7 @@ impl SectionMesh {
         self.packed_far = false;
         self.narrow = false;
         self.narrow_sourced = false;
-        if packed::packing() && quads > 0 && self.solid_tints.len() == quads {
+        if (packed::packing() || merged) && quads > 0 && self.solid_tints.len() == quads {
             packed::layout_into_with_greedy(
                 &self.solid,
                 &self.solid_tints,
@@ -1892,6 +1893,7 @@ pub struct MeshFacts {
 }
 pub struct MeshTables {
     info: InfoTable,
+    generation: u64,
     /// `Info::solid` by state, packed apart: the opacity mask of a section
     /// reads 8,000 states, and a few bytes each stay in cache where `Info`
     /// does not.
@@ -2215,7 +2217,9 @@ impl MeshTables {
                 cover,
             });
         }
+        static GENERATION: AtomicU64 = AtomicU64::new(1);
         let mut tables = Self {
+            generation: GENERATION.fetch_add(1, Ordering::Relaxed),
             solid: info.iter().map(|i| i.solid).collect(),
             full_faces: info
                 .iter()
@@ -2765,6 +2769,9 @@ pub struct MeshScratch {
     /// is `isSolidRender` (`MeshTables::solid`).
     solid_rows: Vec<u32>,
     tints: TintScratch,
+    greedy: Option<Box<greedy::GreedyWorkState>>,
+    #[cfg(test)]
+    force_greedy: bool,
     pub(crate) better_grass_mode: horizon_optifine::better_grass::Mode,
     /// Leave out small plants, for a distant section.
     pub drop_small_plants: bool,
@@ -3839,6 +3846,17 @@ impl Mesher<'_> {
             let mode = rules.resolve(scratch.better_grass_mode);
             (mode != horizon_optifine::better_grass::Mode::Off).then_some((rules, mode))
         });
+        let greedy_wanted = greedy_meshing() && packed::packing() && packed::greedy_decodable();
+        #[cfg(test)]
+        let greedy_wanted = greedy_wanted || scratch.force_greedy;
+        let mut greedy = (greedy_wanted
+            && !one_variant
+            && !self.shader_pack
+            && !self.separate_ao)
+        .then(|| scratch.greedy.get_or_insert_default());
+        if let Some(greedy) = &mut greedy {
+            greedy.begin(self, better_grass.is_some());
+        }
         let cull_flags = catalog.cull_flags();
         let mut model_slots: smallvec::SmallVec<[u32; 8]> = smallvec::SmallVec::new();
         for y in 0..16 {
@@ -3942,6 +3960,11 @@ impl Mesher<'_> {
                     }
                     if !state.model
                         || drop_small_plants && state_flags[id as usize].is_small_plant()
+                    {
+                        continue;
+                    }
+                    if let Some(greedy) = &mut greedy
+                        && greedy.take_eligible(self, [x, y, z], id)
                     {
                         continue;
                     }
@@ -4169,6 +4192,9 @@ impl Mesher<'_> {
                     }
                 }
             }
+        }
+        if let Some(greedy) = &mut greedy {
+            greedy.emit_greedy_quads(self, pad, &mut tints, &mut out);
         }
         if !self.tables.section_geometry.is_empty() {
             mod_geometry::add(self, &mut tints, &mut out);

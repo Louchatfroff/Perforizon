@@ -55,6 +55,7 @@ pub(super) fn tables(overlay: bool) -> MeshTables {
         ..air()
     };
     MeshTables {
+        generation: 0,
         info: vec![air(), water, Info { overlay, ..air() }].into(),
         solid: vec![],
         full_faces: vec![],

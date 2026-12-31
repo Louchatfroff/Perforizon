@@ -191,6 +191,14 @@ impl Game<'_> {
         let prev_greedy = horizon_client_render::mesher::greedy_meshing();
         let greedy_water = s.horizon.greedy_water_effective(s.extras.dynamic_lights);
         let prev_water = horizon_client_render::mesher::greedy_water();
+        let greedy_modes = (
+            greedy_meshing && s.horizon.aggressive_greedy,
+            greedy_meshing && s.horizon.merge_oriented_blocks,
+        );
+        let prev_modes = (
+            horizon_client_render::mesher::greedy::aggressive_greedy(),
+            horizon_client_render::mesher::greedy::merge_oriented_blocks(),
+        );
         let reload = (
             s.biome_blend,
             s.smooth_lighting,
@@ -200,6 +208,7 @@ impl Game<'_> {
             leaf_culling,
             greedy_meshing,
             greedy_water,
+            greedy_modes,
             s.horizon.simple_distant_chunks,
         ) != (
             st.biome_blend,
@@ -210,6 +219,7 @@ impl Game<'_> {
             st.leaf_culling,
             prev_greedy,
             prev_water,
+            prev_modes,
             st.distant_detail.from,
         );
         self.streaming.biome_blend = self.settings.biome_blend;
@@ -222,6 +232,8 @@ impl Game<'_> {
         if greedy_meshing != prev_greedy {
             horizon_client_render::mesher::set_greedy_meshing(greedy_meshing);
         }
+        horizon_client_render::mesher::greedy::set_aggressive_greedy(greedy_modes.0);
+        horizon_client_render::mesher::greedy::set_merge_oriented_blocks(greedy_modes.1);
         horizon_client_render::mesher::set_greedy_water(greedy_water);
         horizon_client_render::mesher::set_distant_merging(self.streaming.distant_detail.from > 0);
         if reload {

@@ -1890,10 +1890,15 @@ pub(super) fn make_streaming(
     streaming.opaque_ice = settings.horizon.opaque_ice;
     streaming.distant_detail.from = settings.horizon.simple_distant_chunks;
     horizon_client_render::mesher::set_distant_merging(settings.horizon.simple_distant_chunks > 0);
-    horizon_client_render::mesher::set_greedy_meshing(
-        settings
-            .horizon
-            .greedy_meshing_effective(settings.extras.dynamic_lights),
+    let greedy_meshing = settings
+        .horizon
+        .greedy_meshing_effective(settings.extras.dynamic_lights);
+    horizon_client_render::mesher::set_greedy_meshing(greedy_meshing);
+    horizon_client_render::mesher::greedy::set_aggressive_greedy(
+        greedy_meshing && settings.horizon.aggressive_greedy,
+    );
+    horizon_client_render::mesher::greedy::set_merge_oriented_blocks(
+        greedy_meshing && settings.horizon.merge_oriented_blocks,
     );
     horizon_client_render::mesher::set_greedy_water(
         settings

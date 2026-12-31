@@ -119,6 +119,10 @@ impl FacePickers {
         self.by_state.is_empty()
     }
 
+    pub(super) fn names(&self, id: u32) -> bool {
+        self.by_state.get(id as usize).is_some_and(|&slot| slot != 0)
+    }
+
     /// The sprite and the rectangle of it a face of state `id` drawing sprite `layer`, facing
     /// `side`, at block `world` draws instead, as its picker answers; none to keep the face. Only a
     /// face drawing one of its picker's sprites asks it.

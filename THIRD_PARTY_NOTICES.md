@@ -568,3 +568,34 @@ version 3 only (`LICENSES/LGPL-3.0.txt`).
 The files that say so also hold work that Meshelium derived from Nvidium by MCRcortex, under the GNU LGPL, version 3.
 
 Text that Meshelium's fragment shader takes from Minecraft (texture sampling and fog) is not included.
+
+## Greedy Meshing (GreedyMeshingMod)
+
+`crates/horizon-client-render/src/mesher/greedy/` (without its `tests.rs`) and `merged_corner` in
+`crates/horizon-client-render/src/terrain.wgsl` are translated from Greedy Meshing,
+<https://github.com/programmer1o1/GreedyMeshingMod>, commit `cd6ef94719056ba0209641182befe743c8b3c6d1`.
+Each file names the source files it comes from. Copyright (c) 2026 Sierra, licensed under MIT:
+
+```
+MIT License
+
+Copyright (c) 2026 Sierra
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

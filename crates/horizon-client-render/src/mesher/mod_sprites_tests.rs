@@ -217,6 +217,7 @@ fn world_with(ctm: bool) -> World {
         Info { model: true, ..air },
     ];
     let mut tables = MeshTables {
+        generation: 0,
         solid: vec![false; 3],
         full_faces: vec![0; 3],
         ao_info: lighting::AoInfo::build_table(&info),

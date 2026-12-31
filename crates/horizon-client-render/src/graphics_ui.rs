@@ -124,6 +124,8 @@ pub enum H {
     OpaqueIce,
     GreedyMeshing,
     GreedyWater,
+    AggressiveGreedy,
+    MergeOrientedBlocks,
     CacheShulkerBoxes,
     CacheSigns,
     CacheDecoratedPots,
@@ -645,6 +647,16 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             "Merges matching opaque cube faces. Off while Dynamic Lights are on.",
                         ),
                         h(
+                            H::AggressiveGreedy,
+                            Saves,
+                            "Greedy Meshing ignores light when it merges faces. Smooth shading gets coarser.",
+                        ),
+                        h(
+                            H::MergeOrientedBlocks,
+                            Saves,
+                            "Greedy Meshing also merges blocks with a direction, like upright logs.",
+                        ),
+                        h(
                             H::GreedyWater,
                             Saves,
                             "Merges still water faces in sections with no other see-through blocks.",
@@ -1123,6 +1135,12 @@ impl H {
             H::OpaqueIce => labelled("Opaque Ice", on_off(g.opaque_ice)),
             H::GreedyMeshing => labelled("Greedy Meshing", on_off(g.greedy_meshing)),
             H::GreedyWater => labelled("Greedy Water", on_off(g.greedy_water)),
+            H::AggressiveGreedy => {
+                labelled("Aggressive Merging", on_off(g.aggressive_greedy))
+            }
+            H::MergeOrientedBlocks => {
+                labelled("Merge Oriented Blocks", on_off(g.merge_oriented_blocks))
+            }
             H::ParallelTick => labelled("Parallel Tick", g.parallel_tick.label()),
             H::CacheShulkerBoxes => labelled("Shulker Boxes", on_off(g.cache_shulker_boxes)),
             H::CacheSigns => labelled("Signs", on_off(g.cache_signs)),
@@ -1332,6 +1350,8 @@ impl H {
             H::OpaqueIce => g.opaque_ice = !g.opaque_ice,
             H::GreedyMeshing => g.greedy_meshing = !g.greedy_meshing,
             H::GreedyWater => g.greedy_water = !g.greedy_water,
+            H::AggressiveGreedy => g.aggressive_greedy = !g.aggressive_greedy,
+            H::MergeOrientedBlocks => g.merge_oriented_blocks = !g.merge_oriented_blocks,
             H::ParallelTick => {
                 g.parallel_tick = step(&ParallelTickMode::ALL, g.parallel_tick, back)
             }
@@ -1480,6 +1500,8 @@ fn graphics_key_item(key: &str) -> Option<H> {
         "opaqueIce" => H::OpaqueIce,
         "greedyMeshing" => H::GreedyMeshing,
         "greedyWater" => H::GreedyWater,
+        "aggressiveGreedy" => H::AggressiveGreedy,
+        "mergeOrientedBlocks" => H::MergeOrientedBlocks,
         "blockEntityCacheShulkerBoxes" => H::CacheShulkerBoxes,
         "blockEntityCacheSigns" => H::CacheSigns,
         "blockEntityCacheDecoratedPots" => H::CacheDecoratedPots,
@@ -1633,6 +1655,11 @@ impl Item {
             Item::Horizon(H::GreedyMeshing | H::GreedyWater) if s.extras.dynamic_lights => {
                 Some("Requires Dynamic Lights: Off.")
             }
+            Item::Horizon(H::AggressiveGreedy | H::MergeOrientedBlocks)
+                if !s.horizon.greedy_meshing_effective(s.extras.dynamic_lights) =>
+            {
+                Some("Requires Greedy Meshing: On.")
+            }
             Item::Horizon(
                 H::Hdr
                 | H::HdrCalibrate
@@ -1731,6 +1758,8 @@ impl Item {
             Item::Horizon(H::OpaqueIce) => g.opaque_ice,
             Item::Horizon(H::GreedyMeshing) => g.greedy_meshing,
             Item::Horizon(H::GreedyWater) => g.greedy_water,
+            Item::Horizon(H::AggressiveGreedy) => g.aggressive_greedy,
+            Item::Horizon(H::MergeOrientedBlocks) => g.merge_oriented_blocks,
             Item::Horizon(H::CacheShulkerBoxes) => g.cache_shulker_boxes,
             Item::Horizon(H::CacheSigns) => g.cache_signs,
             Item::Horizon(H::CacheDecoratedPots) => g.cache_decorated_pots,

@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later AND MIT
+// `merged_corner`: Copyright (c) 2026 Sierra, MIT, translated from
+// https://github.com/programmer1o1/GreedyMeshingMod
+// commit cd6ef94719056ba0209641182befe743c8b3c6d1:
+// src/client/java/hi/sierra/greedy_meshing/mixin/client/SectionCompilerMixin.java
+// versions/26.3/src/client/resources/assets/minecraft/shaders/core/terrain.fsh
+
 // Terrain, sky and outline shaders, ported from the pinned vanilla
 // terrain.vsh/fsh, fog.glsl and sample_lightmap.glsl.
 struct Globals {
@@ -640,7 +647,7 @@ fn packed_corner(lo: vec3<u32>, hi: vec3<u32>, corner: u32) -> ArenaCorner {
         | (mul_div_255(g, t & 255u) << 16u)
         | alpha;
     let color = select(tinted, t, rect);
-    let packed_uv = select((u << 10u) | (v << 26u), u | (v << 16u), greedy);
+    let packed_uv = select((u << 10u) | (v << 26u), (u << 2u) | (v << 18u), greedy);
     return ArenaCorner(bitcast<vec3<u32>>(pos),
         vec3(packed_uv, (hi.x & 0xffffu) | (packed_light << 16u), color), greedy,
         merged_outward(greedy, axis, du, dw));
@@ -678,11 +685,70 @@ fn box_corner(lo: vec3<u32>, hi: vec3<u32>, lower: vec3<u32>, upper: vec3<u32>,
     return ArenaCorner(p, vec3((u << 10u) | (v << 26u),
         (hi.x & 0xffffu) | (packed_light << 16u), color), false, vec3(0.0));
 }
+
+
+
+fn merged_corner(lo: vec3<u32>, hi: vec3<u32>, corner: u32) -> ArenaCorner {
+    let face = (hi.z >> 24u) & 7u;
+    let mirrored = face == 2u || face == 5u;
+    let u_max = (corner == 1u || corner == 2u) != mirrored;
+    let v_max = (corner >= 2u) != (face == 1u);
+    let width = ((hi.y >> 24u) & 15u) + 1u;
+    let height = (hi.y >> 28u) + 1u;
+    let skirt = hi.x >> 28u;
+    let crack_skirt = 1.0 / 128.0;
+    let u_nudge = select(0.0, crack_skirt, (skirt & select(1u, 2u, u_max)) != 0u);
+    let v_nudge = select(0.0, crack_skirt, (skirt & select(4u, 8u, v_max)) != 0u);
+    let along_u = select(-u_nudge, f32(width) + u_nudge, u_max);
+    let along_v = select(-v_nudge, f32(height) + v_nudge, v_max);
+    let x = f32((hi.z >> 12u) & 15u);
+    let y = f32((hi.z >> 16u) & 15u);
+    let z = f32((hi.z >> 20u) & 15u);
+    let plane = f32(face & 1u);
+    var pos = vec3(x + along_u, y + plane, z + along_v);
+    if face >= 4u {
+        pos = vec3(x + plane, y + along_v, z + along_u);
+    } else if face >= 2u {
+        pos = vec3(x + along_u, y + along_v, z + plane);
+    }
+
+    let block_u = select(pos.x, pos.z, face >= 4u);
+    let block_v = select(pos.y, pos.z, face < 2u);
+    let local_u = select(1.0 + block_u, 17.0 - block_u, mirrored);
+    let local_v = select(17.0 - block_v, 1.0 + block_v, face == 1u);
+    let uv = u32(local_u * 128.0) | (u32(local_v * 128.0) << 16u);
+
+    var light = hi.x >> 16u;
+    var color = lo.x;
+    if corner == 1u {
+        light = hi.y;
+        color = lo.y;
+    } else if corner == 2u {
+        light = hi.y >> 12u;
+        color = lo.z;
+    } else if corner == 3u {
+        light = hi.z;
+        color = (lo.x >> 24u) | ((lo.y >> 24u) << 8u) | ((lo.z >> 24u) << 16u);
+    }
+    color |= 0xff000000u;
+    if (hi.z & 0x20000000u) != 0u {
+        color = lo.x;
+    }
+    let packed_light = ((light & 63u) << 2u) | (((light >> 6u) & 63u) << 10u);
+    return ArenaCorner(bitcast<vec3<u32>>(pos),
+        vec3(uv, (hi.x & 0xffffu) | (packed_light << 16u), color), true, vec3(0.0));
+}
+
+
+
 // Corner `corner` of a quad whose record at `slot` (words lo and hi) has `packed::FULL`: a
 // box quad's (`packed::BOX`), or its own vertex, word 0 slots on.
 fn full_corner(slot: u32, lo: vec3<u32>, hi: vec3<u32>, corner: u32) -> ArenaCorner {
     if (hi.z & 0x40000000u) == 0u {
         return arena_vertex(slot + lo.x + corner);
+    }
+    if (hi.z & 0x10000000u) != 0u {
+        return merged_corner(lo, hi, corner);
     }
     let second = arena_vertex(slot + (hi.z & 0xffffu));
     return box_corner(lo, hi, second.p, second.r, corner);
@@ -921,7 +987,7 @@ struct CornerInputs {
 }
 fn corner_inputs(c: ArenaCorner) -> CornerInputs {
     let raw_uv = vec2(c.r.x & 0xffffu, c.r.x >> 16u);
-    let uv = select(raw_uv, raw_uv << vec2(10u), c.greedy_uv);
+    let uv = select(raw_uv, raw_uv << vec2(8u), c.greedy_uv);
     return CornerInputs(bitcast<vec3<f32>>(c.p), uv,
         corner_layer(c), unorm8x4(c.r.z), vec2((c.r.y >> 16u) & 0xffu, c.r.y >> 24u));
 }
