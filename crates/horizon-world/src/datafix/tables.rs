@@ -126,9 +126,12 @@ fn path() -> PathBuf {
         .cloned()
         .or_else(|| std::env::var_os("HORIZON_RESOURCES").map(PathBuf::from))
         .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../.local/horizon-client")
-                .join(horizon_core::version::VANILLA_VERSION)
+            Path::new(match option_env!("PERFORIZON_SOURCE_DIR") {
+                Some(dir) => dir,
+                None => env!("CARGO_MANIFEST_DIR"),
+            })
+            .join("../../.local/horizon-client")
+            .join(horizon_core::version::VANILLA_VERSION)
         })
         .join(FILE)
 }
