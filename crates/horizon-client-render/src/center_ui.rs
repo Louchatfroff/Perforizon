@@ -189,7 +189,11 @@ impl Screen for CenterScreen {
                 self.links.map(|l| l[1]),
             ),
         ];
-        let mut interface = vec![item(Item::CardMenus, s)];
+        let mut interface = vec![
+            item(Item::CardMenus, s),
+            item(Item::ThemeStyle, s),
+            item(Item::ThemeColours, s),
+        ];
         if !self.split_guest {
             interface.push(open(Page::Packs, "options.resourcepack"));
         }

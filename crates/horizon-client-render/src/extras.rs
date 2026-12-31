@@ -4,6 +4,7 @@
 //! default; see `docs/extras.md`. Horizon's own switches outside the Extras page
 //! (No AI, Agent Control) are kept here too.
 use horizon_optifine::better_grass::Mode as BetterGrassMode;
+use horizon_theme::style::{Colours, Style};
 use std::{collections::VecDeque, fs, path::Path};
 
 pub const FILE: &str = "horizon-extras.txt";
@@ -229,6 +230,8 @@ pub struct Extras {
     /// Off by default, keeping vanilla's calm static fade.
     pub reload_animation: bool,
     pub card_menus: bool,
+    pub theme_style: Style,
+    pub theme_colours: Colours,
     /// The built-in music tracks the Music page turned off (sound ids): they
     /// leave every pool they play in (`musicOff`, empty by default: vanilla's
     /// random selection).
@@ -298,6 +301,8 @@ impl Default for Extras {
             title_banner_mode: TitleBannerMode::Off,
             reload_animation: false,
             card_menus: true,
+            theme_style: Style::Current,
+            theme_colours: Colours::Fixed,
             music_off: Vec::new(),
             music_page: false,
             three_d_skin_layers: false,
@@ -477,6 +482,10 @@ impl Extras {
                 }
                 "reloadAnimation" => e.reload_animation = flag(e.reload_animation),
                 "cardMenus" => e.card_menus = flag(e.card_menus),
+                "themeStyle" => e.theme_style = Style::parse(value).unwrap_or(e.theme_style),
+                "themeColours" => {
+                    e.theme_colours = Colours::parse(value).unwrap_or(e.theme_colours)
+                }
                 "titleBannerParallax" => {
                     e.title_banner_mode = if flag(e.title_banner_mode.tilt()) {
                         TitleBannerMode::Tilt
@@ -568,6 +577,8 @@ impl Extras {
             bool_text(self.reload_animation)
         ));
         text.push_str(&format!("cardMenus:{}\n", bool_text(self.card_menus)));
+        text.push_str(&format!("themeStyle:{}\n", self.theme_style.name()));
+        text.push_str(&format!("themeColours:{}\n", self.theme_colours.name()));
         text.push_str(&format!("{EMOTE_KEY}:{}\n", self.emote_key));
         text.push_str(&format!("{FULLBRIGHT_KEY}:{}\n", self.fullbright_key));
         text.push_str(&format!("shaderPackKey:{}\n", self.shader_pack_key));
@@ -578,6 +589,13 @@ impl Extras {
     pub fn cards(&self) -> bool {
         self.card_menus
             && crate::options_ui::HORIZON_EXTRAS.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    pub fn theme(&self) -> (Style, Colours) {
+        if crate::options_ui::HORIZON_EXTRAS.load(std::sync::atomic::Ordering::Relaxed) {
+            (self.theme_style, self.theme_colours)
+        } else {
+            Default::default()
+        }
     }
     /// Adopts the settings `options.txt` held before they moved here, while
     /// this file (`own`) has no line of its own: 3D skin layers and the emote key were
@@ -794,9 +812,39 @@ pub enum Item {
     /// Animate the resource and shader reload overlay (`reloadAnimation`).
     ReloadAnimation,
     CardMenus,
+    ThemeStyle,
+    ThemeColours,
     /// On the PvP & HUD page (`pvp::rows`).
     Pvp(crate::pvp::Opt),
 }
+
+
+
+fn style_label(style: Style) -> String {
+    match style {
+        Style::Current => crate::lang::get_or("horizon.extras.theme_style.current", "Current"),
+        Style::Liquid => crate::lang::get_or("horizon.extras.theme_style.liquid", "Liquid"),
+        Style::Frosted => crate::lang::get_or("horizon.extras.theme_style.frosted", "Frosted"),
+    }
+}
+
+fn colours_label(colours: Colours) -> String {
+    match colours {
+        Colours::Fixed => crate::lang::get_or("horizon.extras.theme_colours.fixed", "Fixed"),
+        Colours::Changing => {
+            crate::lang::get_or("horizon.extras.theme_colours.changing", "Changing")
+        }
+        Colours::Album => crate::lang::get_or("horizon.extras.theme_colours.album", "Album cover"),
+    }
+}
+
+fn next<T: Copy + PartialEq, const N: usize>(all: [T; N], now: T, back: bool) -> T {
+    let at = all.iter().position(|one| *one == now).unwrap_or(0);
+    all[(at + if back { N - 1 } else { 1 }) % N]
+}
+
+
+
 /// The Extras page: headers (language keys) and items.
 pub fn rows() -> Vec<Result<Item, &'static str>> {
     // Fullbright, Dynamic lights and Hide block-break particles change the picture: they
@@ -835,6 +883,8 @@ pub(crate) fn rows_for(pack_browser_available: bool) -> Vec<Result<Item, &'stati
     out.push(Ok(TitleBannerMode));
     out.push(Ok(ReloadAnimation));
     out.push(Ok(CardMenus));
+    out.push(Ok(ThemeStyle));
+    out.push(Ok(ThemeColours));
     out
 }
 impl Item {
@@ -861,6 +911,8 @@ impl Item {
             Item::TitleBannerMode => "horizon.extras.title_banner_mode",
             Item::ReloadAnimation => "horizon.extras.reload_animation",
             Item::CardMenus => "horizon.extras.card_menus",
+            Item::ThemeStyle => "horizon.extras.theme_style",
+            Item::ThemeColours => "horizon.extras.theme_colours",
             Item::Pvp(o) => o.caption_key(),
         }
     }
@@ -887,6 +939,8 @@ impl Item {
             Item::TitleBannerMode => "horizon.extras.title_banner_mode.tooltip",
             Item::ReloadAnimation => "horizon.extras.reload_animation.tooltip",
             Item::CardMenus => "horizon.extras.card_menus.tooltip",
+            Item::ThemeStyle => "horizon.extras.theme_style.tooltip",
+            Item::ThemeColours => "horizon.extras.theme_colours.tooltip",
             Item::Pvp(o) => o.description_key(),
         }
     }
@@ -922,6 +976,8 @@ impl Item {
             Item::TitleBannerMode => "3D title banner",
             Item::ReloadAnimation => "Reload animation",
             Item::CardMenus => "Card menus",
+            Item::ThemeStyle => "Theme",
+            Item::ThemeColours => "Theme colours",
             Item::Pvp(o) => o.caption(),
         }
     }
@@ -935,7 +991,7 @@ impl Item {
             Fullbright | DynamicLights | HideBlockParticles | ShaderPackKey | AutoReconnect
             | NoAi | AgentControl | ReproKeys | Splitscreen | ChatAnimation
             | WheelCyclesSettings | MusicPage | PackBrowser | TitleBannerMode | ReloadAnimation
-            | CardMenus | SpyglassPolarLook | LodZoomDetail => {
+            | CardMenus | ThemeStyle | ThemeColours | SpyglassPolarLook | LodZoomDetail => {
                 return None;
             }
         })
@@ -1000,6 +1056,12 @@ impl Item {
             Item::CardMenus => {
                 "Draw the menus as flat cards and add a control center to the title and pause screens. Off keeps the normal menus."
             }
+            Item::ThemeStyle => {
+                "Current keeps today's look. Liquid is clear glass that bends the picture at its edge. Frosted is a strong blur with a fine grain. HUD boxes take the colours of the theme but have no blur."
+            }
+            Item::ThemeColours => {
+                "Fixed keeps the usual accent. Changing moves slowly through the hues. Album cover takes the colours of the track that plays: turn on Music and lyrics. The cover stays on this computer."
+            }
         }
     }
     /// The frame-time cost the main switch of an extra shows.
@@ -1020,7 +1082,9 @@ impl Item {
             | Item::PackBrowser
             | Item::TitleBannerMode
             | Item::ReloadAnimation
-            | Item::CardMenus => Some(Cost::None),
+            | Item::CardMenus
+            | Item::ThemeColours => Some(Cost::None),
+            Item::ThemeStyle => Some(Cost::Low),
             _ => None,
         }
     }
@@ -1046,7 +1110,10 @@ impl Item {
             Item::ReloadAnimation => e.reload_animation,
             Item::CardMenus => e.card_menus,
             Item::Pvp(o) => return o.switch(&e.pvp),
-            Item::ShaderPackKey | Item::TitleBannerMode => return None,
+            Item::ShaderPackKey
+            | Item::TitleBannerMode
+            | Item::ThemeStyle
+            | Item::ThemeColours => return None,
         })
     }
     /// The value of the other items, as their button shows it.
@@ -1054,6 +1121,8 @@ impl Item {
         match self {
             Item::ShaderPackKey => crate::keybinds::display_name(&e.shader_pack_key).plain(),
             Item::TitleBannerMode => e.title_banner_mode.label(),
+            Item::ThemeStyle => style_label(e.theme_style),
+            Item::ThemeColours => colours_label(e.theme_colours),
             Item::Pvp(o) if o.switch(&e.pvp).is_none() => o.value(&e.pvp).unwrap_or_default(),
             other => match other.switch(e) {
                 Some(true) => crate::lang::get_or("On", "On"),
@@ -1084,6 +1153,8 @@ impl Item {
             Item::TitleBannerMode => e.title_banner_mode = e.title_banner_mode.step(back),
             Item::ReloadAnimation => e.reload_animation = !e.reload_animation,
             Item::CardMenus => e.card_menus = !e.card_menus,
+            Item::ThemeStyle => e.theme_style = next(Style::ALL, e.theme_style, back),
+            Item::ThemeColours => e.theme_colours = next(Colours::ALL, e.theme_colours, back),
             Item::Pvp(o) => o.cycle(&mut e.pvp, back),
             Item::ShaderPackKey => {}
         }
@@ -1266,6 +1337,21 @@ mod tests {
         assert!(!e.reload_animation);
         e.macos_shift_hotbar_scroll_fix = true;
         assert_eq!(Extras::parse(&e.serialize()), e);
+    }
+
+    #[test]
+    fn the_theme_starts_as_today_and_is_kept() {
+        let mut e = Extras::default();
+        assert_eq!(e.theme(), (Style::Current, Colours::Fixed));
+        for _ in Style::ALL {
+            Item::ThemeStyle.cycle(&mut e, false);
+            for _ in Colours::ALL {
+                Item::ThemeColours.cycle(&mut e, true);
+                assert_eq!(Extras::parse(&e.serialize()).theme(), e.theme());
+            }
+        }
+        assert_eq!(e.theme(), (Style::Current, Colours::Fixed));
+        assert_eq!(Extras::parse("themeStyle:other\n").theme(), e.theme());
     }
 
     #[test]
