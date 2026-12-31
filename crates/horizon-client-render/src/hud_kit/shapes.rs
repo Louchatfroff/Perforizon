@@ -251,6 +251,7 @@ impl HudBatch {
         if factor >= 1.0 {
             return;
         }
+        self.recolour_since(start);
         for v in &mut self.vertices[start..] {
             v.color = faded(v.color, factor);
         }
@@ -261,6 +262,7 @@ impl HudBatch {
         if dx == 0.0 && dy == 0.0 {
             return;
         }
+        self.pose_since(start);
         for v in &mut self.vertices[start..] {
             v.pos[0] += dx;
             v.pos[1] += dy;

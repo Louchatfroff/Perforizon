@@ -31,6 +31,7 @@ impl HudBatch {
         if argb == u32::MAX || start >= self.vertices.len() {
             return;
         }
+        self.recolour_since(start);
         let [a, r, g, b] = argb.to_be_bytes();
         let tint_abgr = rgba(r, g, b, a);
         let alpha_only = rgba(255, 255, 255, a);

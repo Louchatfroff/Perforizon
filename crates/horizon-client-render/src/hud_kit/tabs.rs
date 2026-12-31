@@ -332,6 +332,7 @@ pub fn draw_tabs(batch: &mut HudBatch, atlas: &HudAtlas, strip: &TabStrip, alpha
     }
     batch.clip_since(start, x, y, x + w, y + h);
     // A tab crossing an edge fades out over its last `EDGE_FADE`, rather than being cut mid-word.
+    batch.recolour_since(start);
     for v in &mut batch.vertices[start..] {
         let reach = (v.pos[0] - x).min(x + w - v.pos[0]);
         v.color = crate::hud_kit::shapes::faded(v.color, (reach / EDGE_FADE).clamp(0.0, 1.0));

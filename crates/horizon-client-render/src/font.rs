@@ -25,7 +25,9 @@ use std::{
 };
 
 mod pages;
+mod text_pages;
 pub(crate) use pages::{Baked as PageGlyph, FontPages, PageKind, nearest_repeat};
+pub(crate) use text_pages::{GlyphSources, ImagePixels};
 #[cfg(test)]
 pub(crate) use pages::{marker_font_atlas, marker_text};
 
@@ -444,6 +446,7 @@ struct Region {
     pending: Vec<Patch>,
     /// A glyph did not fit since the last `Font::begin_frame`.
     full: bool,
+    reserved: u32,
 }
 struct Cache {
     /// Every font by id, the default one first (the common lookup).
@@ -471,6 +474,7 @@ pub struct Font {
     /// A metrics font that nothing has measured with yet: its sets are still to be read.
     unread: std::cell::Cell<bool>,
     pages: RefCell<Option<Box<PageFonts>>>,
+    pub(crate) tekst: RefCell<Option<Box<crate::hud::Tekst>>>,
     /// Set anew for each font and each `reset_cache` (see `epoch`).
     generation: std::cell::Cell<u64>,
     /// "Force Unicode Font": the `uniform` filter option.
@@ -1415,7 +1419,7 @@ impl Region {
             x = 0;
             y += self.row + 1;
         }
-        if y + h > region.1 {
+        if y + h > region.1 - self.reserved {
             self.full = true;
             return None;
         }
@@ -1549,6 +1553,7 @@ impl Font {
                     row: 0,
                     pending: Vec::new(),
                     full: false,
+                    reserved: 0,
                 },
                 strips: StripCache::default(),
                 unihex: HashMap::new(),
@@ -1557,6 +1562,7 @@ impl Font {
             }),
             unread: std::cell::Cell::new(metrics_only),
             pages: RefCell::new(None),
+            tekst: RefCell::new(None),
             generation: std::cell::Cell::new(next_generation()),
             uniform: false,
             japanese: false,
@@ -1665,6 +1671,10 @@ impl Font {
         cache.region.cursor = (0, 0);
         cache.region.row = 0;
         cache.region.full = false;
+        cache.region.reserved = 0;
+        if let Some(tekst) = self.tekst.borrow_mut().as_mut() {
+            tekst.reset_textures();
+        }
         if let Some(pages) = self.pages.borrow_mut().as_mut() {
             pages.native_missing = None;
         }
@@ -1677,9 +1687,22 @@ impl Font {
     /// waits for the frame boundary because quads already queued hold the old
     /// rects.
     pub fn begin_frame(&self) {
-        if self.cache.borrow().region.full {
-            self.reset_native_cache();
+        let mut cache = self.cache.borrow_mut();
+        let region = &mut cache.region;
+        if !region.full {
+            return;
         }
+        if region.reserved == 0 {
+            drop(cache);
+            self.reset_native_cache();
+            return;
+        }
+        region.full = false;
+        drop(cache);
+        if let Some(tekst) = self.tekst.borrow_mut().as_mut() {
+            tekst.crowded();
+        }
+        self.release_quad_rows();
     }
     /// Changes whenever a glyph may come out different: another font, a
     /// cache reset (glyphs move in the atlas) or other font options. Text laid

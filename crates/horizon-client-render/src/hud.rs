@@ -42,6 +42,8 @@ mod pack_text;
 pub mod pictures;
 pub use item_pictures::ItemPictureFace;
 pub(crate) mod sprite_modifiers;
+mod tekst;
+pub(crate) use tekst::Tekst;
 mod tint;
 pub use tint::{multiply_abgr, rgba};
 
@@ -2449,6 +2451,7 @@ pub struct GuiScale {
 
 /// One positioned glyph prepared while drawing HUD text, held in [`HudGlyphScratch`]
 /// so text draws reuse one backing buffer across calls.
+#[derive(Clone)]
 struct PreparedGlyph {
     x: f32,
     glyph: crate::font::Glyph,
@@ -2547,6 +2550,7 @@ pub struct HudBatch {
     pub dynamic_store:
         Option<std::sync::Arc<std::sync::Mutex<dynamic_textures::DynamicTextureGpuStore>>>,
     pub gnetum: Option<crate::gnetum::Plan>,
+    baked_text: Vec<tekst::BakedText>,
 }
 
 /// How a GUI scene overlay compares against the scene's opaque depth.
@@ -2843,6 +2847,7 @@ impl HudBatch {
             dynamic_commands: Vec::new(),
             dynamic_store: None,
             gnetum: None,
+            baked_text: Vec::new(),
         }
     }
     /// Clear all geometry and per-frame state for reuse with `window` and `inputs`,
@@ -2874,6 +2879,7 @@ impl HudBatch {
         self.dynamic_commands.clear();
         self.dynamic_store = None;
         self.gnetum = None;
+        self.baked_text.clear();
     }
     /// Appends `other`'s geometry after this batch's: its vertex ranges are rebased, and its
     /// scene passes take identities after this batch's own, so two scenes that happen to be
@@ -2891,6 +2897,7 @@ impl HudBatch {
             }
         }
         self.next_scene_pass = pass + passes;
+        self.append_baked_text(other);
         self.blends.append(&mut other.blends);
         self.vertices.append(&mut other.vertices);
         self.patches.append(&mut other.patches);
@@ -2907,6 +2914,7 @@ impl HudBatch {
             range.start < range.end
         });
         self.blur_at = moved(self.blur_at);
+        self.remove_baked_text(&vertices);
         self.vertices.drain(vertices);
     }
     /// Draw the vertices added since `start` with the inverting blend.
@@ -2915,6 +2923,9 @@ impl HudBatch {
     }
     /// Draw the vertices added since `start` with `blend`.
     pub fn blend_since(&mut self, start: usize, blend: Blend) {
+        if blend != Blend::Alpha {
+            self.recolour_since(start);
+        }
         self.blend_range(start as u32..self.vertices.len() as u32, blend);
     }
     fn blend_range(&mut self, range: std::ops::Range<u32>, blend: Blend) {
@@ -3408,6 +3419,7 @@ impl HudBatch {
         self.placement = Some(placement);
         draw(self);
         self.placement = None;
+        self.loosen_baked_text(start);
         let to = |axis, at| placement.at(axis, at);
         for v in &mut self.vertices[start..] {
             v.pos = [to(0, v.pos[0]), to(1, v.pos[1])];
@@ -3442,12 +3454,16 @@ impl HudBatch {
     /// Scale the vertices pushed since `start` about `(cx, cy)` (a GUI pose
     /// matrix of translate, scale, translate back).
     pub fn scale_since(&mut self, start: usize, cx: f32, cy: f32, sx: f32, sy: f32) {
+        if [sx, sy] != [1.0; 2] {
+            self.pose_since(start);
+        }
         for v in &mut self.vertices[start..] {
             v.pos[0] = cx + (v.pos[0] - cx) * sx;
             v.pos[1] = cy + (v.pos[1] - cy) * sy;
         }
     }
     pub fn clip_since(&mut self, start: usize, x0: f32, y0: f32, x1: f32, y1: f32) {
+        self.loosen_baked_text(start);
         let start_vertex = start as u32;
         let first = self
             .blends
@@ -3697,6 +3713,18 @@ impl HudBatch {
         shadow: bool,
         scratch: &mut HudGlyphScratch,
     ) -> f32 {
+        if !atlas.text_shaders.has_gui()
+            && let Some(advance) = self.cached_text(
+                atlas,
+                tekst::Source::Plain(text),
+                [x, y],
+                color,
+                shadow,
+                false,
+            )
+        {
+            return advance;
+        }
         if !crate::lang::bidirectional() && text.is_ascii() {
             scratch.0.clear();
             let cursor = prepare_glyphs_plain_ascii(
@@ -3904,6 +3932,19 @@ impl HudBatch {
         use_pages: bool,
         scratch: &mut HudGlyphScratch,
     ) -> f32 {
+        if !use_pages
+            && outline.is_none()
+            && let Some(advance) = self.cached_text(
+                atlas,
+                tekst::Source::Styled(text),
+                [x, y],
+                color,
+                shadow,
+                world,
+            )
+        {
+            return advance;
+        }
         scratch.0.clear();
         let cursor = if is_plain_ltr_ascii(text) {
             prepare_glyphs_ascii(
@@ -9089,6 +9130,8 @@ texture=wide",
                 stock_hotbar_origin: None,
                 dynamic_commands: Vec::new(),
                 dynamic_store: None,
+                gnetum: None,
+                baked_text: Vec::new(),
             };
             for (image_width, image_height) in [(195, 136), (176, 166), (176, 222)] {
                 assert_eq!(
@@ -9139,6 +9182,8 @@ texture=wide",
             stock_hotbar_origin: None,
             dynamic_commands: Vec::new(),
             dynamic_store: None,
+            gnetum: None,
+            baked_text: Vec::new(),
         };
         assert_eq!(literal.width, 320.0);
 

@@ -2558,6 +2558,7 @@ impl Game<'_> {
             }
             if d.pose != screen::IDENTITY {
                 let m = d.pose;
+                batch.pose_since(start);
                 for v in &mut batch.vertices[start..] {
                     let [x, y] = v.pos;
                     v.pos = [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
