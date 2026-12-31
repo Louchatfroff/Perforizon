@@ -100,7 +100,7 @@ fn shaders_translate_to_hlsl_for_directx_12_and_glsl_for_opengl() {
                 path,
                 super::entity_shader() + include_str!("../prepared_model.wgsl"),
             ));
-        } else if name == "block_instance.wgsl" {
+        } else if name == "block_instance.wgsl" || name == "particle_blend.wgsl" {
             sources.push((path, super::entity_shader() + &text));
         } else if name == "still_skull.wgsl" {
             sources.push((path, super::static_entity_shader() + &text));

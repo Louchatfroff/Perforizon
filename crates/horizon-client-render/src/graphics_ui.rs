@@ -799,12 +799,12 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         h(
                             H::MeshHalfResOcclusion,
                             Saves,
-                            "Tests hidden terrain at half resolution: less GPU work, a bit more terrain drawn.",
+                            "Tests hidden terrain at half resolution: less GPU work, some extra terrain.",
                         ),
                         h(
                             H::MeshSingleUpload,
                             Saves,
-                            "Frees video memory. No chunk fade-in. A shader pack or MSAA stops it in this world.",
+                            "Frees video memory. No chunk fade-in. Shader packs and MSAA stop it.",
                         ),
                     ],
                 ),
