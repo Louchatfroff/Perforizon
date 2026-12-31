@@ -175,16 +175,10 @@ impl SystemToast {
             + 30.0;
         let height = Self::height(title.len(), message.len());
         let x = batch.width - width * self.slide.portion;
-        crate::ui::blit_sprite(
-            batch,
-            atlas,
-            "gui/sprites/toast/system",
-            x,
-            y,
-            width,
-            height,
-            u32::MAX,
-        );
+        let sprite = "gui/sprites/toast/system";
+        if !crate::graphics_style::toast(batch, atlas, sprite, [x, y, width, height]) {
+            crate::ui::blit_sprite(batch, atlas, sprite, x, y, width, height, u32::MAX);
+        }
         let yellow = self.title_color;
         if message.is_empty() {
             for (i, line) in title.iter().enumerate() {
@@ -366,7 +360,10 @@ fn draw_now_playing_text(
 ) {
     let [x, width] = placement;
     // `toast/now_playing`: a nine slice of 160 by 32 with a border of 4, here 30 high.
-    if let Some(rect) = atlas.sprites.get("gui/sprites/toast/now_playing").copied() {
+    let sprite = "gui/sprites/toast/now_playing";
+    if !crate::graphics_style::toast(batch, atlas, sprite, [x, 0.0, width, 30.0])
+        && let Some(rect) = atlas.sprites.get(sprite).copied()
+    {
         let (du, dv) = (
             (rect.u1 - rect.u0) / rect.w as f32,
             (rect.v1 - rect.v0) / rect.h as f32,

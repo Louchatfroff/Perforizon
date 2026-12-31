@@ -932,7 +932,7 @@ impl Game<'_> {
             if held {
                 batch.fill(atlas, kx, ky, w, h, colour(KEY_HELD));
             } else if let Some(background) = style.background {
-                batch.fill(atlas, kx, ky, w, h, colour(background));
+                horizon_client::graphics_style::plate(batch, atlas, [kx, ky, w, h], background);
             }
             let text_colour = colour(if held { KEY_HELD_TEXT } else { style.text });
             let Some((label, lw)) = k.labels.get(i) else {
@@ -972,7 +972,7 @@ impl Game<'_> {
             rgba(r, g, b, a)
         };
         if let Some(background) = style.background {
-            batch.fill(atlas, x, y, w, h, colour(background));
+            horizon_client::graphics_style::plate(batch, atlas, [x, y, w, h], background);
         }
         let text = colour(style.text);
         batch.fill(atlas, x + w / 2.0 - 0.5, y + 1.0, 1.0, 3.0, text);
@@ -1051,8 +1051,7 @@ impl Game<'_> {
         let start = batch.vertices.len();
         let atlas = &self.gui.atlas;
         if let Some(background) = style.background {
-            let [a, r, g, b] = background.to_be_bytes();
-            batch.fill(atlas, x, y, w, h, rgba(r, g, b, a));
+            horizon_client::graphics_style::plate(batch, atlas, [x, y, w, h], background);
         }
         let icons = pvp_hud::icon_column(lines);
         let mut top = y + pvp_hud::PAD;
