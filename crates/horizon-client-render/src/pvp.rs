@@ -2,8 +2,7 @@
 //! widgets (`pvp_hud`). Kept in
 //! `horizon-extras.txt` with the other extras ([`crate::extras::Extras::pvp`]) and shown on
 //! Horizon Settings > PvP & HUD. Every option is off by default, so the game looks like
-//! vanilla until the player changes one, and none of them shows anything vanilla doesn't
-//! already tell the player.
+//! vanilla until the player changes one.
 /// What the renderer reads of these options each frame (`gfx::Frame::look`), through the look.
 pub use horizon_hooks::look::Frame;
 use horizon_hooks::look::Look;
@@ -11,9 +10,11 @@ use horizon_hooks::look::Look;
 mod assist;
 mod particle_types;
 mod ported;
+mod risk;
 pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
 pub use particle_types::ParticleTypes;
 pub use ported::{Eat, Held, Moved, Places, Ported};
+pub use risk::{Asked, Risks};
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
@@ -1341,13 +1342,13 @@ opts! {
     CombatRules, "combat_rules", "1.8 combat in worlds you host",
         "Single player and the worlds you open to LAN fight by 1.8.9's rules: no attack cooldown or sweep, 1.8 weapon damage, Strength, Sharpness and critical hits. Servers you join keep their own rules.";
     HitPrediction, "hit_prediction", "Hit prediction",
-        "A mob or player you hit flashes at once, before the server answers. Only what you see.";
+        "A mob or player you hit flashes at once, before the server answers. If the server refuses the hit, the flash stops. Only what you see.";
     PredictionSound, "prediction_sound", "Predicted hit sound",
         "Plays the attack sound with the predicted flash and drops the server's copy.";
     CrystalOptimizer, "crystal_optimizer", "Crystal optimizer",
-        "An End crystal you hit disappears at once. It comes back if the server keeps it.";
+        "An End crystal you hit disappears at once. It comes back if the server keeps it. Warning: servers can treat this as a cheat and ban you.";
     AnchorOptimizer, "anchor_optimizer", "Anchor optimizer",
-        "A charged respawn anchor you set off disappears at once.";
+        "A charged respawn anchor you set off disappears at once. Warning: servers can treat this as a cheat and ban you.";
     ElytraOptimizer, "elytra_optimizer", "Elytra optimizer",
         "Gliding stops at once when you take the elytra off, before the server answers.";
     DamageFlash, "damage_flash", "Damage flash", "The screen flashes red when you are hurt.";
@@ -1355,7 +1356,7 @@ opts! {
     Hitboxes, "hitboxes", "Hitboxes",
         "Boxes around mobs, players and projectiles; the one you aim at turns red. Check your server's rules.";
     HitboxWalls, "hitbox_walls", "Hitboxes through walls",
-        "Draws the boxes through walls. Many servers ban this.";
+        "Draws the boxes through walls, so you see players behind blocks. Warning: servers treat this as ESP, a cheat, and can ban you.";
     Trails, "trails", "Projectile trails", "A line behind arrows, ender pearls and potions.";
     HideExplosions, "hide_explosions", "Hide explosion particles", "No explosion clouds.";
     HideSmoke, "hide_smoke", "Hide smoke particles", "No smoke.";
@@ -1432,9 +1433,11 @@ opts! {
     BorderShrinkingOpacity, "border_shrinking_opacity", "Border opacity, shrinking",
         "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
     FireHeight, "fire_height", "Block fire height",
-        "Flames on blocks are cut at this height of a block, 50% at least. 100% is vanilla's. The world is drawn again when you change it.";
+        "Flames on blocks are cut at this height of a block. 100% is vanilla's, 0% draws no fire on blocks. Warning: below 50%, servers can treat this as a cheat and ban you. The world is drawn again when you change it.";
     NoShading, "no_shading", "No shading",
         "All sides of blocks, fluids, entities and clouds have the same brightness. Light and shadow in corners stay.";
+    HidePlants, "hide_plants", "Hide grass and plants",
+        "Grass, ferns, bushes and seagrass are not drawn, near or far. You can still aim at them and break them. Warning: servers can treat this as a cheat and ban you. The world is drawn again when you change it.";
     ParticleShield, "particle_shield", "Particle shield",
         "Particles closer to your eyes than this many blocks are not drawn. 0 is vanilla's.";
     ParticleBright, "particle_bright", "Bright particles",

@@ -371,8 +371,8 @@ licensed under the MIT license:
 
 `crates/horizon-client-render/src/render_tweaks.rs` translates to Rust how
 [Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks) (at `1d2c76f`) changes the world border, hides a
-bobber hooked on the player, cuts block fire and removes the shading. Copyright (C) Microcontrollers, under the GNU LGPL, version 3
-(`LICENSES/LGPL-3.0.txt`).
+bobber hooked on the player, cuts block fire, hides grass and plants and removes the shading. Copyright (C)
+Microcontrollers, under the GNU LGPL, version 3 (`LICENSES/LGPL-3.0.txt`).
 
 ## Overflow Particles
 

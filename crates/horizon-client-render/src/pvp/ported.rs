@@ -196,7 +196,7 @@ macro_rules! ported {
         const TABLE: &[(Opt, &str, Kind)] = &[$((Opt::$opt, $key, $kind)),*];
         const VANILLA: Ported = Ported { $($field: $kind.start()),* };
         impl Ported {
-            fn slot(&mut self, opt: Opt) -> Option<&mut i16> {
+            pub(super) fn slot(&mut self, opt: Opt) -> Option<&mut i16> {
                 Some(match opt {
                     $(Opt::$opt => &mut self.$field,)*
                     _ => return None,
@@ -226,8 +226,9 @@ ported! {
     border_growing_opacity, BorderGrowingOpacity, "borderGrowingOpacity", percent(0, 100, 10);
     border_shrinking_colour, BorderShrinkingColour, "borderShrinkingColour", Kind::Colour;
     border_shrinking_opacity, BorderShrinkingOpacity, "borderShrinkingOpacity", percent(0, 100, 10);
-    fire_height, FireHeight, "fireHeight", percent(50, 100, 5);
+    fire_height, FireHeight, "fireHeight", percent(0, 100, 5);
     no_shading, NoShading, "noShading", Kind::Switch;
+    hide_plants, HidePlants, "hidePlants", Kind::Switch;
     particle_shield, ParticleShield, "particleShield", tenths(0, 50, 2, 0, "");
     particle_bright, ParticleBright, "particleBright", Kind::Switch;
     particle_replace_colour, ParticleReplaceColour, "particleReplaceColour", Kind::Switch;
@@ -439,6 +440,7 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::BorderShrinkingOpacity,
             Opt::FireHeight,
             Opt::NoShading,
+            Opt::HidePlants,
         ],
     ),
     (
@@ -781,7 +783,7 @@ pub(super) fn share(v: i16) -> f32 {
 }
 
 impl Ported {
-    fn get(mut self, opt: Opt) -> i16 {
+    pub(super) fn get(mut self, opt: Opt) -> i16 {
         self.slot(opt).map_or(0, |v| *v)
     }
 

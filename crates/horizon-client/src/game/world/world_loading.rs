@@ -1894,6 +1894,7 @@ pub(super) fn make_streaming(
     horizon_client_render::render_tweaks::set_terrain(
         ported.no_shading != 0,
         ported.fire_height as u8,
+        ported.hide_plants != 0,
     );
     let greedy_meshing = settings
         .horizon

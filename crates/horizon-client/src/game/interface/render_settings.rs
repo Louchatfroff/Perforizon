@@ -195,6 +195,7 @@ impl Game<'_> {
         let terrain_changed = horizon_client::render_tweaks::set_terrain(
             ported.no_shading != 0,
             ported.fire_height as u8,
+            ported.hide_plants != 0,
         );
         let greedy_modes = (
             greedy_meshing && s.horizon.aggressive_greedy,

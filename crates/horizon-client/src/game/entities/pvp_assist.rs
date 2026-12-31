@@ -9,6 +9,8 @@ use horizon_core::geometry::Vec3;
 use std::time::{Duration, Instant};
 
 const DUPLICATE_WINDOW: Duration = Duration::from_millis(700);
+const ANSWER_MARGIN: Duration = Duration::from_millis(250);
+const MAX_LATENCY: i32 = 5000;
 const MIN_HIT_GAP: Duration = Duration::from_millis(475);
 const CRYSTAL_RESTORE: Duration = Duration::from_millis(1500);
 const FLASH_SECONDS: f32 = 0.35;
@@ -16,10 +18,20 @@ const TRAIL_SECONDS: f64 = 2.0;
 const WHITE: u32 = 0xFFFF_FFFF;
 const RED: u32 = 0xFFFF_3030;
 
+struct Predicted {
+    id: i32,
+    at: Instant,
+    refused_at: Option<Instant>,
+    until: Instant,
+    settled: bool,
+}
+
+
+
 #[derive(Default)]
 pub(in crate::game) struct AssistState {
     damage_at: Option<Instant>,
-    predicted: Vec<(i32, Instant)>,
+    predicted: Vec<Predicted>,
     crystals: Vec<(Crystal, Instant)>,
     trails: Trails,
 }
@@ -33,20 +45,32 @@ impl AssistState {
 impl Game<'_> {
     pub(in crate::game) fn pvp_predict_hit(&mut self, id: i32, index: usize) {
         let assist = self.settings.extras.pvp.assist;
+        if !assist.hit_prediction {
+            return;
+        }
         let now = Instant::now();
+        let answer = self
+            .own_latency()
+            .filter(|ms| *ms > 0)
+            .map(|ms| Duration::from_millis(ms.min(MAX_LATENCY) as u64) + ANSWER_MARGIN);
         let predicted = &mut self.pvp.assist.predicted;
-        predicted.retain(|(_, at)| now - *at < DUPLICATE_WINDOW);
+        predicted.retain(|p| now < p.until);
         let Some(mob) = self.mobs.get(index) else {
             return;
         };
-        if !assist.hit_prediction
-            || !mob.alive()
+        if !mob.alive()
             || mob.hurt_time > 0
-            || predicted.iter().any(|(_, at)| now - *at < MIN_HIT_GAP)
+            || predicted.iter().any(|p| now - p.at < MIN_HIT_GAP)
         {
             return;
         }
-        predicted.push((id, now));
+        predicted.push(Predicted {
+            id,
+            at: now,
+            refused_at: answer.map(|wait| now + wait),
+            until: now + answer.map_or(DUPLICATE_WINDOW, |wait| wait.max(DUPLICATE_WINDOW)),
+            settled: false,
+        });
         let feet = [mob.position.x, mob.position.y, mob.position.z];
         let (width, height) = (mob.kind.width, mob.kind.height);
         let player = mob.kind.id == "minecraft:player";
@@ -75,23 +99,42 @@ impl Game<'_> {
         }
     }
 
-    pub(in crate::game) fn pvp_swallows_hurt(&self, id: i32) -> bool {
-        self.pvp
-            .assist
-            .predicted
-            .iter()
-            .any(|(p, at)| *p == id && at.elapsed() < DUPLICATE_WINDOW)
+    pub(in crate::game) fn pvp_swallows_hurt(&mut self, id: i32) -> bool {
+        let now = Instant::now();
+        let mut predicted = self.pvp.assist.predicted.iter_mut();
+        let Some(p) = predicted.find(|p| p.id == id && !p.settled && now < p.until) else {
+            return false;
+        };
+        p.settled = true;
+        true
+    }
+
+    fn pvp_correct_refused_hits(&mut self) {
+        let now = Instant::now();
+        for p in &mut self.pvp.assist.predicted {
+            if p.settled
+                || now - p.at >= MIN_HIT_GAP
+                || p.refused_at.is_none_or(|at| now < at)
+            {
+                continue;
+            }
+            p.settled = true;
+            if let Some(mob) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
+                mob.hurt_time = 0;
+            }
+        }
     }
 
     pub(super) fn pvp_swallows_sound(&self, name: &str) -> bool {
         self.settings.extras.pvp.assist.prediction_sound
             && name.starts_with("minecraft:entity.player.attack.")
+            && name != "minecraft:entity.player.attack.nodamage"
             && self
                 .pvp
                 .assist
                 .predicted
                 .iter()
-                .any(|(_, at)| at.elapsed() < DUPLICATE_WINDOW)
+                .any(|p| Instant::now() < p.until)
     }
 
     pub(super) fn pvp_note_own_hurt(&mut self) {
@@ -147,6 +190,7 @@ impl Game<'_> {
         {
             p.fall_flying = false;
         }
+        self.pvp_correct_refused_hits();
         let now = Instant::now();
         if !self.pvp.assist.crystals.is_empty() {
             let (due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pvp.assist.crystals)

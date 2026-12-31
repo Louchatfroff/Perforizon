@@ -30,6 +30,7 @@ fn button_id(page: Page, act: &Act) -> Option<&'static str> {
 
 pub(super) enum FrameDraw {
     Error,
+    Ask,
     Calibration(crate::hdr_calibration::Layout),
     Shell(Page),
     RadialName,
@@ -79,6 +80,12 @@ impl OptionsUi {
         if self.resource_error.is_some() {
             ui::menu_background(batch, atlas, 0.0, 0.0, w, h, self.in_world);
             self.frame_draw = Some(FrameDraw::Error);
+            return;
+        }
+        if self.asking() {
+            ui::menu_background(batch, atlas, 0.0, 0.0, w, h, self.in_world);
+            self.size = (w, h);
+            self.frame_draw = Some(FrameDraw::Ask);
             return;
         }
         crate::widgets::begin_screen(|| {
@@ -155,6 +162,10 @@ impl OptionsUi {
         let next = match frame {
             FrameDraw::Error => {
                 self.draw_resource_error(batch, atlas, cursor);
+                FrameDraw::Complete
+            }
+            FrameDraw::Ask => {
+                self.draw_ask(batch, atlas, cursor);
                 FrameDraw::Complete
             }
             FrameDraw::Calibration(layout) => {

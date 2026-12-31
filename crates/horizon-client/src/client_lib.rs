@@ -42,8 +42,9 @@ pub use horizon_client_render::{
     assets, atlas_sources, audio, auth, autotune, ban_notice, bidi, biome, block_edit,
     block_entities, block_entity_anim, block_entity_render, block_sprites, block_states,
     border_render, breaking, brewing, camera, chat, chunk, chunk_map, cit, cit_armor, cit_assets,
-    cit_glint, client_resources, clouds, collisions, command_block, containers, controller_ui,
-    crash, custom_sky, datapack, distant_decorations, dynamic_light, dynamic_resolution, effects,
+    cit_glint, client_resources, clouds, collisions, command_block, confirm_screen,
+    containers, controller_ui, crash, custom_sky, datapack, distant_decorations, dynamic_light,
+    dynamic_resolution, effects,
     environment, extras, fast_hash, fluid_models, fluid_render, fog, font, gfx, ghost_blocks, gnetum,
     graphics, graphics_style, graphics_ui, hdr_calibration, hud, hud_kit, hud_layout, hud_overlays,
     inventory_effects, java_text, jigsaw_block, json_folder, latency, level_loading, light, lod,
@@ -77,7 +78,6 @@ pub mod chunk_ref_net;
 pub mod chunk_store;
 pub mod clock;
 pub mod command_storage;
-pub mod confirm_screen;
 pub mod container_screen;
 pub mod content_identity;
 pub mod control;

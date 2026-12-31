@@ -946,7 +946,11 @@ impl Item {
     }
     /// The caption in the current language (English when the key is missing).
     pub fn caption_text(self) -> String {
-        crate::lang::get_or(self.caption_key(), self.caption())
+        let caption = crate::lang::get_or(self.caption_key(), self.caption());
+        match self {
+            Item::Pvp(opt) if opt.risky() => format!("[!] {caption}"),
+            _ => caption,
+        }
     }
     /// The description in the current language (English when the key is missing).
     pub fn description_text(self) -> String {

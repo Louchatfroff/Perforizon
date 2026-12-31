@@ -20,11 +20,24 @@ The **Combat help and effects** options go further than these limits. All are of
 
 - **Hitboxes through walls** show players and mobs behind blocks. Servers treat this as ESP, a cheat. Do not use
   it on a server that does not allow it in writing.
+- **Hide grass and plants** does not draw plants, so you see a player who hides in them.
+- **Block fire height** below 50% lets you see through flames; at 0% no fire is drawn on blocks.
 - **Crystal optimizer** and **Anchor optimizer** remove the crystal or the anchor before the server answers, so you
   can aim and place sooner. Some servers ban them.
 - **Hitboxes** (without walls) mark the aimed box in red, which F3+B does not do. Some servers ban hitbox mods.
 - **Elytra optimizer**, **Hit prediction** and **Projectile trails** are a smaller risk, but strict servers can
   refuse them.
+
+### The warning
+
+The options in the first four points have the mark `[!]` before their name. When you turn one on, or set the block fire
+height below 50%, the game asks first: the text says what the option does, that a server can ban you for it, and that you
+are responsible for reading the server's rules. **Cancel** or Escape leaves the option as it was. Turning an option off
+never asks, and a saved file loads without a question.
+
+`OptionsUi` compares these options before and after each click, key and wheel step (`Pvp::risks`, `Pvp::hold_risks` in
+`pvp/risk.rs`), so every row, preset and controller press goes through the same question. The dialog is `ConfirmScreen`'s
+(`confirm_screen.rs`), shown by `options_ui/risk_ask.rs`. To add an option to the list, add it to `RISKS`.
 
 ## Where it lives
 
@@ -224,7 +237,7 @@ Code: `game/entities/pvp_assist.rs`, `horizon-client-render/src/pvp/assist.rs`.
 
 | Option | Key | What it does |
 |---|---|---|
-| Hit prediction | `hitPrediction`, `hitPredictionSound` | A mob or player you hit flashes at once; the server's copy of the flash, and of the sound, is dropped. |
+| Hit prediction | `hitPrediction`, `hitPredictionSound` | A mob or player you hit flashes at once; the server's copy of the flash, and of the sound, is dropped. See below. |
 | Crystal optimizer | `crystalOptimizer` | An End crystal you hit is removed at once and comes back after 1.5 s if the server kept it. |
 | Anchor optimizer | `anchorOptimizer` | A charged respawn anchor you set off where anchors explode is removed at once. |
 | Elytra optimizer | `elytraOptimizer` | Gliding ends at once when no glider is worn. |
@@ -234,6 +247,13 @@ Code: `game/entities/pvp_assist.rs`, `horizon-client-render/src/pvp/assist.rs`.
 | Projectile trails | `projectileTrails` | Two seconds of path behind arrows, pearls and potions. |
 | Particle filter | `hideExplosionParticles`, `hideSmokeParticles`, `hidePotionParticles` | Those particles are not added. |
 | Hide totem animation | `hideTotem` | The totem activation item is scaled to nothing. |
+
+Hit prediction changes only the display. It does not send, delay or change a packet, and it does not change the reach or
+the attack timing. The time it waits for the server's copy follows your latency, so with a latency above 700 ms the flash
+and the sound do not play twice. One predicted hit drops one flash from the server: a later hit by another player still
+shows. If your latency is below 225 ms and the server does not confirm the hit in that latency plus 250 ms, the flash
+stops. With more latency the flash is already over at that time. The sound of a refused hit (`attack.nodamage`) is always
+played.
 
 Two HUD widgets come with them: **PvP item counter** (`hudItems`: totems, pearls, crystals, red below two) and
 **Sprint and sneak status** (`hudToggles`).
@@ -262,13 +282,12 @@ Only the drawing changes.
 | Bobbers | `hideBobber`, `bobberColour` | Not drawn, or tinted. |
 | Hide a bobber hooked on you | `hideHookedBobber` | In first person only. It clears your view: check a server's rules. |
 | World border | `border{Still,Growing,Shrinking}Colour`, `border{Still,Growing,Shrinking}Opacity` (0-100%) | Its colour and opacity in each state. At 0% it is not drawn, and only the red edges of the screen warn you. |
-| Block fire height | `fireHeight` (50-100%) | Flames on blocks are cut at this height of a block. It never goes below half a block. |
+| Block fire height | `fireHeight` (0-100%) | Flames on blocks are cut at this height of a block. At 0% no fire is drawn on blocks. Below 50% the game asks first. |
 | No shading | `noShading` | All sides of blocks, fluids, entities and clouds have the same brightness. Menus keep their light. |
+| Hide grass and plants | `hidePlants` | Short and tall grass, dry grass, ferns, bushes, dead bushes, firefly bushes and seagrass are not drawn. The water around seagrass stays. The selection box, collisions, sounds and particles do not change. The game asks first. |
 
-`fireHeight` and `noShading` change the terrain's meshes: `apply_settings` gives them to `render_tweaks::set_terrain`, and
-a change builds all sections and far tiles again.
-
-Left out on purpose: hidden grass and plants (they would show a player who hides there), and block fire below 50%.
+`fireHeight`, `noShading` and `hidePlants` change the terrain's meshes: `apply_settings` gives them to `render_tweaks::set_terrain`, and
+a change builds all sections and far tiles again. Far terrain (LOD) never draws these plants.
 
 ## Particles (each default off)
 

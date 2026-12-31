@@ -4,6 +4,7 @@
 //! OptionsList screens and drawn with the shared widgets.
 mod draw;
 mod pack_drop;
+mod risk_ask;
 
 use horizon_core::java_number::{float_to_string, format_fixed2};
 use horizon_optifine::better_grass::Mode as BetterGrassMode;
@@ -1955,6 +1956,8 @@ pub struct OptionsUi {
     /// The title over `resource_error`, when it is not `resourcePack.load_fail`
     /// (a pack drop's alert, `pack_drop::show_drop_outcome`).
     resource_error_title: Option<Text>,
+    asked: Vec<crate::pvp::Asked>,
+    ask_focus: Option<usize>,
     /// When the pack screen's search box took the focus (its cursor blink).
     pack_focus: Instant,
     /// The selection carried over from a pack screen made again over a changed pack list
@@ -2081,6 +2084,8 @@ impl Default for OptionsUi {
             data_pack_stamp: (Vec::new(), Instant::now()),
             resource_error: None,
             resource_error_title: None,
+            asked: Vec::new(),
+            ask_focus: None,
             pack_focus: Instant::now(),
             pack_reselected: false,
             in_world: false,
@@ -2448,7 +2453,7 @@ impl OptionsUi {
     /// `EditBox` that `canConsumeInput`): the language list's, the settings
     /// search, or the pack screen's.
     pub fn typing(&self) -> bool {
-        self.resource_error.is_none()
+        !self.blocked()
             && match self.page() {
                 Page::Language => true,
                 Page::Packs => self
@@ -2669,6 +2674,7 @@ impl OptionsUi {
         self.discard_draw();
         self.stack.clear();
         self.data_pack_dir = None;
+        self.asked.clear();
         self.focus = None;
         self.focus_from_keyboard = false;
         self.can_change_value = false;
@@ -3509,7 +3515,15 @@ impl OptionsUi {
         drag: bool,
         right: bool,
     ) -> Vec<Event> {
+        if self.asking() {
+            if drag || right {
+                return Vec::new();
+            }
+            return self.click_ask(s, atlas, (x, y), size);
+        }
+        let before = s.extras.pvp.risks();
         let events = self.click_unrevised(s, atlas, x, y, size, framebuffer, drag, right);
+        self.hold_risks(s, before);
         // A click that changed nothing the layout reads (an empty spot, a
         // focus move) keeps the built layout.
         if !events.is_empty() {
@@ -4067,7 +4081,12 @@ impl OptionsUi {
         framebuffer: [i32; 2],
         amount: f32,
     ) -> Vec<Event> {
+        if self.blocked() {
+            return Vec::new();
+        }
+        let before = s.extras.pvp.risks();
         let events = self.wheel_unrevised(s, size, cursor, framebuffer, amount);
+        self.hold_risks(s, before);
         if !events.is_empty() {
             self.relayout();
         }
@@ -4168,7 +4187,7 @@ impl OptionsUi {
     }
     /// The mouse wheel at the cursor.
     pub fn scroll_at(&mut self, s: &Settings, size: (f32, f32), cursor: (f32, f32), amount: f32) {
-        if self.resource_error.is_some() {
+        if self.blocked() {
             return;
         }
         if let Some(shell) = self.shell_mut() {
@@ -4310,6 +4329,9 @@ impl OptionsUi {
             .map(|c| c.picture(&atlas.font, size))
     }
     pub fn back(&mut self, s: &mut Settings) -> Vec<Event> {
+        if self.asking() {
+            return self.answer(s, false);
+        }
         self.relayout();
         let mut events = Vec::new();
         // A pack's screen goes back to the one that opened it.
@@ -4399,7 +4421,7 @@ impl OptionsUi {
     }
     /// Typed text (the language search box).
     pub fn type_text(&mut self, atlas: &HudAtlas, text: &str) {
-        if self.resource_error.is_some() {
+        if self.blocked() {
             return;
         }
         if self.page() == Page::Packs
@@ -4443,7 +4465,7 @@ impl OptionsUi {
         shortcut: crate::clipboard::EditShortcut,
         clipboard: &mut dyn crate::clipboard::Clipboard,
     ) -> bool {
-        if self.resource_error.is_some() || self.selected_key.is_some() {
+        if self.blocked() || self.selected_key.is_some() {
             return false;
         }
         if self.page() == Page::Packs
@@ -4565,7 +4587,12 @@ impl OptionsUi {
         text: Option<&str>,
         shift: bool,
     ) -> Vec<Event> {
+        if self.asking() {
+            return self.key_ask(s, atlas, key, shift);
+        }
+        let before = s.extras.pvp.risks();
         let events = self.key_modifiers_unrevised(s, atlas, key, text, shift);
+        self.hold_risks(s, before);
         if !events.is_empty() {
             self.relayout();
         }

@@ -67,6 +67,7 @@ pub(super) fn mesh_section(
     scratch.better_grass_mode = settings.better_grass_mode;
     scratch.drop_small_plants = settings.distant;
     scratch.fire_crop = render_tweaks::fire_crop();
+    scratch.hide_plants = render_tweaks::hide_plants();
     scratch.one_variant = flat;
     scratch.unmerged = settings.unmerged;
     // Solid leaves beside another column's cutout ones must keep the faces toward them.

@@ -124,6 +124,7 @@ fn make_tables(info: Vec<Info>, with_ao_table: bool) -> MeshTables {
             Vec::new()
         },
         state_flags: StateFlags::build_table(&info),
+        foliage: vec![],
         info: info.into(),
         visibility: FaceVisibility::empty(),
         water_still: 0,
@@ -240,6 +241,7 @@ pub(crate) fn fixture() -> (Scratch, Assets, RenderAssets, MeshTables, Biomes) {
         full_faces: vec![0; 3],
         ao_info,
         state_flags,
+        foliage: vec![],
         visibility: FaceVisibility::empty(),
         water_still: 0,
         water_flow: 0,

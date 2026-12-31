@@ -1923,6 +1923,7 @@ pub struct MeshTables {
     /// Per-state flags packed into one byte each (`StateFlags`) so hidden-block
     /// checks, leaf culling, and neighbour face culling stay in L1D cache.
     state_flags: Vec<StateFlags>,
+    foliage: Vec<bool>,
     pub visibility: FaceVisibility,
     water_still: u16,
     water_flow: u16,
@@ -2250,6 +2251,11 @@ impl MeshTables {
                 .collect(),
             ao_info: lighting::AoInfo::build_table(&info),
             state_flags,
+            foliage: facts
+                .states
+                .iter()
+                .map(|s| render_tweaks::is_foliage(&s.name))
+                .collect(),
             info: info.into_iter().collect(),
             visibility,
             water_still: layer("minecraft:block/water_still")?,
@@ -2799,6 +2805,7 @@ pub struct MeshScratch {
     /// Leave out small plants, for a distant section.
     pub drop_small_plants: bool,
     pub fire_crop: Option<f32>,
+    pub hide_plants: bool,
     /// Give every block its state's same model, for a distant section: randomly turned
     /// textures would keep its faces from merging.
     pub one_variant: bool,
@@ -3853,6 +3860,7 @@ impl Mesher<'_> {
             (scratch.drop_small_plants, scratch.seal_leaf_borders);
         let one_variant = scratch.one_variant;
         let fire_crop = scratch.fire_crop;
+        let hide_plants = scratch.hide_plants;
         let has_special = section.blocks.is_global()
             || section
                 .blocks
@@ -3987,6 +3995,7 @@ impl Mesher<'_> {
                     }
                     if !state.model
                         || drop_small_plants && state_flags[id as usize].is_small_plant()
+                        || hide_plants && self.tables.foliage[id as usize]
                     {
                         continue;
                     }

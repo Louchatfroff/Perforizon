@@ -2,7 +2,8 @@
 // Copyright (C) Microcontrollers
 // https://codeberg.org/MicrocontrollersDev/RenderTweaks
 // Commit 1d2c76f8c60b32124b650e59dcaac627099cadec
-// Sources: NoShading.java, util/fire/CroppedFireModel.java, util/fire/FireQuadCropper.java,
+// Sources: NoShading.java, util/foliage/HideFoliage.java, util/fire/CroppedFireModel.java,
+// util/fire/FireQuadCropper.java, mixin/BlockBehaviourMixin.java (hidden foliage),
 // mixin/ClientLevelMixin.java, mixin/CloudRendererMixin.java, mixin/LightingMixin.java,
 // mixin/WorldBorderRendererMixin.java, mixin/FishingHookRendererMixin.java,
 // mixin/FishingHookRenderStateMixin.java,
@@ -13,16 +14,20 @@ use crate::{
 };
 use glam::Vec3;
 use horizon_hooks::look::World;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU16, Ordering};
 
-const NO_SHADING: u8 = 1 << 7;
+const FIRE_PERCENT: u16 = 0x7F;
+const NO_SHADING: u16 = 1 << 7;
+const HIDE_PLANTS: u16 = 1 << 8;
 
 pub const FLAT_LIGHTS: (Vec3, Vec3) = (Vec3::splat(10000.0), Vec3::splat(-10000.0));
 
-static TERRAIN: AtomicU8 = AtomicU8::new(100);
+static TERRAIN: AtomicU16 = AtomicU16::new(100);
 
-pub fn set_terrain(no_shading: bool, fire_percent: u8) -> bool {
-    let bits = fire_percent.clamp(50, 100) | if no_shading { NO_SHADING } else { 0 };
+pub fn set_terrain(no_shading: bool, fire_percent: u8, hide_plants: bool) -> bool {
+    let bits = u16::from(fire_percent.min(100))
+        | if no_shading { NO_SHADING } else { 0 }
+        | if hide_plants { HIDE_PLANTS } else { 0 };
     TERRAIN.swap(bits, Ordering::Relaxed) != bits
 }
 
@@ -31,8 +36,29 @@ pub fn no_shading() -> bool {
     TERRAIN.load(Ordering::Relaxed) & NO_SHADING != 0
 }
 
+pub fn hide_plants() -> bool {
+    TERRAIN.load(Ordering::Relaxed) & HIDE_PLANTS != 0
+}
+
+pub(crate) fn is_foliage(name: &str) -> bool {
+    matches!(
+        name,
+        "minecraft:short_grass"
+            | "minecraft:tall_grass"
+            | "minecraft:short_dry_grass"
+            | "minecraft:tall_dry_grass"
+            | "minecraft:fern"
+            | "minecraft:large_fern"
+            | "minecraft:bush"
+            | "minecraft:dead_bush"
+            | "minecraft:firefly_bush"
+            | "minecraft:seagrass"
+            | "minecraft:tall_seagrass"
+    )
+}
+
 pub fn fire_crop() -> Option<f32> {
-    let percent = TERRAIN.load(Ordering::Relaxed) & !NO_SHADING;
+    let percent = TERRAIN.load(Ordering::Relaxed) & FIRE_PERCENT;
     (percent < 100).then(|| f32::from(percent) / 100.0)
 }
 
@@ -45,6 +71,9 @@ pub(crate) enum Cropped {
 }
 
 pub(crate) fn crop(face: &BakedFace, max_y: f32) -> Cropped {
+    if max_y <= 0.0 {
+        return Cropped::Gone;
+    }
     let (positions, uv) = (&face.quad.positions, &face.quad.uv);
     if positions.iter().all(|p| p[1] <= max_y) {
         return Cropped::Whole;
@@ -183,6 +212,7 @@ mod tests {
             )
         };
         assert!(matches!(crop(&face(0.5), 0.5), Cropped::Whole));
+        assert!(matches!(crop(&face(0.5), 0.0), Cropped::Gone));
         let Cropped::Part(cut) = crop(&face(1.0), 0.5) else {
             panic!("the flame is higher than the limit");
         };
