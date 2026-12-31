@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 pub mod actions;
 pub mod clipboard;
+pub mod event_thread;
 pub mod flickstick;
 pub mod gamepad;
 pub mod gameplay_guide;

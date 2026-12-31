@@ -359,6 +359,32 @@ impl LowLatencyMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum RawInputHandlerMode {
+    #[default]
+    Off,
+    NoLegacy,
+    Unoptimized,
+}
+impl RawInputHandlerMode {
+    pub const ALL: [Self; 3] = [Self::Off, Self::NoLegacy, Self::Unoptimized];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::NoLegacy => "nolegacy",
+            Self::Unoptimized => "unoptimized",
+        }
+    }
+    fn parse(s: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|m| m.name() == s)
+            .unwrap_or_default()
+    }
+}
+
+
+
 /// What the frame limiter does in the last half millisecond before a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Pacing {
@@ -1118,6 +1144,9 @@ pub struct Graphics {
     pub latency_hud: bool,
     pub low_latency: LowLatencyMode,
     pub buffered_raw_input: bool,
+    pub raw_input_handler: RawInputHandlerMode,
+    pub event_thread: bool,
+    pub async_logger: bool,
     pub overlay: Overlay,
     /// World resolution as a percentage of the window's (50..=200).
     pub resolution_scale: u32,
@@ -1219,6 +1248,9 @@ impl Default for Graphics {
             latency_hud: false,
             low_latency: LowLatencyMode::Off,
             buffered_raw_input: false,
+            raw_input_handler: RawInputHandlerMode::Off,
+            event_thread: false,
+            async_logger: false,
             entity_culling: EntityCullingMode::Off,
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
@@ -1289,10 +1321,13 @@ fn bool_text(v: bool) -> &'static str {
     if v { "true" } else { "false" }
 }
 impl Graphics {
-    pub fn load(dir: &Path) -> Self {
-        let mut g: Self = fs::read_to_string(dir.join(FILE))
+    pub fn read(dir: &Path) -> Self {
+        fs::read_to_string(dir.join(FILE))
             .map(|t| Self::parse(&t))
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+    pub fn load(dir: &Path) -> Self {
+        let mut g = Self::read(dir);
         let marker = dir.join(HDR_MARKER);
         if let Ok(text) = fs::read_to_string(&marker)
             && fs::remove_file(&marker).is_ok()
@@ -1419,6 +1454,9 @@ impl Graphics {
                 "latencyHud" => g.latency_hud = flag(g.latency_hud),
                 "lowLatency" => g.low_latency = LowLatencyMode::parse(value),
                 "bufferedRawInput" => g.buffered_raw_input = flag(g.buffered_raw_input),
+                "rawInputHandler" => g.raw_input_handler = RawInputHandlerMode::parse(value),
+                "eventThread" => g.event_thread = flag(g.event_thread),
+                "asyncLogger" => g.async_logger = flag(g.async_logger),
                 "ditherCutoutMips" => g.dither_cutout_mips = flag(g.dither_cutout_mips),
                 "simpleDistantChunks" => {
                     let chunks = number(g.simple_distant_chunks);
@@ -1641,6 +1679,9 @@ impl Graphics {
         text += &format!("latencyHud:{}\n", bool_text(self.latency_hud));
         text += &format!("lowLatency:{}\n", self.low_latency.name());
         text += &format!("bufferedRawInput:{}\n", bool_text(self.buffered_raw_input));
+        text += &format!("rawInputHandler:{}\n", self.raw_input_handler.name());
+        text += &format!("eventThread:{}\n", bool_text(self.event_thread));
+        text += &format!("asyncLogger:{}\n", bool_text(self.async_logger));
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
         text
     }
@@ -1998,6 +2039,9 @@ mod tests {
             latency_hud: true,
             low_latency: LowLatencyMode::Boost,
             buffered_raw_input: true,
+            raw_input_handler: RawInputHandlerMode::Unoptimized,
+            event_thread: true,
+            async_logger: true,
             entity_culling: EntityCullingMode::Synchronous,
             entity_culling_precheck: 128,
             particle_culling: ParticleCullingMode::Asynchronous,

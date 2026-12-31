@@ -870,8 +870,7 @@ async fn open_backend(
                 !tried.contains(&info) && (allow_cpu || !is_software(info.device_type))
             }) {
                 surface = Some(
-                    instance
-                        .create_surface(target.for_attempt()?.clone())
+                    create_surface(instance, target.for_attempt()?.clone())
                         .map_err(|e| NoDevice::Failed(format!("{name} surface: {e}")))?,
                 );
             }
@@ -924,6 +923,16 @@ fn gives_way(failure: &AdapterFailure, _allow_cpu: bool) -> bool {
         }
     }
 }
+pub(super) fn create_surface(
+    instance: &wgpu::Instance,
+    window: Arc<Window>,
+) -> std::result::Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError> {
+    let instance = instance.clone();
+    crate::event_thread::on_main_thread(move || instance.create_surface(window))
+}
+
+
+
 /// A surface for `window` (none `offscreen`) and the adapter `open_backend`
 /// asks `instance` for. `Failed` is the surface's error, `NoAdapter` the
 /// request's.
@@ -937,8 +946,7 @@ async fn surface_and_adapter(
         None
     } else {
         Some(
-            instance
-                .create_surface(window.clone())
+            create_surface(instance, window.clone())
                 .map_err(|e| NoDevice::Failed(e.to_string()))?,
         )
     };

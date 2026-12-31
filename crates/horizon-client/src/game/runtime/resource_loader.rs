@@ -447,9 +447,9 @@ pub(super) fn run_loading(
     // As in `run_event_loop`, which only automated runs go through: before AppKit's loop runs.
     #[cfg(target_os = "macos")]
     app_nap::keep_away();
-    let buffered = loading.settings.horizon.buffered_raw_input;
+    let horizon = loading.settings.horizon.clone();
     let mut app = App::Loading(Box::new(loading));
-    let result = loading_screen::game_loop(buffered)?.run_app(&mut app);
+    let result = event_loop::run_app(&horizon, &mut app);
     narrator::stop();
     match &mut app {
         // Ready: splitscreen around P1's game.

@@ -10,7 +10,7 @@ pub(super) enum ClientQuit {
 }
 
 #[cfg(windows)]
-pub(super) fn deliver_raw_motion(app: &mut impl ApplicationHandler, event_loop: &ActiveEventLoop) {
+pub(super) fn deliver_raw_motion(app: &mut impl LoopApp, event_loop: &dyn EventLoopCtl) {
     if let Some(delta) = horizon_threads::raw_mouse::take() {
         app.device_event(
             event_loop,
@@ -623,7 +623,7 @@ impl Game<'_> {
                 Ok(true) => event_loop.exit(),
                 Ok(false) => {
                     if let Some(window) = &self.window {
-                        window.request_redraw();
+                        horizon_client::event_thread::request_redraw(window);
                     }
                     // Yield between polls even when disk I/O is slow.
                     event_loop.set_control_flow(ControlFlow::WaitUntil(
@@ -723,7 +723,7 @@ impl Game<'_> {
                 if let Some(r) = &mut self.renderer {
                     r.pace_latency();
                 }
-                w.request_redraw();
+                horizon_client::event_thread::request_redraw(w);
             }
         } else if self.options.headless {
             // The headless loop paces the frames itself (`run_headless`).
@@ -759,8 +759,8 @@ impl Game<'_> {
     }
 }
 
-impl ApplicationHandler for Game<'_> {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl LoopApp for Game<'_> {
+    fn resumed(&mut self, event_loop: &dyn EventLoopCtl) {
         if self.window.is_some() {
             return;
         }
@@ -781,11 +781,9 @@ impl ApplicationHandler for Game<'_> {
             return;
         }
         debug_keys::warm_debug_cpu();
-        self.hidden_cursor = Some(
-            event_loop.create_custom_cursor(
-                winit::window::CustomCursor::from_rgba(vec![0, 0, 0, 0], 1, 1, 0, 0)
-                    .expect("the transparent cursor is a valid one-pixel image"),
-            ),
+        self.hidden_cursor = event_loop.create_custom_cursor(
+            winit::window::CustomCursor::from_rgba(vec![0, 0, 0, 0], 1, 1, 0, 0)
+                .expect("the transparent cursor is a valid one-pixel image"),
         );
         // The Window constructor: created fullscreen when options.txt or --fullscreen says so.
         let fullscreen = self.settings.fullscreen || self.options.fullscreen;
@@ -829,7 +827,9 @@ impl ApplicationHandler for Game<'_> {
         horizon_client::window::settle_created_fullscreen(&window, fullscreen);
         #[cfg(target_os = "windows")]
         if let Some(hwnd) = hwnd(&window) {
-            horizon_threads::system_menu::suppress(hwnd);
+            horizon_client::event_thread::on_main_thread(move || {
+                horizon_threads::system_menu::suppress(hwnd);
+            });
         }
         drop(window_step);
         match self.new_renderer(window.clone()) {
@@ -854,7 +854,7 @@ impl ApplicationHandler for Game<'_> {
     }
 
     #[cfg(target_os = "android")]
-    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+    fn suspended(&mut self, event_loop: &dyn EventLoopCtl) {
         if self.window.is_some() {
             self.pause_for_android_suspend();
             self.window = None;
@@ -865,7 +865,7 @@ impl ApplicationHandler for Game<'_> {
         event_loop.set_control_flow(ControlFlow::Wait);
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &dyn EventLoopCtl, id: WindowId, event: WindowEvent) {
         #[cfg(windows)]
         if matches!(event, WindowEvent::RedrawRequested) {
             deliver_raw_motion(self, event_loop);
@@ -946,7 +946,7 @@ impl ApplicationHandler for Game<'_> {
             });
         }
     }
-    fn device_event(&mut self, event_loop: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+    fn device_event(&mut self, event_loop: &dyn EventLoopCtl, _: DeviceId, event: DeviceEvent) {
         #[cfg(target_os = "android")]
         if self.window.is_none() {
             return;
@@ -1003,7 +1003,7 @@ impl ApplicationHandler for Game<'_> {
             }
         }
     }
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &dyn EventLoopCtl) {
         #[cfg(windows)]
         deliver_raw_motion(self, event_loop);
         self.idle(event_loop);
@@ -1011,7 +1011,7 @@ impl ApplicationHandler for Game<'_> {
     /// The application is ending. On macOS, Quit (Cmd+Q) ends it through
     /// applicationWillTerminate without a CloseRequested; vanilla's GLFW
     /// window turns it into a window close, so Minecraft.stop saves the world.
-    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+    fn exiting(&mut self, _event_loop: &dyn EventLoopCtl) {
         self.shut_down();
     }
 }

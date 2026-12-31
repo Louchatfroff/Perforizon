@@ -333,7 +333,7 @@ impl<'a> Split<'a> {
 
     /// Every player into its view: its window, then its size. Keyboard and mouse follow their
     /// player into another window; a player whose view moved or grew shows where on its badge.
-    pub(super) fn relayout(&mut self, event_loop: &ActiveEventLoop) {
+    pub(super) fn relayout(&mut self, event_loop: &dyn EventLoopCtl) {
         let views = self.views();
         let before = std::mem::replace(&mut self.applied, views);
         for (i, &(surface, at, size)) in self.applied.clone().iter().enumerate() {
@@ -495,7 +495,7 @@ impl<'a> Split<'a> {
 
     /// The windows the players' screens need: the game's (hidden while nobody plays on it), one
     /// on each monitor picked, one for each player who wants its own. True when they changed.
-    pub(super) fn sync_surfaces(&mut self, event_loop: &ActiveEventLoop) -> bool {
+    pub(super) fn sync_surfaces(&mut self, event_loop: &dyn EventLoopCtl) -> bool {
         if self.surfaces.is_empty() {
             return false;
         }
@@ -525,11 +525,7 @@ impl<'a> Split<'a> {
             s.key == 1 || (wanted.contains(&s.key) && placements.get(&s.key) == Some(&s.placement))
         });
         // macOS would join new windows to the game's as tabs (when the system prefers tabs).
-        #[cfg(target_os = "macos")]
-        {
-            use winit::platform::macos::ActiveEventLoopExtMacOS;
-            event_loop.set_allows_automatic_window_tabbing(false);
-        }
+        event_loop.disallow_window_tabbing();
         let mut failed = Vec::new();
         for key in &wanted {
             if failed.contains(key) || self.surfaces.iter().any(|s| &s.key == key) {
@@ -587,7 +583,6 @@ impl<'a> Split<'a> {
             };
             let made = event_loop
                 .create_window(attributes)
-                .map_err(Into::into)
                 .and_then(|w| {
                     let w = Arc::new(w);
                     // The new surface configures itself on the players' device, and that

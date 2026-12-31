@@ -100,6 +100,15 @@ pub(crate) struct Options {
 }
 
 impl Options {
+    pub(crate) fn opens_a_window(&self) -> bool {
+        self.execution_role.is_client()
+            && !self.headless
+            && !self.prepare_caches
+            && self.convert.is_none()
+    }
+
+
+
     /// Whether this `Game` is the process's client start: not a dedicated server, and not
     /// a splitscreen guest, whose `run` is another local player joining the same process.
     pub(super) fn is_client_start(&self) -> bool {

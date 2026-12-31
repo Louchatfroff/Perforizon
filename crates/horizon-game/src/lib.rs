@@ -61,7 +61,9 @@ pub fn main() {
     let startup = horizon_client::entry::prepare();
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);
-    horizon_mod_host::main_with(Vec::new(), &[], &[], startup);
+    horizon_client::entry::run_on_render_thread(startup, |startup| {
+        horizon_mod_host::main_with(Vec::new(), &[], &[], startup);
+    });
 }
 
 /// A built-in mod compiled into the executable, registered before [`main`].

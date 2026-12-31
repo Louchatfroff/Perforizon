@@ -938,7 +938,7 @@ impl Game<'_> {
     /// Fires `window_resize` once when the physical or GUI-scaled dimensions change.
     pub(super) fn notify_window_resize(&mut self) {
         let Some(window) = &self.window else { return };
-        let now = self.resize_state_of(window.inner_size());
+        let now = self.resize_state_of(horizon_client::event_thread::inner_size(window));
         if now.differs_from(&mut self.resize_state) {
             if let Some(position) = self.cursor.physical {
                 // pad_follow_resize needs the old GUI point until the new layout is drawn.
@@ -1017,7 +1017,9 @@ impl Game<'_> {
             iconified: self
                 .window
                 .as_ref()
-                .is_some_and(|w| w.is_minimized().unwrap_or(false)),
+                .is_some_and(|w| {
+                    horizon_client::event_thread::is_minimized(w).unwrap_or(false)
+                }),
             focused: self.focused,
             // Window.isExclusiveFullscreen.
             exclusive_fullscreen: self

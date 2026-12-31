@@ -3,7 +3,7 @@ use horizon_hooks::pages::{self as added, Act};
 use crate::{
     extras::Item,
     extras_ui::{self, act, added_shell_row, group_named, item_row, pages, steps},
-    graphics::LowLatencyMode,
+    graphics::{LowLatencyMode, RawInputHandlerMode},
     graphics_ui, lang,
     options_ui::{Event, Link, Page},
     pad_glyph::Glyphs,
@@ -33,6 +33,9 @@ pub(crate) enum CenterRow {
     Latency,
     LowLatency,
     RawInput,
+    RawInputHandler,
+    EventThread,
+    AsyncLogger,
     HudEditor,
     PvpPreset,
     Bedrock,
@@ -145,9 +148,47 @@ impl Screen for CenterScreen {
                     lang::get("horizon.center.raw_input"),
                     Value::Switch(s.horizon.buffered_raw_input),
                 )
-                .about(lang::get("horizon.center.raw_input.tooltip")),
+                .about(lang::get("horizon.center.raw_input.tooltip"))
+                .blocked(
+                    (s.horizon.raw_input_handler != RawInputHandlerMode::Off)
+                        .then(|| lang::get("horizon.center.raw_input.replaced")),
+                ),
+            );
+            quick.push(
+                Row::new(
+                    CenterRow::RawInputHandler,
+                    lang::get("horizon.center.raw_input_handler"),
+                    Value::Choice(lang::get(match s.horizon.raw_input_handler {
+                        RawInputHandlerMode::Off => "horizon.center.raw_input_handler.off",
+                        RawInputHandlerMode::NoLegacy => {
+                            "horizon.center.raw_input_handler.nolegacy"
+                        }
+                        RawInputHandlerMode::Unoptimized => {
+                            "horizon.center.raw_input_handler.unoptimized"
+                        }
+                    })),
+                )
+                .about(lang::get("horizon.center.raw_input_handler.tooltip")),
             );
         }
+        if crate::event_thread::SUPPORTED {
+            quick.push(
+                Row::new(
+                    CenterRow::EventThread,
+                    lang::get("horizon.center.event_thread"),
+                    Value::Switch(s.horizon.event_thread),
+                )
+                .about(lang::get("horizon.center.event_thread.tooltip")),
+            );
+        }
+        quick.push(
+            Row::new(
+                CenterRow::AsyncLogger,
+                lang::get("horizon.center.async_logger"),
+                Value::Switch(s.horizon.async_logger),
+            )
+            .about(lang::get("horizon.center.async_logger.tooltip")),
+        );
         let visual = vec![
             open(Page::Graphics, "options.video"),
             open(Page::GraphicsBenchmark, graphics_ui::Page::Benchmark.name())
@@ -265,6 +306,14 @@ impl Screen for CenterScreen {
             CenterRow::RawInput => {
                 s.horizon.buffered_raw_input = !s.horizon.buffered_raw_input;
             }
+            CenterRow::RawInputHandler => {
+                let all = RawInputHandlerMode::ALL;
+                let at = all.iter().position(|m| *m == s.horizon.raw_input_handler);
+                let step = if back { all.len() - 1 } else { 1 };
+                s.horizon.raw_input_handler = all[(at.unwrap_or(0) + step) % all.len()];
+            }
+            CenterRow::EventThread => s.horizon.event_thread = !s.horizon.event_thread,
+            CenterRow::AsyncLogger => s.horizon.async_logger = !s.horizon.async_logger,
             CenterRow::PvpPreset => pvp::apply_preset(s),
             CenterRow::HudEditor => return vec![Output::Event(Event::HudEditor)],
             CenterRow::Bedrock => return vec![Output::Event(Event::BedrockToggle)],
@@ -293,7 +342,10 @@ impl Screen for CenterScreen {
             | CenterRow::Culling
             | CenterRow::Latency
             | CenterRow::LowLatency
-            | CenterRow::RawInput => true,
+            | CenterRow::RawInput
+            | CenterRow::RawInputHandler
+            | CenterRow::EventThread
+            | CenterRow::AsyncLogger => true,
             CenterRow::Added(page, r) => steps(page, r),
             _ => false,
         };

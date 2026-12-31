@@ -3709,7 +3709,10 @@ impl Renderer {
                             .take();
                         Some(match spare {
                             Some(surface) => surface,
-                            None => renderer.instance.create_surface(target.current.clone())?,
+                            None => device::create_surface(
+                                &renderer.instance,
+                                target.current.clone(),
+                            )?,
                         })
                     },
                     instance: renderer.instance.clone(),
@@ -6911,7 +6914,7 @@ impl Renderer {
         self.surface = None;
         let surface = match spare {
             Some(surface) => surface,
-            None => self.instance.create_surface(self.window.clone())?,
+            None => device::create_surface(&self.instance, self.window.clone())?,
         };
         let configured = Self::configure(
             &self.device,

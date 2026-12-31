@@ -137,6 +137,38 @@ pub(crate) fn code_refusal(id: &str) -> Option<String> {
     CODE_RUNTIME.get().and_then(|runtime| (runtime.refusal)(id))
 }
 
+fn settings_dir(launch: &LaunchArguments) -> std::path::PathBuf {
+    let player_dir = launch.rest.iter().find_map(|arg| match arg {
+        Argument::Value(name, value) if name == "--player-dir" => Some(value.into()),
+        _ => None,
+    });
+    player_dir.unwrap_or_else(|| launch.context.game_dir.clone())
+}
+
+fn event_thread_wanted(startup: &Startup) -> bool {
+    horizon_client::event_thread::SUPPORTED
+        && startup.options.opens_a_window()
+        && horizon_client::graphics::Graphics::read(&settings_dir(&startup.launch)).event_thread
+}
+
+pub fn run_on_render_thread(startup: Startup, body: impl FnOnce(Startup) + Send + 'static) {
+    if !event_thread_wanted(&startup) {
+        return body(startup);
+    }
+    let started = horizon_client::event_thread::run(|render_thread| {
+        horizon_guest_stack::spawn("main".into(), move || {
+            let _render_thread = render_thread;
+            body(startup);
+        })
+    });
+    if let Err(error) = started {
+        eprintln!("Horizon: the render thread did not start: {error}");
+        std::process::exit(game::exit_code::ERROR);
+    }
+}
+
+
+
 /// Start the engine with dependency-ordered code supplied by the host.
 pub fn start<G>(
     mut native: horizon_mod_package::runtime::Runtime,
@@ -207,8 +239,9 @@ pub fn start<G>(
         (launch.context.home.clone(), "client", "Render thread")
     };
     if !is_convert {
-        logging::init(
+        logging::init_with(
             logging::player_dir_override().unwrap_or(home.as_path()),
+            Some(&settings_dir(&launch)),
             thread,
         );
     }

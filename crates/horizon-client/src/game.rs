@@ -105,7 +105,7 @@ pub(crate) use inventory_add::{inventory_add, place_whole_in_empty};
 mod host;
 mod native_hooks;
 use editor_overlay::EditorOverlay;
-use event_loop::EventLoopCtl;
+use event_loop::{EventLoopCtl, LoopApp};
 use hand::interact_location;
 pub(crate) use hit::Hit;
 use horizon_client::random_source;
@@ -194,10 +194,9 @@ use std::{
     time::{Duration, Instant},
 };
 use winit::{
-    application::ApplicationHandler,
     error::EventLoopError,
     event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    event_loop::{ControlFlow, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
     window::{CursorGrabMode, CustomCursor, Window, WindowId},
 };
@@ -13145,7 +13144,15 @@ const NUMERIC_KEYS: [KeyCode; 11] = [
 /// The window's `HWND`, for the boot screen's GDI paint (`horizon_threads`):
 /// the raw handle read is safe, the paint is not.
 #[cfg(target_os = "windows")]
-fn hwnd(window: &Window) -> Option<isize> {
+fn hwnd(window: &Arc<Window>) -> Option<isize> {
+    let window = window.clone();
+    horizon_client::event_thread::on_main_thread(move || window_hwnd(&window))
+}
+
+
+
+#[cfg(target_os = "windows")]
+fn window_hwnd(window: &Window) -> Option<isize> {
     use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
     match window.window_handle() {
         Ok(raw) => match raw.as_raw() {

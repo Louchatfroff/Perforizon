@@ -30,6 +30,8 @@ pub mod process_memory;
 #[cfg(target_os = "linux")]
 pub mod profile;
 #[cfg(windows)]
+pub mod raw_input_handler;
+#[cfg(windows)]
 pub mod raw_mouse;
 #[cfg(target_os = "linux")]
 pub mod sampler;
@@ -356,6 +358,26 @@ fn favour() -> bool {
 fn favour() -> bool {
     false
 }
+
+#[cfg(windows)]
+pub fn raise_event_polling_thread() -> bool {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_HIGHEST,
+    };
+    let priority = if available_parallelism().map_or(1, |n| n.get()) >= 4 {
+        THREAD_PRIORITY_HIGHEST
+    } else {
+        THREAD_PRIORITY_ABOVE_NORMAL
+    };
+    unsafe { SetThreadPriority(GetCurrentThread(), priority) != 0 }
+}
+
+#[cfg(not(windows))]
+pub fn raise_event_polling_thread() -> bool {
+    false
+}
+
+
 
 /// Called by a chunk decoder thread as it starts (the `ChunkDecoder` worker,
 /// up to four): the calling thread stays at the ordinary priority, below the
