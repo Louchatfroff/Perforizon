@@ -1282,7 +1282,7 @@ impl Renderer {
             self.flat.is_some(),
             pack,
             self.pack_terrain_flat,
-            self.packed_on,
+            self.packed_on || packed_for_merging(),
         );
         narrow::source_quads(pack);
         // Sections uploaded before a pack drew carry no sources for it: the first world
@@ -1307,7 +1307,7 @@ impl Renderer {
         packed::pack_quads(want);
         let laid_out = self.sections.values().any(|s| s.packed)
             || self.lods.values().any(|t| t.holds_packed());
-        if !want && laid_out {
+        if !want && laid_out || want && !self.packed_on && !self.sections.is_empty() {
             self.sections_dropped = true;
             self.clear_sections(self.layout);
         }

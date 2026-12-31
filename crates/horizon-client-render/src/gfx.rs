@@ -697,6 +697,14 @@ fn packed_wanted(backend: wgpu::Backend, windows: bool, setting: Option<&str>) -
     }
 }
 
+fn packed_for_merging() -> bool {
+    static REFUSED: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var("HORIZON_PACKED_QUADS").as_deref() == Ok("0"));
+    (crate::mesher::greedy_meshing() || crate::mesher::greedy_water())
+        && packed::greedy_decodable()
+        && !*REFUSED
+}
+
 /// Whether a `shaders/` pack's shadow pass draws its solid list (draws `solid` of `draws`) with
 /// indirect multi-draws over the quad indices, each at its section's base vertex, rather than
 /// from the flat list (`flat::Flat::prepare`'s `skip`). Its program reads the arena page
