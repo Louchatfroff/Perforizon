@@ -107,7 +107,13 @@ impl Game<'_> {
                 (m.position, m.eye_height())
             }
         };
-        Some([p.x, (p.y + (p.y + eye)) / 2.0, p.z])
+        let ported = &self.settings.extras.pvp.ported;
+        let y = if ported.pickup_feet != 0 {
+            p.y
+        } else {
+            (p.y + (p.y + eye)) / 2.0
+        };
+        Some([p.x, y + f64::from(ported.pickup_height) / 100.0, p.z])
     }
     /// `handleTakeItemEntity`: `particleEngine.add(new ItemPickupParticle(...))` when the
     /// collector is known; it joins the group at the end of the next particle tick.
@@ -140,6 +146,9 @@ impl Game<'_> {
             Taken::Trident(_) => "trident",
         };
         *self.pickups.made.entry(kind).or_default() += 1;
+        if self.settings.extras.pvp.ported.no_pickup != 0 {
+            return;
+        }
         self.pickups.added.push(Pickup {
             taken,
             collector,

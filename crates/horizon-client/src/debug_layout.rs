@@ -1,6 +1,7 @@
 //! The F3 screen's layout (26.4 `DebugScreenDisplayer`, `DebugGroup`, `DebugColumn`,
 //! `DebugGroupContents`): titled groups of facts and lines in a left and a right column, each
 //! group staying in the column it was last drawn in.
+use crate::old_screen;
 use crate::{
     hud_layout::{GuiDraw, PoseOp, fill},
     text::Text,
@@ -248,7 +249,7 @@ fn text(out: &mut Vec<GuiDraw>, text: Text, x: i32, y: i32, color: u32) {
         x,
         y,
         color,
-        shadow: false,
+        shadow: old_screen::on(old_screen::F3_SHADOW),
     });
 }
 
@@ -292,17 +293,21 @@ impl Column<'_> {
         let right = left + full_width + 1;
         let mut y = top;
         if title_width > 0 {
-            out.push(fill(left - 1, y - 1, right, y + 8, TITLE_BACKGROUND));
+            if !old_screen::on(old_screen::F3_NO_BACK) {
+                out.push(fill(left - 1, y - 1, right, y + 8, TITLE_BACKGROUND));
+            }
             text(out, Text::literal(title), left + 3, y, TITLE);
             y += LINE_HEIGHT;
         }
-        out.push(fill(
-            left - 1,
-            y - 1,
-            right,
-            top + full_height + 1,
-            BACKGROUND,
-        ));
+        if !old_screen::on(old_screen::F3_NO_BACK) {
+            out.push(fill(
+                left - 1,
+                y - 1,
+                right,
+                top + full_height + 1,
+                BACKGROUND,
+            ));
+        }
         for ((name, value), width) in c.facts.iter().zip(names) {
             text(
                 out,

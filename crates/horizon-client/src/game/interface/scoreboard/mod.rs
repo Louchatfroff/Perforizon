@@ -1234,12 +1234,13 @@ impl Game<'_> {
         );
         let marked = horizon_hooks::engine::player_mark;
 
+        let tab_style = self.settings.extras.pvp.ported.old_tab;
         let mut inputs = TabInputs {
             players: &players,
             board,
             objective,
             screen_width: batch.width as i32,
-            online_mode,
+            online_mode: online_mode && tab_style != 2,
             gui_ticks: self.visual_ticks() as i64,
             // Horizon has no "chat background only" option: vanilla's default (on).
             background: tab_list::row_background(
@@ -1271,6 +1272,7 @@ impl Game<'_> {
         });
         inputs.replaced = replaced.as_ref();
         let mut slots = Vec::new();
+        self.tab_list.set_old(tab_style == 1);
         let draws = self.tab_list.layout_with_latency(
             &inputs,
             &self.gui.atlas.font,

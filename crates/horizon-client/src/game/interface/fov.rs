@@ -176,6 +176,7 @@ impl Game<'_> {
             ported.steady_bow_arms != 0,
         );
         horizon_client::mobs::old_looks::set_third_places(ported.third_places());
+        horizon_client::old_screen::set(ported.screen_looks());
         // A server's spectator camera on another entity: its eye height,
         // and its own field-of-view modifier when it is a player (vanilla's
         // `AbstractClientPlayer` branch), else 1; the zoom extra still

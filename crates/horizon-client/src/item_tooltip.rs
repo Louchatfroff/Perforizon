@@ -452,6 +452,9 @@ pub fn name_line(stack: &ItemStack, translate: &dyn Fn(&str) -> Option<String>) 
 /// unless a command or server set it; the ominous banner's uncommon), then
 /// the enchantment upgrade.
 pub fn rarity<'a>(stack: &ItemStack, default: &'a str) -> &'a str {
+    if let Some(old) = crate::old_screen::rarity(&stack.item) {
+        return old;
+    }
     let set = match stack.data().and_then(|d| d.other("minecraft:rarity")) {
         Some(Tag::String(s)) => match &*s.to_string_lossy() {
             "common" => Some("common"),

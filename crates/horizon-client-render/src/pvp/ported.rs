@@ -79,6 +79,26 @@ const EQUIPS: &[(&str, &str)] = &[
     ("equip_1_8", "1.8"),
     ("equip_none", "No animation"),
 ];
+const DROPS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("drops_face", "Face the camera"),
+    ("drops_flat", "Flat, face the camera"),
+];
+const F3_CROSSHAIRS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("f3_1_7", "1.7: normal crosshair"),
+    ("f3_1_8", "1.8: axes of one size"),
+];
+const TABS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("tab_1_7", "1.7"),
+    ("tab_no_heads", "No heads"),
+];
+const EFFECTS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("effects_1_8", "1.8: left of the inventory"),
+    ("effects_wide", "1.21.10: full width"),
+];
 
 macro_rules! ported {
     ($($field:ident, $opt:ident, $key:literal, $kind:expr;)*) => {
@@ -210,6 +230,53 @@ ported! {
     hide_throw_swing, HideThrowSwing, "hideThrowSwing", Kind::Switch;
     hide_entity_swing, HideEntitySwing, "hideEntitySwing", Kind::Switch;
     one_use, OneUse, "oneUse", Kind::Switch;
+    drops, Drops, "drops", Kind::Choice(DROPS);
+    drops_tilt, DropsTilt, "dropsTilt", Kind::Switch;
+    flat_frames, FlatFrames, "flatFrames", Kind::Switch;
+    flat_no_glint, FlatNoGlint, "flatNoGlint", Kind::Switch;
+    dropped_side, DroppedSide, "droppedSide", hundredths(-100, 100, 5);
+    dropped_height, DroppedHeight, "droppedHeight", hundredths(-100, 100, 5);
+    dropped_depth, DroppedDepth, "droppedDepth", hundredths(-100, 100, 5);
+    dropped_pitch, DroppedPitch, "droppedPitch", number(-180, 180, 5, 0, "°");
+    dropped_yaw, DroppedYaw, "droppedYaw", number(-180, 180, 5, 0, "°");
+    dropped_roll, DroppedRoll, "droppedRoll", number(-180, 180, 5, 0, "°");
+    dropped_size, DroppedSize, "droppedSize", percent(25, 200, 5);
+    thrown_side, ThrownSide, "thrownSide", hundredths(-100, 100, 5);
+    thrown_height, ThrownHeight, "thrownHeight", hundredths(-100, 100, 5);
+    thrown_depth, ThrownDepth, "thrownDepth", hundredths(-100, 100, 5);
+    thrown_pitch, ThrownPitch, "thrownPitch", number(-180, 180, 5, 0, "°");
+    thrown_yaw, ThrownYaw, "thrownYaw", number(-180, 180, 5, 0, "°");
+    thrown_roll, ThrownRoll, "thrownRoll", number(-180, 180, 5, 0, "°");
+    thrown_size, ThrownSize, "thrownSize", percent(25, 200, 5);
+    fireball_side, FireballSide, "fireballSide", hundredths(-100, 100, 5);
+    fireball_height, FireballHeight, "fireballHeight", hundredths(-100, 100, 5);
+    fireball_depth, FireballDepth, "fireballDepth", hundredths(-100, 100, 5);
+    fireball_pitch, FireballPitch, "fireballPitch", number(-180, 180, 5, 0, "°");
+    fireball_yaw, FireballYaw, "fireballYaw", number(-180, 180, 5, 0, "°");
+    fireball_roll, FireballRoll, "fireballRoll", number(-180, 180, 5, 0, "°");
+    fireball_size, FireballSize, "fireballSize", percent(25, 200, 5);
+    thrown_early, ThrownEarly, "thrownEarly", Kind::Switch;
+    egg_snow, EggSnow, "eggSnow", Kind::Switch;
+    pickup_feet, PickupFeet, "pickupFeet", Kind::Switch;
+    pickup_height, PickupHeight, "pickupHeight", hundredths(-100, 100, 5);
+    no_pickup, NoPickup, "noPickup", Kind::Switch;
+    old_item_glint, OldItemGlint, "oldItemGlint", Kind::Switch;
+    full_glint, FullGlint, "fullGlint", Kind::Switch;
+    potion_glint, PotionGlint, "potionGlint", Kind::Switch;
+    old_durability, OldDurability, "oldDurability", Kind::Switch;
+    old_rarity, OldRarity, "oldRarity", Kind::Switch;
+    third_crosshair, ThirdCrosshair, "thirdCrosshair", Kind::Switch;
+    crosshair_shift, CrosshairShift, "crosshairShift", Kind::Switch;
+    f3_crosshair, F3Crosshair, "f3Crosshair", Kind::Choice(F3_CROSSHAIRS);
+    f3_no_back, F3NoBack, "f3NoBack", Kind::Switch;
+    f3_shadow, F3Shadow, "f3Shadow", Kind::Switch;
+    old_tab, OldTab, "oldTab", Kind::Choice(TABS);
+    old_effects, OldEffects, "oldEffects", Kind::Choice(EFFECTS);
+    old_tooltip, OldTooltip, "oldTooltip", Kind::Switch;
+    old_slot_hover, OldSlotHover, "oldSlotHover", Kind::Switch;
+    old_button_text, OldButtonText, "oldButtonText", Kind::Switch;
+    list_edges, ListEdges, "listEdges", Kind::Switch;
+    old_chat_place, OldChatPlace, "oldChatPlace", Kind::Switch;
 }
 impl Default for Ported {
     fn default() -> Self {
@@ -355,6 +422,68 @@ pub(super) const ROWS: &[(&str, &[Opt])] = &[
             Opt::OneUse,
         ],
     ),
+    (
+        "horizon.pvp.header.old_world",
+        &[
+            Opt::Drops,
+            Opt::DropsTilt,
+            Opt::FlatFrames,
+            Opt::FlatNoGlint,
+            Opt::DroppedSide,
+            Opt::DroppedHeight,
+            Opt::DroppedDepth,
+            Opt::DroppedPitch,
+            Opt::DroppedYaw,
+            Opt::DroppedRoll,
+            Opt::DroppedSize,
+            Opt::ThrownSide,
+            Opt::ThrownHeight,
+            Opt::ThrownDepth,
+            Opt::ThrownPitch,
+            Opt::ThrownYaw,
+            Opt::ThrownRoll,
+            Opt::ThrownSize,
+            Opt::FireballSide,
+            Opt::FireballHeight,
+            Opt::FireballDepth,
+            Opt::FireballPitch,
+            Opt::FireballYaw,
+            Opt::FireballRoll,
+            Opt::FireballSize,
+            Opt::ThrownEarly,
+            Opt::EggSnow,
+            Opt::PickupFeet,
+            Opt::PickupHeight,
+            Opt::NoPickup,
+        ],
+    ),
+    (
+        "horizon.pvp.header.old_colours",
+        &[
+            Opt::OldItemGlint,
+            Opt::FullGlint,
+            Opt::PotionGlint,
+            Opt::OldDurability,
+            Opt::OldRarity,
+        ],
+    ),
+    (
+        "horizon.pvp.header.old_screen",
+        &[
+            Opt::ThirdCrosshair,
+            Opt::CrosshairShift,
+            Opt::F3Crosshair,
+            Opt::F3NoBack,
+            Opt::F3Shadow,
+            Opt::OldTab,
+            Opt::OldEffects,
+            Opt::OldTooltip,
+            Opt::OldSlotHover,
+            Opt::OldButtonText,
+            Opt::ListEdges,
+            Opt::OldChatPlace,
+        ],
+    ),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -405,6 +534,24 @@ impl Eat {
         pitch: 10.0,
         roll: 30.0,
     };
+}
+
+
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Moved {
+    pub offset: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: f32,
+}
+impl Moved {
+    fn of(offset: [i16; 3], rotation: [i16; 3], size: i16) -> Option<Self> {
+        (offset != [0; 3] || rotation != [0; 3] || size != 100).then(|| Self {
+            offset: offset.map(share),
+            rotation: rotation.map(f32::from),
+            scale: share(size),
+        })
+    }
 }
 
 
@@ -543,6 +690,52 @@ impl Ported {
             || self.off_hand_use_swing != 0
             || self.hide_throw_swing != 0
             || self.hide_entity_swing != 0
+    }
+
+
+
+    pub fn screen_looks(&self) -> u32 {
+        [
+            self.old_tooltip,
+            self.old_slot_hover,
+            self.old_button_text,
+            self.list_edges,
+            self.f3_no_back,
+            self.f3_shadow,
+            self.old_chat_place,
+            self.old_durability,
+            self.old_rarity,
+            self.old_item_glint,
+        ]
+        .iter()
+        .enumerate()
+        .fold(0, |looks, (bit, on)| looks | u32::from(*on != 0) << bit)
+    }
+
+
+
+    pub fn dropped(&self) -> Option<Moved> {
+        Moved::of(
+            [self.dropped_side, self.dropped_height, self.dropped_depth],
+            [self.dropped_pitch, self.dropped_yaw, self.dropped_roll],
+            self.dropped_size,
+        )
+    }
+
+    pub fn thrown(&self) -> Option<Moved> {
+        Moved::of(
+            [self.thrown_side, self.thrown_height, self.thrown_depth],
+            [self.thrown_pitch, self.thrown_yaw, self.thrown_roll],
+            self.thrown_size,
+        )
+    }
+
+    pub fn fireball(&self) -> Option<Moved> {
+        Moved::of(
+            [self.fireball_side, self.fireball_height, self.fireball_depth],
+            [self.fireball_pitch, self.fireball_yaw, self.fireball_roll],
+            self.fireball_size,
+        )
     }
 
 

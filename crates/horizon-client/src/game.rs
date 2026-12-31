@@ -9587,6 +9587,11 @@ impl Game<'_> {
             self.overlay_holds_view(),
         ) {
             let scale = Self::gui_metrics(size, self.settings.gui_scale_inputs()).scale;
+            let scale = if self.settings.extras.pvp.ported.f3_crosshair == 2 {
+                2.0
+            } else {
+                scale
+            };
             crosshair.debug_crosshair(at, view_pitch, view_yaw, scale);
             // Its pass draws with the view alone, no pose: a mod's roll turns the axes about
             // the view direction instead, so they turn with the world.

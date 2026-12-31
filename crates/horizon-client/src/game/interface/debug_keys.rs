@@ -697,7 +697,7 @@ impl Game<'_> {
     }
     /// The `3d_crosshair` entry.
     pub(super) fn debug_crosshair(&self) -> bool {
-        self.debug_entry("3d_crosshair")
+        self.settings.extras.pvp.ported.f3_crosshair != 1 && self.debug_entry("3d_crosshair")
     }
     /// `Permissions.COMMANDS_GAMEMASTER` (`GameModeCommand.PERMISSION_CHECK`).
     pub(super) fn gamemaster(&self) -> bool {

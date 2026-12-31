@@ -364,7 +364,7 @@ particles and adds hit effects. Copyright (C) Polyfrost, under the GNU GPL, vers
 ## Overflow Animations
 
 `crates/horizon-client/src/game/entities/old_animations.rs`, `crates/horizon-client/src/old_item_places.rs`,
-`crates/horizon-client/src/old_screen.rs`, `crates/horizon-client/src/game/network/server_looks.rs` and
+`crates/horizon-client-render/src/old_screen.rs`, `crates/horizon-client/src/game/network/server_looks.rs` and
 `crates/horizon-client/src/mobs/old_looks.rs` translate to Rust animations and looks of [Overflow Animations](https://github.com/Polyfrost/OverflowAnimationsV2) (at `82141b6`).
 Copyright (C) 2024-2027 lowercasebtw, mixces and contributors, under the GNU GPL, version 3 or later
 (`LICENSES/GPL-3.0.txt`).

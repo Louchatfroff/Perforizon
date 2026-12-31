@@ -8326,8 +8326,13 @@ impl Game<'_> {
         let Some(stack) = p.thrown_stack() else {
             return;
         };
-        let options = self.item_particle(&stack);
         let egg = p.kind == ProjectileKind::Egg;
+        let stack = if egg && self.settings.extras.pvp.ported.egg_snow != 0 {
+            ItemStack::new("minecraft:snowball", 1)
+        } else {
+            stack
+        };
+        let options = self.item_particle(&stack);
         for _ in 0..8 {
             let v = if egg {
                 let r = self.particles.random();
@@ -10667,6 +10672,8 @@ impl Game<'_> {
         let atlas = &self.gui.atlas;
         let (right, up) = thrown_item_axes(self.camera_type, self.yaw, self.pitch);
         let fireball = self.dragon_fireball_geometry();
+        let thrown = self.settings.extras.pvp.ported.thrown();
+        let fireball_moved = self.settings.extras.pvp.ported.fireball();
         let draw = move |a: &Projectile, at: [f64; 3], out: &mut Vec<Vertex>| {
             let p = glam::DVec3::from_array(at) - camera;
             let c = p.as_vec3();
@@ -10884,6 +10891,15 @@ impl Game<'_> {
                 let pose = glam::Mat4::from_translation(c)
                     * glam::Mat4::from_quat(self.camera_orientation())
                     * glam::Mat4::from_scale(glam::Vec3::splat(a.sprite_scale()));
+                let moved = if a.kind.is_item_fireball() {
+                    &fireball_moved
+                } else {
+                    &thrown
+                };
+                let pose = match moved {
+                    Some(moved) => pose * horizon_client::old_item_places::legacy_transform(moved),
+                    None => pose,
+                };
                 self.submit_item_world(&state, pose, packed, out);
                 return;
             }
@@ -10894,7 +10910,21 @@ impl Game<'_> {
                 return;
             };
             let lift = is_item_billboard(&a.kind);
-            let quad = thrown_item_quad(c, right, up, a.sprite_scale(), lift);
+            let mut quad = thrown_item_quad(c, right, up, a.sprite_scale(), lift);
+            let moved = if a.kind.is_item_fireball() {
+                &fireball_moved
+            } else {
+                &thrown
+            };
+            if let Some(moved) = moved.as_ref().filter(|_| lift || a.kind.is_item_fireball()) {
+                let axes = glam::Mat4::from_mat3(glam::Mat3::from_cols(right, up, right.cross(up)));
+                let turn = glam::Mat4::from_translation(c)
+                    * axes
+                    * horizon_client::old_item_places::legacy_transform(moved)
+                    * axes.inverse()
+                    * glam::Mat4::from_translation(-c);
+                quad = quad.map(|corner| turn.transform_point3(corner));
+            }
             for (v, uv) in quad
                 .iter()
                 .zip([[r.u0, r.v1], [r.u1, r.v1], [r.u1, r.v0], [r.u0, r.v0]])

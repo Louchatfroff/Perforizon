@@ -343,7 +343,8 @@ impl Game<'_> {
             let strength = self.hand_strength.scale(0.0, self.main_hand_attack_speed());
             // The 3D crosshair (F3) takes the 2D one's place.
             // Hud.extractCrosshair: a spectator only sees it over something to open.
-            if self.camera_type.is_first_person()
+            if (self.camera_type.is_first_person()
+                || self.settings.extras.pvp.ported.third_crosshair != 0)
                 && (!spectator || self.spectator_crosshair())
                 && !self.debug_crosshair()
                 && !self.overlay_holds_view()
@@ -354,6 +355,12 @@ impl Game<'_> {
                 });
                 draws.clear();
                 hud_layout::crosshair_into(wi, hi, attack, full, &mut draws);
+                if self.settings.extras.pvp.ported.crosshair_shift != 0
+                    && let Some(hud_layout::GuiDraw::Sprite { x, y, .. }) = draws.first_mut()
+                {
+                    *x += 1;
+                    *y += 1;
+                }
                 self.gui_layer("minecraft:crosshair", batch, |g, batch| {
                     // The custom crosshair takes the sprite's place (the first draw); the
                     // attack indicator stays.

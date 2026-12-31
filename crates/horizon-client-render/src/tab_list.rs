@@ -401,6 +401,124 @@ enum Insertion {
 /// stay aligned.
 pub type NameMark = &'static [(u8, u8, u8, u8, u32)];
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the parts of a list that build_layout has already worked out"
+)]
+fn old_layout<const COLLECT_SLOTS: bool>(
+    i: &TabInputs,
+    font: &Font,
+    header: &Option<Text>,
+    footer: &Option<Text>,
+    players: &[&TabPlayer],
+    entries: &[Entry],
+    by_id: &HashMap<u128, usize>,
+    insertions: &mut Vec<(usize, Insertion)>,
+) -> Vec<GuiDraw> {
+    use crate::old_screen::fill;
+    const BACK: u32 = 0x8000_0000;
+    let width = |t: &Text| font.width_text(t) as i32;
+    let sw = i.screen_width;
+    let (columns, rows, slot_width) = crate::old_screen::tab_columns(players.len() as i32);
+    let left = (sw - columns * slot_width) / 2;
+    let split = |t: &Option<Text>| -> Vec<Text> {
+        t.as_ref().map_or_else(Vec::new, |t| {
+            font.split_lines(t, (sw - 50) as f32)
+                .into_iter()
+                .map(|(line, _)| line)
+                .collect()
+        })
+    };
+    let (header, footer) = (split(header), split(footer));
+    let line_width = header
+        .iter()
+        .chain(&footer)
+        .map(width)
+        .fold(columns * slot_width, i32::max);
+    let mut out = Vec::new();
+    let lines = |lines: Vec<Text>, mut top: i32, out: &mut Vec<GuiDraw>| {
+        out.push(fill(
+            sw / 2 - line_width / 2 - 1,
+            top - 1,
+            sw / 2 + line_width / 2 + 1,
+            top + lines.len() as i32 * 9,
+            BACK,
+        ));
+        for text in lines {
+            out.push(GuiDraw::Text {
+                x: sw / 2 - width(&text) / 2,
+                y: top,
+                text,
+                color: 0xFFFF_FFFF,
+                shadow: true,
+            });
+            top += 9;
+        }
+        top
+    };
+    let mut top = 10;
+    if !header.is_empty() {
+        top = lines(header, top, &mut out) + 1;
+    }
+    out.push(fill(
+        left - 1,
+        top - 1,
+        left + slot_width * columns,
+        top + 9 * rows,
+        BACK,
+    ));
+    for (n, (p, entry)) in players.iter().zip(entries).enumerate() {
+        let n = n as i32;
+        let (x, y) = (left + n % columns * slot_width, top + n / columns * 9);
+        let spectator = p.game_mode == SPECTATOR;
+        out.push(fill(x, y, x + slot_width - 1, y + 8, i.background));
+        out.push(GuiDraw::Text {
+            text: entry.name.clone(),
+            x,
+            y,
+            color: if spectator { 0x90FF_FFFF } else { 0xFFFF_FFFF },
+            shadow: true,
+        });
+        if let Some(objective) = i.objective.filter(|_| !spectator) {
+            let score_left = x + width(&entry.name) + 5;
+            let score_right = x + slot_width - 12 - 5;
+            let score = if objective.render_type == RenderType::Hearts {
+                i.board
+                    .score(&p.name, &objective.name)
+                    .map(|_| Text::literal(entry.score.to_string()))
+            } else {
+                entry.formatted.clone()
+            };
+            if let Some(text) = score.filter(|_| score_right - score_left > 5) {
+                out.push(GuiDraw::Text {
+                    x: score_right - width(&text),
+                    y,
+                    text,
+                    color: 0xFFFF_FFFF,
+                    shadow: true,
+                });
+            }
+        }
+        let ping = x + slot_width - 12;
+        if COLLECT_SLOTS {
+            insertions.push((
+                out.len(),
+                Insertion::Latency {
+                    player: by_id[&p.uuid],
+                    bounds: [ping, y, x + slot_width - 1, y + 8],
+                },
+            ));
+        }
+        out.push(sprite(ping_sprite(p.latency), ping, y, 10, 8));
+    }
+    if !footer.is_empty() {
+        lines(footer, top + rows * 9 + 1, &mut out);
+    }
+    out
+}
+
+
+
 /// `PlayerTabOverlay`: the header, footer, visibility and heart states.
 #[derive(Clone, Debug, Default)]
 pub struct TabList {
@@ -410,6 +528,7 @@ pub struct TabList {
     health: HashMap<u128, HealthState>,
     cache: Option<LayoutCache>,
     order: Option<(Vec<TabPlayer>, Scoreboard, Vec<u128>)>,
+    old: bool,
 }
 #[derive(Clone)]
 struct LayoutCache {
@@ -475,6 +594,12 @@ impl TabList {
             self.order = Some((players.to_vec(), board.clone(), ids));
         }
         &self.order.as_ref().unwrap().2
+    }
+    pub fn set_old(&mut self, old: bool) {
+        if self.old != old {
+            self.old = old;
+            self.cache = None;
+        }
     }
     /// `extractRenderState`: retain text, measurements and geometry, not animated hearts.
     pub fn layout(&mut self, i: &TabInputs, font: &Font) -> Arc<[GuiDraw]> {
@@ -660,6 +785,11 @@ impl TabList {
         while rows > MAX_ROWS_PER_COL {
             cols += 1;
             rows = (slots + cols - 1) / cols;
+        }
+        if self.old {
+            return old_layout::<COLLECT_SLOTS>(
+                i, font, &texts.header, &texts.footer, &players, &entries, &by_id, insertions,
+            );
         }
         let show_head = i.online_mode;
         let width_for_score = match i.objective {

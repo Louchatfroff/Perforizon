@@ -11,7 +11,7 @@ use horizon_hooks::look::Look;
 mod assist;
 mod ported;
 pub use assist::{Assist, Trail, TrailKind, Trails, View, ping_colour, toggle_status};
-pub use ported::{Eat, Held, Places, Ported};
+pub use ported::{Eat, Held, Moved, Places, Ported};
 
 /// Colours the PvP options pick from. `Inverted` is vanilla's crosshair blend: the colour
 /// under it, inverted.
@@ -1595,6 +1595,100 @@ opts! {
         "The swing is still sent. Only its picture is hidden on your screen.";
     OneUse, "one_use", "Item use follows the use key",
         "The held item stops its use movement as soon as you release the key or open a screen.";
+    Drops, "drops", "Dropped flat items",
+        "How flat items on the ground are drawn. Blocks do not change.";
+    DropsTilt, "drops_tilt", "Dropped flat items tilt to the camera",
+        "Items that face the camera also follow it up and down.";
+    FlatFrames, "flat_frames", "Flat items in item frames",
+        "Flat items in frames have no thickness.";
+    FlatNoGlint, "flat_no_glint", "No glint on flat items",
+        "Flat dropped items and flat framed items show no enchantment glint.";
+    DroppedSide, "dropped_side", "Dropped items: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    DroppedHeight, "dropped_height", "Dropped items: height",
+        "Up, in blocks. 0 is vanilla's.";
+    DroppedDepth, "dropped_depth", "Dropped items: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    DroppedPitch, "dropped_pitch", "Dropped items: tilt",
+        "In degrees. 0 is vanilla's.";
+    DroppedYaw, "dropped_yaw", "Dropped items: turn",
+        "In degrees. 0 is vanilla's.";
+    DroppedRoll, "dropped_roll", "Dropped items: roll",
+        "In degrees. 0 is vanilla's.";
+    DroppedSize, "dropped_size", "Dropped items: size",
+        "100% is vanilla's.";
+    ThrownSide, "thrown_side", "Thrown items: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    ThrownHeight, "thrown_height", "Thrown items: height",
+        "Up, in blocks. 0 is vanilla's.";
+    ThrownDepth, "thrown_depth", "Thrown items: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    ThrownPitch, "thrown_pitch", "Thrown items: tilt",
+        "In degrees. 0 is vanilla's.";
+    ThrownYaw, "thrown_yaw", "Thrown items: turn",
+        "In degrees. 0 is vanilla's.";
+    ThrownRoll, "thrown_roll", "Thrown items: roll",
+        "In degrees. 0 is vanilla's.";
+    ThrownSize, "thrown_size", "Thrown items: size",
+        "100% is vanilla's.";
+    FireballSide, "fireball_side", "Fireballs: sideways",
+        "Sideways, in blocks. 0 is vanilla's.";
+    FireballHeight, "fireball_height", "Fireballs: height",
+        "Up, in blocks. 0 is vanilla's.";
+    FireballDepth, "fireball_depth", "Fireballs: depth",
+        "Toward you, in blocks. 0 is vanilla's.";
+    FireballPitch, "fireball_pitch", "Fireballs: tilt",
+        "In degrees. 0 is vanilla's.";
+    FireballYaw, "fireball_yaw", "Fireballs: turn",
+        "In degrees. 0 is vanilla's.";
+    FireballRoll, "fireball_roll", "Fireballs: roll",
+        "In degrees. 0 is vanilla's.";
+    FireballSize, "fireball_size", "Fireballs: size",
+        "100% is vanilla's.";
+    ThrownEarly, "thrown_early", "Thrown items show at once",
+        "Thrown potions near the camera are drawn from the first tick.";
+    EggSnow, "egg_snow", "Eggs break as snowballs",
+        "A broken egg shows snowball particles.";
+    PickupFeet, "pickup_feet", "Items you pick up go to the feet",
+        "Items fly to the feet, not to the middle of the body.";
+    PickupHeight, "pickup_height", "Pick up height",
+        "Moves the end of the pick up movement, in blocks. 0 is vanilla's.";
+    NoPickup, "no_pickup", "No pick up animation",
+        "Items disappear at once when they are picked up.";
+    OldItemGlint, "old_item_glint", "Old glint speed in menus",
+        "The glint of items in menus moves as in 1.8.";
+    FullGlint, "full_glint", "Full glint speed and strength",
+        "The glint has its full speed and strength, whatever the accessibility settings say.";
+    PotionGlint, "potion_glint", "Glint on potions",
+        "Potions that have an effect show the enchantment glint, as before 1.19.4.";
+    OldDurability, "old_durability", "Old durability bar colours",
+        "The bar goes from green to red as in 1.8, on a dark background.";
+    OldRarity, "old_rarity", "Old rarity colours",
+        "Names of golden apples, end crystals, nether stars, elytra, dragon heads and tridents have their old colour.";
+    ThirdCrosshair, "third_crosshair", "Crosshair in third person",
+        "The crosshair stays in third person.";
+    CrosshairShift, "crosshair_shift", "Old crosshair position",
+        "The crosshair is one pixel lower and to the right, as in old versions.";
+    F3Crosshair, "f3_crosshair", "Crosshair with F3",
+        "The crosshair shown while the debug screen is open.";
+    F3NoBack, "f3_no_back", "No background behind F3 text",
+        "The text of the debug screen has no background.";
+    F3Shadow, "f3_shadow", "Shadow on F3 text",
+        "The text of the debug screen has a shadow.";
+    OldTab, "old_tab", "Player list style",
+        "The list shown while you hold the player list key.";
+    OldEffects, "old_effects", "Effects beside the inventory",
+        "Where and how wide the status effects are drawn.";
+    OldTooltip, "old_tooltip", "Old tooltip style",
+        "Tooltips have their old dark background and purple border.";
+    OldSlotHover, "old_slot_hover", "Old slot highlight",
+        "The slot under the cursor has a flat white highlight.";
+    OldButtonText, "old_button_text", "Old button text colours",
+        "The text of a button turns yellow under the cursor.";
+    ListEdges, "list_edges", "Shaded list edges",
+        "Lists in menus have a dark shade at the top and at the bottom.";
+    OldChatPlace, "old_chat_place", "Old chat position",
+        "The chat is 12 pixels lower.";
 }
 /// The PvP & HUD page: headers (language keys) and options.
 pub fn rows() -> Vec<Result<Opt, &'static str>> {

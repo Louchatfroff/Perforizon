@@ -9,7 +9,7 @@
 
 use crate::first_person::{ItemPose, is_modern_flat_display, item_pose};
 use crate::item_render::ItemRenderState;
-use crate::pvp::{Held, Places};
+use crate::pvp::{Held, Moved, Places};
 use glam::{Mat4, Vec3};
 
 const ROD_1_7: i16 = 1;
@@ -45,11 +45,18 @@ pub fn mirrored(d: f32, [pitch, yaw, roll]: [f32; 3]) -> Mat4 {
     x(pitch) * y(d * yaw) * z(d * roll)
 }
 
-pub fn legacy_transform(offset: [f32; 3], [rx, ry, rz]: [f32; 3], scale: f32) -> Mat4 {
-    Mat4::from_translation(Vec3::from_array(offset)) * x(rx) * y(ry) * z(rz) * size(scale)
+pub fn legacy_transform(moved: &Moved) -> Mat4 {
+    let [rx, ry, rz] = moved.rotation;
+    Mat4::from_translation(Vec3::from_array(moved.offset))
+        * x(rx)
+        * y(ry)
+        * z(rz)
+        * size(moved.scale)
 }
 
 
+
+pub const FLAT: Vec3 = Vec3::new(1.0, 1.0, 1e-3);
 
 fn name(id: &str) -> &str {
     id.strip_prefix("minecraft:").unwrap_or(id)

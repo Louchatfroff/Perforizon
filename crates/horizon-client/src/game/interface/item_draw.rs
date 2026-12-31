@@ -633,6 +633,22 @@ impl Game<'_> {
                 layers,
             )
         });
+        if self.settings.extras.pvp.ported.potion_glint != 0
+            && stack.item.ends_with("potion")
+            && stack.data().is_some_and(|d| {
+                d.potion_extra.iter().any(|(key, _)| key == "custom_effects")
+                    || d.potion.as_deref().is_some_and(|potion| {
+                        !matches!(
+                            potion.strip_prefix("minecraft:").unwrap_or(potion),
+                            "water" | "mundane" | "thick" | "awkward"
+                        )
+                    })
+            })
+        {
+            for layer in &mut state.layers {
+                layer.foil = horizon_assets::item_model::FoilType::Standard;
+            }
+        }
         if let Some(glint) = glint {
             // The pack's enchantment rules replace vanilla's glint unless one keeps it, so far
             // only in the GUI, where their own layers draw: held, dropped and framed items keep
@@ -709,6 +725,7 @@ impl Game<'_> {
     /// The glint clock, options and sprite for this frame: read once per
     /// frame, not per item (`GameRenderer.extractOptions`).
     pub(super) fn capture_glint_frame(&self) -> item_render::GlintFrame {
+        let full = self.settings.extras.pvp.ported.full_glint != 0;
         item_render::GlintFrame {
             millis: if let Some(export) = &self.export {
                 export.elapsed().as_secs_f32() * 1000.0
@@ -717,8 +734,16 @@ impl Game<'_> {
             } else {
                 self.started.elapsed().as_secs_f32() * 1000.0
             },
-            speed: self.settings.file.double("glintSpeed") as f32,
-            alpha: self.settings.file.double("glintStrength") as f32,
+            speed: if full {
+                1.0
+            } else {
+                self.settings.file.double("glintSpeed") as f32
+            },
+            alpha: if full {
+                1.0
+            } else {
+                self.settings.file.double("glintStrength") as f32
+            },
             sprite: self
                 .gui
                 .atlas
@@ -1105,6 +1130,8 @@ impl Game<'_> {
         let lights = diffuse_lights(self.dim == Dim::Nether);
         let hdr_on = self.renderer.as_ref().is_some_and(|r| r.hdr_on());
         let mut plain_items = PlainItems::default();
+        let ported = &self.settings.extras.pvp.ported;
+        let dropped = ported.dropped();
         move |ItemEntityDraw {
                   item,
                   at,
@@ -1238,8 +1265,10 @@ impl Game<'_> {
             }
             // Fast path: plain stack with a statically classified item model — avoids `owner_at`,
             // `LevelState`, `StackView`, `Vec<LayerRender>`, per-item locks, and `bounding_box()`.
-            let plain =
-                item.stack.count > 0 && item.stack.damage == 0 && item.stack.data().is_none();
+            let plain = item.stack.count > 0
+                && item.stack.damage == 0
+                && item.stack.data().is_none()
+                && !(ported.drops == 2 && ported.flat_no_glint != 0);
             let mut dynamic_state: Option<ItemRenderState> = None;
             let mut plain_item = plain
                 .then(|| {
@@ -1261,7 +1290,7 @@ impl Game<'_> {
             } else {
                 // `extractItemGroupRenderState`: GROUND, seeded by the entity id.
                 let owner = owner_at([q.x, q.y, q.z], 0.0, "minecraft:item");
-                let resolved = self.resolve_item_uncached_into(
+                let mut resolved = self.resolve_item_uncached_into(
                     &item.stack,
                     DisplayContext::Ground,
                     Some(&owner),
@@ -1273,6 +1302,11 @@ impl Game<'_> {
                     *scratch_layers = resolved.layers;
                     return;
                 }
+                if ported.drops == 2 && ported.flat_no_glint != 0 && !resolved.uses_block_light() {
+                    for layer in &mut resolved.layers {
+                        layer.foil = horizon_assets::item_model::FoilType::None;
+                    }
+                }
                 let bbox = resolved.bounding_box();
                 let hdr = (resolved.hdr_tier, resolved.hdr_light);
                 let state_ref = dynamic_state.insert(resolved);
@@ -1281,10 +1315,21 @@ impl Game<'_> {
             let age = item.age as f32 + partial;
             let min_offset_y = -lo.y + 0.0625;
             let bob = (age / 10.0 + item.bob_offset).sin() * 0.1 + 0.1;
-            let spin = item_render::item_spin(age, item.bob_offset);
-            let pose = glam::Mat4::from_translation(pos.as_vec3())
+            let faces = ported.drops != 0 && !state.uses_block_light();
+            let spin = if faces {
+                (180.0 - self.view.y_rot).to_radians()
+            } else {
+                item_render::item_spin(age, item.bob_offset)
+            };
+            let mut pose = glam::Mat4::from_translation(pos.as_vec3())
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, bob + min_offset_y, 0.0))
                 * glam::Mat4::from_rotation_y(spin);
+            if faces && ported.drops_tilt != 0 {
+                pose *= glam::Mat4::from_rotation_x((-self.view.x_rot).to_radians());
+            }
+            if let Some(moved) = &dropped {
+                pose *= horizon_client::old_item_places::legacy_transform(moved);
+            }
             // `EntityRenderer.getPackedLightCoords`: an item entity is lit from
             // the block its light probe (its eye, 0.2125 up) is in, at 15 block
             // light while it burns. A pickup particle is not an entity and keeps
@@ -1313,12 +1358,17 @@ impl Game<'_> {
                 None => self.pack.item_renderer.item_id(&item.stack.item),
             };
             let seed = i64::from(id) + i64::from(item.stack.damage);
-            let (copy_buf, copy_len) = item_render::cluster_poses_stack(
+            let (mut copy_buf, copy_len) = item_render::cluster_poses_stack(
                 pose,
                 item_render::rendered_amount(item.stack.count),
                 seed,
                 hi.z - lo.z,
             );
+            if faces && ported.drops == 2 {
+                for copy in &mut copy_buf[..copy_len] {
+                    *copy *= glam::Mat4::from_scale(horizon_client::old_item_places::FLAT);
+                }
+            }
             let copies = &copy_buf[..copy_len];
             // Use the same animated, spun, clustered transforms as the draw.
             // ItemEntity's collision box is only 0.25 blocks and cannot prove
