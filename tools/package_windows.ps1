@@ -35,7 +35,6 @@ if ($LASTEXITCODE -ne 0) { throw "DXC download failed" }
 Copy-Item (Join-Path $Root "packaging\windows\PERFORIZON-README.txt") (Join-Path $Stage "README.txt")
 Copy-Item (Join-Path $Root "NOTICE") (Join-Path $Stage "NOTICE.txt")
 Copy-Item (Join-Path $Root "THIRD_PARTY_NOTICES.md") $Stage
-Copy-Item (Join-Path $Root "LICENSES") $Stage -Recurse
 Copy-Item (Join-Path $Root "LICENSE") $Stage
 Copy-Item (Join-Path $Root "target\xbox-broadcast\release\perforizon-xbox-broadcast.exe") $Stage
 Copy-Item (Join-Path $Root "xbox-broadcast\README.md") (Join-Path $Stage "LICENSES\XBOX-BROADCAST.md")
