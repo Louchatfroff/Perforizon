@@ -22,8 +22,8 @@ LIGHT = "grayscale"
 
 
 def palettes():
-    """Parse launcher/src/palette.rs so the site cannot drift from the launcher."""
-    src = (ROOT / "launcher/src/palette.rs").read_text(encoding="utf-8")
+    """Parse wiki/palette.rs so the site cannot drift from the launcher."""
+    src = (ROOT / "wiki/palette.rs").read_text(encoding="utf-8")
     rx = re.compile(r'p\("([^"]+)",\s*"([^"]+)",\s*(true|false),\s*\[([^\]]+)\]\)')
     out = []
     for name, label, dark, nums in rx.findall(src):

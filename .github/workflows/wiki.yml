@@ -7,7 +7,6 @@ on:
       - "wiki/**"
       - "tools/wiki/**"
       - "docs/perforizon-*.md"
-      - "launcher/src/palette.rs"
       - ".github/workflows/wiki.yml"
   workflow_dispatch:
 
