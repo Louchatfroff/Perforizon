@@ -7,8 +7,7 @@
 //   common/src/main/java/com/deds/meshelium/terrain/host/TerrainGpuHost.java
 
 use super::records::{
-    BYTES_PER_REGION, REGION_META_SIZE, RegionRecord, SECTION_SIZE, SECTIONS_PER_REGION,
-    SectionHeader, SectionRecord, region_from_occupancy,
+    BYTES_PER_REGION, SECTION_SIZE, SECTIONS_PER_REGION, SectionHeader, SectionRecord,
 };
 use super::section_encoder::EncodedSectionMesh;
 use super::segmented_manager::IdProvider;
@@ -22,9 +21,7 @@ const NONE: i16 = -1;
 
 pub trait TerrainGpuHost {
     fn stage_section_records(&mut self, data: &[SectionRecord], byte_offset: u64) -> bool;
-    fn stage_region_record(&mut self, data: &RegionRecord, byte_offset: u64) -> bool;
     fn fill_section_block_zero(&mut self, byte_offset: u64, bytes: u64);
-    fn fill_region_tombstone(&mut self, byte_offset: u64);
 }
 
 
@@ -37,7 +34,6 @@ struct Region<O> {
     id2pos: [i16; 256],
     owner_by_pos: [Option<O>; 256],
     mirror: Box<[SectionRecord; SECTIONS_PER_REGION]>,
-    retained_mask: [u32; 8],
     dirty: bool,
     dirty_min_slot: usize,
     dirty_max_slot: usize,
@@ -55,7 +51,6 @@ impl<O: Copy> Region<O> {
             id2pos: [NONE; 256],
             owner_by_pos: [None; 256],
             mirror: Box::new([[0; 8]; SECTIONS_PER_REGION]),
-            retained_mask: [0; 8],
             dirty: false,
             dirty_min_slot: usize::MAX,
             dirty_max_slot: 0,
@@ -177,7 +172,6 @@ impl<O: Copy + PartialEq> RegionStore<O> {
             region.count += 1;
         }
         let slot = region.pos2id[pos_key] as usize;
-        region.retained_mask[pos_key >> 5] &= !(1 << (pos_key & 31));
         region.mirror[slot] =
             SectionHeader::of_mesh(section, mesh, false, slot as u32, terrain_address).write();
         region.mark_slot_dirty(slot);
@@ -216,7 +210,6 @@ impl<O: Copy + PartialEq> RegionStore<O> {
         region.pos2id[pos_key] = NONE;
         region.id2pos[last] = NONE;
         region.owner_by_pos[pos_key] = None;
-        region.retained_mask[pos_key >> 5] &= !(1 << (pos_key & 31));
         region.count = last;
         region.mark_slot_dirty(slot);
         region.mark_slot_dirty(last);
@@ -237,7 +230,6 @@ impl<O: Copy + PartialEq> RegionStore<O> {
     pub fn commit_dirty(&mut self, gpu: &mut impl TerrainGpuHost) {
         for id in self.tombstone_pending.drain(..) {
             gpu.fill_section_block_zero(u64::from(id) * BYTES_PER_REGION, BYTES_PER_REGION);
-            gpu.fill_region_tombstone(u64::from(id) * REGION_META_SIZE);
         }
         let by_key = &mut self.by_key;
         self.dirty_regions.retain(|key| {
@@ -248,10 +240,6 @@ impl<O: Copy + PartialEq> RegionStore<O> {
             let section_offset =
                 u64::from(region.id) * BYTES_PER_REGION + min as u64 * SECTION_SIZE;
             if !gpu.stage_section_records(&region.mirror[min..=max], section_offset) {
-                return true;
-            }
-            let record = region_from_occupancy(|p| region.pos2id[p] != NONE, region.pos, 0);
-            if !gpu.stage_region_record(&record, u64::from(region.id) * REGION_META_SIZE) {
                 return true;
             }
             region.dirty = false;
@@ -295,39 +283,6 @@ impl<O: Copy + PartialEq> RegionStore<O> {
 
 
 
-    pub fn set_retained(&mut self, section: [i32; 3], owner: O, retained_now: bool) -> bool {
-        let pos_key = pos_key(section);
-        let Some(region) = self
-            .by_key
-            .get_mut(&region_key(section))
-            .filter(|region| region.owner_by_pos[pos_key] == Some(owner))
-        else {
-            return false;
-        };
-        let word = &mut region.retained_mask[pos_key >> 5];
-        let bit = 1 << (pos_key & 31);
-        if (*word & bit != 0) == retained_now {
-            return false;
-        }
-        *word ^= bit;
-        true
-    }
-
-
-
-    pub fn snapshot_retained_masks(&self, out: &mut Vec<[u32; 8]>) {
-        out.clear();
-        out.extend(self.by_key.values().map(|region| region.retained_mask));
-    }
-
-
-
-    pub fn region_count(&self) -> usize {
-        self.by_key.len()
-    }
-
-
-
     pub fn dirty_region_count(&self) -> usize {
         self.dirty_regions.len() + self.tombstone_pending.len()
     }
@@ -344,7 +299,6 @@ mod tests {
     #[derive(Default)]
     struct Host {
         sections: Vec<(u64, Vec<SectionRecord>)>,
-        regions: Vec<u64>,
         tombstones: Vec<u64>,
         full: bool,
     }
@@ -361,20 +315,7 @@ mod tests {
 
 
 
-        fn stage_region_record(&mut self, _: &RegionRecord, byte_offset: u64) -> bool {
-            self.regions.push(byte_offset);
-            true
-        }
-
-
-
         fn fill_section_block_zero(&mut self, byte_offset: u64, _: u64) {
-            self.tombstones.push(byte_offset);
-        }
-
-
-
-        fn fill_region_tombstone(&mut self, byte_offset: u64) {
             self.tombstones.push(byte_offset);
         }
     }
@@ -434,24 +375,15 @@ mod tests {
         store.remove(sections[1], 1);
         store.remove(sections[2], 2);
         store.commit_dirty(&mut host);
-        assert_eq!(host.tombstones, [0, 0]);
-        assert_eq!(store.region_count(), 0);
+        assert_eq!(host.tombstones, [0]);
+        store.snapshot_regions(&mut snapshot);
+        assert!(snapshot.is_empty());
     }
 
 
 
     #[test]
-    fn retained_bits_clear_on_replace() {
-        let mut store = RegionStore::new(4);
-        store.add_or_replace([1, 2, 3], &MESH, 1, 'a');
-        assert!(store.set_retained([1, 2, 3], 'a', true));
-        assert!(!store.set_retained([1, 2, 3], 'a', true));
-        let mut masks = Vec::new();
-        store.snapshot_retained_masks(&mut masks);
-        assert_eq!(masks[0][153 >> 5], 1 << (153 & 31));
-        store.add_or_replace([1, 2, 3], &MESH, 2, 'b');
-        store.snapshot_retained_masks(&mut masks);
-        assert_eq!(masks[0], [0; 8]);
+    fn region_keys_hold_21_bits_an_axis() {
         assert_eq!(region_key([1, 2, 3]), 0);
         assert_eq!(region_key([8, -1, 17]), 1 << 42 | 0x1F_FFFF << 21 | 2);
     }

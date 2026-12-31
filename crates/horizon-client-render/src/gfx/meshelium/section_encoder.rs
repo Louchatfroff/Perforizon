@@ -10,7 +10,7 @@ use super::quad_facing::{
     BUCKET_COUNT, OFFSETS_LENGTH, TRANSLUCENT_SLOT, bucket_starts, to_offsets,
 };
 use super::vertex_codec::{
-    EncodedQuad, QUAD_STRIDE, TerrainQuad, decode_position, encode_position, encode_quad,
+    EncodedQuad, TerrainQuad, decode_position, encode_position, encode_quad,
 };
 
 
@@ -27,12 +27,6 @@ pub struct EncodedSectionMesh {
 
 
 impl EncodedSectionMesh {
-    pub fn geometry_bytes(&self) -> u32 {
-        self.quad_count * QUAD_STRIDE
-    }
-
-
-
     pub fn translucent_count(&self) -> u32 {
         u32::from(self.offsets[TRANSLUCENT_SLOT])
     }
@@ -173,7 +167,6 @@ mod tests {
         assert_eq!(mesh.offsets, [1, 2, 0, 0, 0, 0, 1, 2]);
         assert_eq!(mesh.bucket_starts, [2, 3, 5, 5, 5, 5, 5]);
         assert_eq!(mesh.translucent_count(), 2);
-        assert_eq!(mesh.geometry_bytes(), 384);
         assert_eq!(mesh.min, [2, 3, 4]);
         assert_eq!(mesh.size, [7, 3, 0]);
     }

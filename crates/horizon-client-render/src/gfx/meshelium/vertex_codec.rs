@@ -58,14 +58,6 @@ pub struct TerrainQuad {
 
 
 
-impl TerrainQuad {
-    pub fn merged(&self) -> bool {
-        self.repeat_u != 1 || self.repeat_v != 1
-    }
-}
-
-
-
 pub fn encode_position(v: f32) -> u32 {
     let q = ((MODEL_ORIGIN + v) * MODEL_SCALE_INV) as i32;
     q.clamp(0, 0xFFFF) as u32
@@ -81,12 +73,6 @@ pub fn decode_position(q: u32) -> f32 {
 
 pub fn encode_uv(uv: f32) -> u32 {
     round_f32(uv * TEXTURE_MAX_VALUE as f32) as u32 & 0xFFFF
-}
-
-
-
-pub fn decode_uv(q: u32) -> f32 {
-    (q & 0xFFFF) as f32 * (1.0 / TEXTURE_MAX_VALUE as f32)
 }
 
 

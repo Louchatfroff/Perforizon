@@ -4,7 +4,6 @@
 // Translated from Meshelium, https://github.com/ajz811/Meshelium
 // commit 8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7:
 //   common/src/main/java/com/deds/meshelium/terrain/SectionRecord.java
-//   common/src/main/java/com/deds/meshelium/terrain/RegionRecord.java
 
 use super::quad_facing::OFFSETS_LENGTH;
 use super::section_encoder::EncodedSectionMesh;
@@ -15,15 +14,10 @@ pub const SECTION_SIZE: u64 = 32;
 pub const SECTIONS_PER_REGION: usize = 256;
 pub const BYTES_PER_REGION: u64 = SECTION_SIZE * SECTIONS_PER_REGION as u64;
 pub const HIDE_BIT: u32 = 17;
-pub const REGION_META_SIZE: u64 = 16;
-pub const MAX_TRANSFORMATION_SIZE_BITS: u32 = 10;
-pub const MAX_TRANSFORMATION_COUNT: u32 = 1 << MAX_TRANSFORMATION_SIZE_BITS;
-pub const REGION_TOMBSTONE: RegionRecord = [u64::MAX; 2];
 
 
 
 pub type SectionRecord = [u32; 8];
-pub type RegionRecord = [u64; 2];
 
 
 
@@ -104,79 +98,6 @@ impl SectionHeader {
 
 
 
-#[derive(Clone, Copy, Debug)]
-pub struct RegionMeta {
-    pub region: [i32; 3],
-    pub local_min: [i32; 3],
-    pub size: [i32; 3],
-    pub last_idx: i32,
-    pub transformation_id: u32,
-}
-
-
-
-impl RegionMeta {
-    pub fn write(&self) -> RegionRecord {
-        for (axis, max) in [7, 3, 7].into_iter().enumerate() {
-            check_range("local_min", self.local_min[axis], max);
-            check_range("size", self.size[axis], max);
-        }
-        check_range("last_idx", self.last_idx, 255);
-        assert!(
-            self.transformation_id < MAX_TRANSFORMATION_COUNT,
-            "transformation_id out of bounds: {}",
-            self.transformation_id
-        );
-        let absolute = |axis: usize, shift: u32| {
-            let value = (i64::from(self.region[axis]) << shift) + i64::from(self.local_min[axis]);
-            assert!(
-                (-(1 << 23)..1 << 23).contains(&value),
-                "absolute min section exceeds the signed 24-bit budget: {value}"
-            );
-            value.cast_unsigned() & 0xFF_FFFF
-        };
-        let size =
-            (self.size[1] as u64) << 62 | (self.size[0] as u64) << 59 | (self.size[2] as u64) << 56;
-        let count = (self.last_idx as u64) << 48;
-        let x = absolute(0, 3) << 24;
-        let y = absolute(1, 2);
-        let z = absolute(2, 3) << (64 - 24);
-        let transformation =
-            u64::from(self.transformation_id) << (64 - 24 - MAX_TRANSFORMATION_SIZE_BITS);
-        [size | count | x | y, z | transformation]
-    }
-}
-
-
-
-pub fn region_from_occupancy(
-    occupied: impl Fn(usize) -> bool,
-    region: [i32; 3],
-    transformation_id: u32,
-) -> RegionRecord {
-    let mut min = [i32::MAX; 3];
-    let mut max = [i32::MIN; 3];
-    let mut last_idx = -1;
-    for i in (0..256).filter(|&i| occupied(i as usize)) {
-        for (axis, v) in [i & 7, i >> 6, (i >> 3) & 7].into_iter().enumerate() {
-            min[axis] = min[axis].min(v);
-            max[axis] = max[axis].max(v);
-        }
-        last_idx = i;
-    }
-    assert!(last_idx >= 0, "empty region, write the tombstone instead");
-    RegionMeta {
-        region,
-        local_min: min,
-        size: std::array::from_fn(|axis| max[axis] - min[axis]),
-        last_idx,
-        transformation_id,
-    }
-    .write()
-}
-
-
-
 fn check_signed(what: &str, value: i32, bits: u32) {
     let half = 1 << (bits - 1);
     assert!(
@@ -229,26 +150,6 @@ mod tests {
             ]
         );
         assert_eq!((record[1] << 15).cast_signed() >> 23, -4);
-    }
-
-
-
-    #[test]
-    fn region_words_match_hand_computed_values() {
-        let record = RegionMeta {
-            region: [1, -1, -2],
-            local_min: [2, 1, 3],
-            size: [4, 2, 1],
-            last_idx: 200,
-            transformation_id: 5,
-        }
-        .write();
-        assert_eq!(record, [0xA1C8_0000_0AFF_FFFD, 0xFFFF_F301_4000_0000]);
-        let occupied = [2 | 3 << 3 | 1 << 6, 6 | 4 << 3 | 3 << 6];
-        assert_eq!(
-            region_from_occupancy(|i| occupied.contains(&i), [1, -1, -2], 5),
-            [0xA1E6_0000_0AFF_FFFD, 0xFFFF_F301_4000_0000]
-        );
     }
 
 

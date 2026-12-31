@@ -118,6 +118,41 @@ pub fn vulkan_device_local_bytes(adapter: &wgpu::Adapter) -> Option<u64> {
 
 
 
+/// What the driver lets this process use of the largest device-local heap now, and what it uses
+/// (`VK_EXT_memory_budget`); `None` without the extension or off Vulkan.
+#[cfg(not(target_vendor = "apple"))]
+pub fn vulkan_memory_budget(device: &wgpu::Device) -> Option<(u64, u64)> {
+    use ash::{ext, vk};
+    use wgpu::hal::api::Vulkan;
+    // Safety: only read from here.
+    let hal = unsafe { device.as_hal::<Vulkan>() }?;
+    if !hal
+        .enabled_device_extensions()
+        .contains(&ext::memory_budget::NAME)
+    {
+        return None;
+    }
+    let mut budget = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
+    let mut memory = vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut budget);
+    // Safety: the device's own physical device on its own instance; the extension it was opened
+    // with needs Vulkan 1.1 or `VK_KHR_get_physical_device_properties2`.
+    unsafe {
+        hal.shared_instance()
+            .raw_instance()
+            .get_physical_device_memory_properties2(hal.raw_physical_device(), &mut memory);
+    }
+    let memory = memory.memory_properties;
+    let heap = (0..memory.memory_heap_count as usize)
+        .filter(|&i| {
+            let flags = memory.memory_heaps[i].flags;
+            flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)
+        })
+        .max_by_key(|&i| memory.memory_heaps[i].size)?;
+    Some((budget.heap_budget[heap], budget.heap_usage[heap]))
+}
+
+
+
 /// wgpu's opt-in to its `EXPERIMENTAL_*` features, which the crates that forbid unsafe code
 /// can't give: hardware ray queries (`gfx/rt/query.rs`) and hardware mesh shaders
 /// (`gfx/mesh_shader.rs`), asked for only when the player turns them on.

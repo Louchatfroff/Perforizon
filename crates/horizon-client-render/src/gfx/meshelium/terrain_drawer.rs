@@ -14,13 +14,14 @@ use super::pipelines::TerrainPipelines;
 use super::region_store::{RegionSnapshot, pos_key};
 use super::shaders::{ARENA_BINDING, TASK_WG_SECTIONS, TRANS_QUADS};
 use super::terrain_occlusion::{READBACK_LAG, Stats, TerrainOcclusion, bind_group, storage};
-use super::terrain_residency::TerrainResidency;
+use super::terrain_residency::{TerrainResidency, TranslucentDraw};
 use crate::gfx::frame_targets;
 use crate::gfx::upload::Uploads;
 use glam::{DVec3, Mat4, Vec3, Vec4};
 
 
 
+const SECTION_SIZE: Vec3 = Vec3::splat(16.0);
 const REGION_SIZE: Vec3 = Vec3::new(128.0, 64.0, 128.0);
 const MASK_BYTES: u64 = 32;
 const FIRST_FRAME_STAMP: u32 = 16;
@@ -101,6 +102,7 @@ pub struct TerrainDrawer {
     skip_input_change_stats_frame: i64,
     drawn_sections: u32,
     translucent: Vec<DirectPush>,
+    trans_keys: Vec<(u64, u32)>,
 }
 
 
@@ -175,6 +177,7 @@ impl TerrainDrawer {
             skip_input_change_stats_frame: 0,
             drawn_sections: 0,
             translucent: Vec::new(),
+            trans_keys: Vec::new(),
         })
     }
 
@@ -571,8 +574,34 @@ impl TerrainDrawer {
 
 
 
-    pub fn begin_translucent(&mut self) {
+    pub fn begin_translucent(&mut self, camera: &CameraState) -> bool {
         self.translucent.clear();
+        self.trans_keys.clear();
+        let gated_feed = self.occlusion_culled;
+        if !gated_feed {
+            return false;
+        }
+        let planes = frustum_planes(&camera.cull_matrix);
+        for (s, draw) in (0..).zip(self.residency.translucent_draws()) {
+            let origin = section_origin(draw.section) - camera.pos;
+            if in_frustum(&planes, origin.as_vec3(), SECTION_SIZE) {
+                let d2 = (origin + 8.0).length_squared();
+                self.trans_keys.push((d2.to_bits(), s));
+            }
+        }
+        self.trans_keys.sort_unstable();
+        true
+    }
+
+
+
+    pub fn push_gated_translucent(&mut self, nearest: u64, camera: DVec3) -> u32 {
+        let mut pushed = 0;
+        while let Some((_, s)) = self.trans_keys.pop_if(|(d2, _)| *d2 >= nearest) {
+            self.push_draw(self.residency.translucent_draws()[s as usize], camera);
+            pushed += 1;
+        }
+        pushed
     }
 
 
@@ -581,6 +610,13 @@ impl TerrainDrawer {
         let Some(draw) = self.residency.translucent_draw(id) else {
             return false;
         };
+        self.push_draw(draw, camera);
+        true
+    }
+
+
+
+    fn push_draw(&mut self, draw: TranslucentDraw, camera: DVec3) {
         let gate = draw
             .global_section_index
             .filter(|index| {
@@ -589,7 +625,7 @@ impl TerrainDrawer {
             .map_or(NO_GATE, |index| {
                 gate_index(pos_key(draw.section) as u32, index)
             });
-        let origin = DVec3::from_array(draw.section.map(|v| f64::from(v) * 16.0)) - camera;
+        let origin = section_origin(draw.section) - camera;
         self.translucent.push(DirectPush {
             origin_rel_camera: origin.as_vec3().to_array(),
             first_quad: draw.first_quad,
@@ -598,7 +634,6 @@ impl TerrainDrawer {
             frame_stamp: self.occ_frame_stamp,
             pad: 0,
         });
-        true
     }
 
 
@@ -640,14 +675,23 @@ fn visible_origin(region: &RegionSnapshot, camera: DVec3, planes: &[Vec4; 6]) ->
     }
     let corner = DVec3::from_array(region.pos.map(f64::from)) * REGION_SIZE.as_dvec3();
     let origin = (corner - camera).as_vec3();
-    planes
-        .iter()
-        .all(|plane| {
-            let normal = plane.truncate();
-            let far = Vec3::select(normal.cmpge(Vec3::ZERO), origin + REGION_SIZE, origin);
-            normal.dot(far) + plane.w >= 0.0
-        })
-        .then_some(origin)
+    in_frustum(planes, origin, REGION_SIZE).then_some(origin)
+}
+
+
+
+fn in_frustum(planes: &[Vec4; 6], origin: Vec3, size: Vec3) -> bool {
+    planes.iter().all(|plane| {
+        let normal = plane.truncate();
+        let far = Vec3::select(normal.cmpge(Vec3::ZERO), origin + size, origin);
+        normal.dot(far) + plane.w >= 0.0
+    })
+}
+
+
+
+fn section_origin(section: [i32; 3]) -> DVec3 {
+    DVec3::from_array(section.map(|v| f64::from(v) * 16.0))
 }
 
 

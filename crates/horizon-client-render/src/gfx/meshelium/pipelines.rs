@@ -4,28 +4,17 @@
 // commit 8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7:
 //   common/src/main/java/com/deds/meshelium/vk/TerrainDrawPipeline.java
 //   common/src/main/java/com/deds/meshelium/vk/TerrainOcclusion.java
-//   common/src/main/java/com/deds/meshelium/vk/OcclusionHalfResTarget.java
 
 use super::shaders;
 
 
 
 pub const PUSH_BYTES: u32 = 32;
-pub const OCC_PUSH_BYTES: u32 = 16;
-pub const DOWN_PUSH_BYTES: u32 = 8;
+pub const OCC_PUSH_BYTES: u32 = 4;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub const FEATURES: wgpu::Features = wgpu::Features::EXPERIMENTAL_MESH_SHADER
     .union(wgpu::Features::IMMEDIATES)
     .union(wgpu::Features::SHADER_EARLY_DEPTH_TEST);
-
-
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum BoxDepth {
-    Full,
-    HalfFlat,
-    HalfBias,
-}
 
 
 
@@ -88,7 +77,6 @@ impl TerrainPipelines {
                 cull_mode: Some(wgpu::Face::Back),
                 depth_write: true,
                 depth_compare: wgpu::CompareFunction::GreaterEqual,
-                bias: wgpu::DepthBiasState::default(),
                 constants,
             }
             .create(device)
@@ -113,7 +101,7 @@ pub struct OcclusionPipelines {
 
 
 impl OcclusionPipelines {
-    pub fn new(device: &wgpu::Device, depth: BoxDepth) -> Self {
+    pub fn new(device: &wgpu::Device) -> Self {
         let task = wgpu::ShaderStages::TASK;
         let mesh = wgpu::ShaderStages::MESH;
         let stamps = storage(3, mesh | wgpu::ShaderStages::FRAGMENT, false);
@@ -136,16 +124,8 @@ impl OcclusionPipelines {
         let module = shader(
             device,
             "Meshelium occlusion",
-            shaders::occlusion_shader(depth != BoxDepth::Full, depth == BoxDepth::HalfFlat),
+            shaders::OCCLUSION_SHADER.to_owned(),
         );
-        let bias = match depth {
-            BoxDepth::HalfBias => wgpu::DepthBiasState {
-                constant: 2,
-                slope_scale: 2.0,
-                clamp: 0.0,
-            },
-            _ => wgpu::DepthBiasState::default(),
-        };
         let build = |layout: &wgpu::BindGroupLayout, task, mesh| {
             MeshPipeline {
                 layout: &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -161,7 +141,6 @@ impl OcclusionPipelines {
                 cull_mode: None,
                 depth_write: false,
                 depth_compare: wgpu::CompareFunction::GreaterEqual,
-                bias,
                 constants: &[],
             }
             .create(device)
@@ -181,57 +160,6 @@ impl OcclusionPipelines {
 
 
 
-pub struct DownsamplePipeline {
-    pub layout: wgpu::BindGroupLayout,
-    pub pipeline: wgpu::RenderPipeline,
-}
-
-
-
-impl DownsamplePipeline {
-    pub fn new(device: &wgpu::Device) -> Self {
-        let layout = bind_group_layout(
-            device,
-            "Meshelium depth downsample",
-            &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Depth,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
-        );
-        let pipeline = MeshPipeline {
-            layout: &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("Meshelium depth downsample"),
-                bind_group_layouts: &[Some(&layout)],
-                immediate_size: DOWN_PUSH_BYTES,
-            }),
-            module: &shader(
-                device,
-                "Meshelium depth downsample",
-                shaders::DEPTH_DOWNSAMPLE_SHADER.to_owned(),
-            ),
-            task: None,
-            mesh: shaders::DOWNSAMPLE_ENTRY,
-            fragment: shaders::DOWNSAMPLE_FRAGMENT_ENTRY,
-            targets: &[],
-            cull_mode: None,
-            depth_write: true,
-            depth_compare: wgpu::CompareFunction::Always,
-            bias: wgpu::DepthBiasState::default(),
-            constants: &[],
-        }
-        .create(device);
-        Self { layout, pipeline }
-    }
-}
-
-
-
 struct MeshPipeline<'a> {
     layout: &'a wgpu::PipelineLayout,
     module: &'a wgpu::ShaderModule,
@@ -242,7 +170,6 @@ struct MeshPipeline<'a> {
     cull_mode: Option<wgpu::Face>,
     depth_write: bool,
     depth_compare: wgpu::CompareFunction,
-    bias: wgpu::DepthBiasState,
     constants: &'a [(&'a str, f64)],
 }
 
@@ -276,7 +203,7 @@ impl MeshPipeline<'_> {
                 depth_write_enabled: Some(self.depth_write),
                 depth_compare: Some(self.depth_compare),
                 stencil: wgpu::StencilState::default(),
-                bias: self.bias,
+                bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState::default(),
             fragment: Some(wgpu::FragmentState {

@@ -835,7 +835,6 @@ mod in_flight;
 mod material_animate;
 #[cfg(test)]
 mod material_animation_tests;
-#[allow(dead_code)]
 pub(crate) mod meshelium;
 mod quad_cull;
 pub mod safe_start;
@@ -10234,19 +10233,23 @@ impl Renderer {
         let classic_water = mesh_frame && !self.improved_transparency_runs();
         let mut mesh_water = self.mesh_terrain.as_mut().filter(|_| classic_water);
         if let Some(terrain) = &mut mesh_water {
-            terrain.begin_water();
+            terrain.begin_water(&mesh_camera);
         }
-        for (at, &(_, i, draw, pages)) in self.translucent_draws.iter().enumerate() {
+        for (at, &(distance, i, draw, pages)) in self.translucent_draws.iter().enumerate() {
             if let Some(terrain) = &mut mesh_water {
                 let section =
                     (at < section_translucent).then(|| self.sections.get(visible[i].slot));
                 let id = section.filter(|s| !s.gpu_fading).and_then(|s| s.gpu_id);
-                if terrain.push_water(id, camera) {
+                let distance = if section.is_some() { distance } else { 0 };
+                if terrain.push_water(id, distance, camera) {
                     continue;
                 }
             }
             self.draws.push(draw);
             self.draw_pages.push(pages);
+        }
+        if let Some(terrain) = &mut mesh_water {
+            terrain.push_gated_water(0, camera);
         }
         let mesh_water = mesh_water.is_some();
         self.translucency_cursor += budget;

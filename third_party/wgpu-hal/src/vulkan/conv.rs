@@ -739,6 +739,10 @@ fn shader_stages(queue_flags: vk::QueueFlags, features: wgt::Features) -> vk::Pi
 
     if queue_flags.contains(vk::QueueFlags::GRAPHICS) {
         stages |= vk::PipelineStageFlags::VERTEX_SHADER | vk::PipelineStageFlags::FRAGMENT_SHADER;
+        if features.contains(wgt::Features::EXPERIMENTAL_MESH_SHADER) {
+            stages |= vk::PipelineStageFlags::TASK_SHADER_EXT
+                | vk::PipelineStageFlags::MESH_SHADER_EXT;
+        }
     }
     if queue_flags.contains(vk::QueueFlags::COMPUTE) {
         stages |= vk::PipelineStageFlags::COMPUTE_SHADER;
@@ -1289,6 +1293,27 @@ mod tests {
                 | vk::PipelineStageFlags::COMPUTE_SHADER
         );
         assert_eq!(access, vk::AccessFlags::UNIFORM_READ);
+    }
+
+    #[test]
+    fn mesh_shader_stages_wait_for_buffers() {
+        for usage in [
+            wgt::BufferUses::UNIFORM,
+            wgt::BufferUses::STORAGE_READ_ONLY,
+            wgt::BufferUses::STORAGE_READ_WRITE,
+        ] {
+            let mesh = wgt::Features::EXPERIMENTAL_MESH_SHADER;
+            let (stages, _) = map_buffer_usage_to_barrier(usage, vk::QueueFlags::GRAPHICS, mesh);
+            assert_eq!(
+                stages,
+                vk::PipelineStageFlags::VERTEX_SHADER
+                    | vk::PipelineStageFlags::FRAGMENT_SHADER
+                    | vk::PipelineStageFlags::TASK_SHADER_EXT
+                    | vk::PipelineStageFlags::MESH_SHADER_EXT
+            );
+            let (stages, _) = map_buffer_usage_to_barrier(usage, vk::QueueFlags::COMPUTE, mesh);
+            assert_eq!(stages, vk::PipelineStageFlags::COMPUTE_SHADER);
+        }
     }
 
     #[test]

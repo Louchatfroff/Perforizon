@@ -5,7 +5,6 @@
 //   common/src/main/java/com/deds/meshelium/MesheliumScaling.java
 //   common/src/main/java/com/deds/meshelium/vk/TerrainDrawer.java
 //   common/src/main/java/com/deds/meshelium/vk/TerrainOcclusion.java
-//   common/src/main/java/com/deds/meshelium/vk/OcclusionHalfResTarget.java
 //   common/src/main/java/com/deds/meshelium/vk/TerrainDrawPipeline.java
 
 use bytemuck::{Pod, Zeroable};
@@ -29,8 +28,6 @@ pub const MODE_PHASE_B: u32 = 2;
 pub const NO_MASK: u32 = u32::MAX;
 pub const NO_GATE: u32 = u32::MAX;
 pub const CULL_OFF_DIST2: f32 = 3.4e38;
-pub const OCC_NEAR_SLACK: f32 = 0.05;
-pub const INFLATE_PIXELS: f32 = 2.8284;
 
 
 
@@ -164,17 +161,6 @@ pub struct DirectPush {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct OccPush {
-    pub frame_stamp: u32,
-    pub inflate_k: f32,
-    pub near_r: f32,
-    pub diag_base: u32,
-}
-
-
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct OccRegion {
     pub origin: [f32; 4],
     pub region_id: u32,
@@ -194,20 +180,6 @@ pub fn gate_index(pos_key: u32, global_section_index: u32) -> u32 {
 
 
 
-pub fn half_res_slack(m00: f32, m11: f32, half_size: [u32; 2], near: f32) -> Option<[f32; 2]> {
-    let (a00, a11) = (m00.abs(), m11.abs());
-    let scale = (half_size[0] as f32 * a00).min(half_size[1] as f32 * a11);
-    if !(scale > 0.0) {
-        return None;
-    }
-    let (w, h) = (f64::from(a00), f64::from(a11));
-    let corner = (1.0 + 1.0 / (w * w) + 1.0 / (h * h)).sqrt();
-    let near_r = (f64::from(near) * corner) as f32 + OCC_NEAR_SLACK;
-    Some([INFLATE_PIXELS / scale, near_r])
-}
-
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,7 +191,6 @@ mod tests {
         assert_eq!(size_of::<MesheliumScene>(), 208);
         assert_eq!(size_of::<TerrainPush>(), 32);
         assert_eq!(size_of::<DirectPush>(), 32);
-        assert_eq!(size_of::<OccPush>(), 16);
         assert_eq!(size_of::<OccRegion>(), 32);
         assert_eq!(std::mem::offset_of!(MesheliumScene, frustum_planes), 80);
         assert_eq!(std::mem::offset_of!(MesheliumScene, camera_chunk), 176);

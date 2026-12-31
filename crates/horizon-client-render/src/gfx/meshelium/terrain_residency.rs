@@ -6,10 +6,12 @@
 //   common/src/main/java/com/deds/meshelium/terrain/host/TerrainResidency.java
 //   common/src/main/java/com/deds/meshelium/vk/MesheliumTerrainGpu.java
 //   common/src/main/java/com/deds/meshelium/MesheliumScaling.java
+//   common/src/main/java/com/deds/meshelium/MesheliumVramState.java
+//   common/src/main/java/com/deds/meshelium/vk/MeshShaderDeviceSupport.java
 
 use super::copy_encoder;
 use super::layouts::{STANDARD_ARENA_BYTES, STANDARD_RENDER_DISTANCE, Scaling};
-use super::records::{BYTES_PER_REGION, RegionRecord, SectionRecord};
+use super::records::{BYTES_PER_REGION, SectionRecord};
 use super::region_store::{RegionSnapshot, RegionStore, TerrainGpuHost};
 use super::section_encoder::EncodedSectionMesh;
 use super::terrain_arena::{TerrainArena, permute_translucent_prefix};
@@ -28,6 +30,9 @@ const TRIM_QUIET: Duration = Duration::from_secs(30);
 const TRIM_BUSY_BYTES: u64 = 8 * MIB;
 const TRIM_FLOOR_BYTES: u64 = 16 * MIB;
 const TRIM_MIN_SAVING_BYTES: u64 = 64 * MIB;
+const BUDGET_SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+const RESERVE_DISCRETE_BYTES: u64 = 512 * MIB;
+const RESERVE_INTEGRATED_BYTES: u64 = 1024 * MIB;
 
 
 
@@ -35,6 +40,59 @@ pub fn arena_ceiling_bytes(device_local_bytes: Option<u64>) -> u64 {
     device_local_bytes
         .map_or(ARENA_CEILING_FALLBACK_BYTES, |heap| heap / 2 / MIB * MIB)
         .max(STANDARD_ARENA_BYTES)
+}
+
+
+
+struct VramState {
+    integrated_gpu: bool,
+    budget_bytes: u64,
+    usage_bytes: u64,
+    last_sample: Instant,
+}
+
+
+
+impl VramState {
+    fn new(device: &wgpu::Device) -> Self {
+        let mut state = Self {
+            integrated_gpu: device.adapter_info().device_type == wgpu::DeviceType::IntegratedGpu,
+            budget_bytes: 0,
+            usage_bytes: 0,
+            last_sample: Instant::now(),
+        };
+        state.refresh_memory_budget(device);
+        state
+    }
+
+
+
+    fn refresh_memory_budget(&mut self, device: &wgpu::Device) {
+        #[cfg(not(target_vendor = "apple"))]
+        if let Some((budget, usage)) = horizon_hdr::vulkan_memory_budget(device) {
+            self.budget_bytes = budget;
+            self.usage_bytes = usage;
+        }
+        #[cfg(target_vendor = "apple")]
+        let _ = device;
+        self.last_sample = Instant::now();
+    }
+
+
+
+    fn headroom_bytes(&self) -> u64 {
+        if self.budget_bytes == 0 {
+            return u64::MAX;
+        }
+        let reserve = if self.integrated_gpu {
+            RESERVE_INTEGRATED_BYTES
+        } else {
+            RESERVE_DISCRETE_BYTES
+        };
+        self.budget_bytes
+            .saturating_sub(self.usage_bytes)
+            .saturating_sub(reserve)
+    }
 }
 
 
@@ -87,20 +145,10 @@ impl TerrainGpuHost for GpuHost<'_> {
 
 
 
-    fn stage_region_record(&mut self, _: &RegionRecord, _: u64) -> bool {
-        true
-    }
-
-
-
     fn fill_section_block_zero(&mut self, byte_offset: u64, bytes: u64) {
         self.encoder
             .clear_buffer(self.section_records, byte_offset, Some(bytes));
     }
-
-
-
-    fn fill_region_tombstone(&mut self, _: u64) {}
 }
 
 
@@ -121,6 +169,8 @@ pub struct TerrainResidency {
     draw_epoch: u64,
     buffers_epoch: u64,
     regions: Vec<RegionSnapshot>,
+    translucent_draws: Vec<TranslucentDraw>,
+    vram: VramState,
     last_busy: Instant,
     staged_this_pump: u64,
     staged_since_quiet: u64,
@@ -158,6 +208,8 @@ impl TerrainResidency {
             draw_epoch: 0,
             buffers_epoch: 0,
             regions: Vec::new(),
+            translucent_draws: Vec::new(),
+            vram: VramState::new(device),
             last_busy: Instant::now(),
             staged_this_pump: 0,
             staged_since_quiet: 0,
@@ -223,6 +275,12 @@ impl TerrainResidency {
 
     pub fn regions(&self) -> &[RegionSnapshot] {
         &self.regions
+    }
+
+
+
+    pub fn translucent_draws(&self) -> &[TranslucentDraw] {
+        &self.translucent_draws
     }
 
 
@@ -429,6 +487,9 @@ impl TerrainResidency {
         copies: &mut Option<wgpu::CommandEncoder>,
     ) -> bool {
         self.frame += 1;
+        if self.vram.last_sample.elapsed() >= BUDGET_SAMPLE_INTERVAL {
+            self.vram.refresh_memory_budget(&self.device);
+        }
         self.release_expired_frees();
         self.maybe_trim_arena(copies);
         if self.store.max_regions() > self.max_regions && !self.grow_records(copies) {
@@ -441,9 +502,23 @@ impl TerrainResidency {
                 section_records: &self.section_records,
             });
             self.store.snapshot_regions(&mut self.regions);
+            self.snapshot_translucent_draws();
             self.draw_epoch += 1;
         }
         true
+    }
+
+
+
+    fn snapshot_translucent_draws(&mut self) {
+        let mut draws = std::mem::take(&mut self.translucent_draws);
+        draws.clear();
+        draws.extend(
+            (0..self.residents.len() as u32)
+                .filter_map(|id| self.translucent_draw(id))
+                .filter(|draw| draw.quad_count > 0 && draw.global_section_index.is_some()),
+        );
+        self.translucent_draws = draws;
     }
 
 
@@ -508,6 +583,9 @@ impl TerrainResidency {
         }
         let append_bytes = block_bytes.min(ceiling - current) / MIB * MIB;
         if append_bytes < needed || append_bytes == 0 {
+            return false;
+        }
+        if self.vram.headroom_bytes() < append_bytes {
             return false;
         }
         let device = &self.device;
@@ -584,4 +662,31 @@ fn records_buffer(device: &wgpu::Device, max_regions: u32) -> Option<wgpu::Buffe
         return None;
     }
     storage(device, "Meshelium section records", bytes)
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+
+
+    #[test]
+    fn headroom_keeps_the_reserve_and_an_unknown_budget_refuses_nothing() {
+        let headroom = |integrated_gpu, budget, usage| {
+            VramState {
+                integrated_gpu,
+                budget_bytes: budget * MIB,
+                usage_bytes: usage * MIB,
+                last_sample: Instant::now(),
+            }
+            .headroom_bytes()
+        };
+        assert_eq!(headroom(false, 0, 0), u64::MAX);
+        assert_eq!(headroom(false, 7000, 4000), 2488 * MIB);
+        assert_eq!(headroom(true, 7000, 4000), 1976 * MIB);
+        assert_eq!(headroom(false, 7000, 6600), 0);
+        assert_eq!(headroom(false, 7000, 8000), 0);
+    }
 }

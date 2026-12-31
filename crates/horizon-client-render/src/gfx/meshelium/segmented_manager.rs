@@ -120,40 +120,6 @@ impl SegmentedManager {
         self.free.insert(length << ADDR_BITS | start);
         size as u32
     }
-
-
-
-    pub fn expand(&mut self, addr: u64, extra: u32) -> bool {
-        let slot = self.taken_slot(addr);
-        let extra = u64::from(extra);
-        let updated_slot = slot + extra;
-        if let Some(&next) = self.taken.range(slot + 1..).next() {
-            let end_addr = (slot >> SIZE_BITS) + (slot & SIZE_MSK);
-            let delta = (next >> SIZE_BITS) - end_addr;
-            if extra > delta {
-                return false;
-            }
-            self.free.remove(&(delta << ADDR_BITS | end_addr));
-            if extra != delta {
-                self.free
-                    .insert((delta - extra) << ADDR_BITS | (end_addr + extra));
-            }
-        } else {
-            if self.total_size + extra > self.size_limit {
-                return false;
-            }
-            self.total_size += extra;
-        }
-        self.taken.remove(&slot);
-        self.taken.insert(updated_slot);
-        true
-    }
-
-
-
-    pub fn size_of(&self, addr: u64) -> u64 {
-        self.taken_slot(addr) & SIZE_MSK
-    }
 }
 
 
@@ -183,12 +149,6 @@ impl IdProvider {
             self.cid -= 1;
         }
     }
-
-
-
-    pub fn max_index(&self) -> u32 {
-        self.cid
-    }
 }
 
 
@@ -210,14 +170,11 @@ mod tests {
         assert_eq!(m.free(0), 10);
         assert_eq!(m.free(14), 6);
         assert_eq!(m.alloc(5), Some(14));
-        assert!(!m.expand(14, 2));
-        assert!(m.expand(14, 1));
-        assert_eq!(m.size_of(14), 6);
         assert_eq!(m.free(10), 4);
         assert_eq!(m.alloc(14), Some(0));
         assert_eq!(m.free(20), 5);
-        assert_eq!(m.size(), 20);
-        assert_eq!(m.free(14), 6);
+        assert_eq!(m.size(), 19);
+        assert_eq!(m.free(14), 5);
         assert_eq!(m.free(0), 14);
         assert_eq!(m.size(), 0);
         assert!(m.free.is_empty() && m.taken.is_empty());
@@ -260,9 +217,9 @@ mod tests {
         assert_eq!([ids.provide(), ids.provide(), ids.provide()], [0, 1, 2]);
         ids.release(0);
         ids.release(1);
-        assert_eq!(ids.max_index(), 3);
+        assert_eq!(ids.cid, 3);
         assert_eq!(ids.provide(), 0);
         ids.release(2);
-        assert_eq!(ids.max_index(), 1);
+        assert_eq!(ids.cid, 1);
     }
 }

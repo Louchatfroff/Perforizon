@@ -109,7 +109,8 @@ command buffer probe in the iOS Simulator, whose driver aborts on it. If Metal r
 queue, it lets Horizon try another adapter instead of panicking (#30050). Its Vulkan backend answers
 a device poll on a lost device with unfinished work, where
 wgpu panicked on the error. It also lets Horizon try another adapter when Vulkan refuses a
-device feature or extension at startup (#28521). On its Metal backend `HORIZON_METAL_LEGACY_INTEL=0` or `=1` turns the
+device feature or extension at startup (#28521). Its Vulkan barriers name the task and mesh shader stages
+on a device with mesh shaders, where those stages could read a buffer before its last write was visible. On its Metal backend `HORIZON_METAL_LEGACY_INTEL=0` or `=1` turns the
 restricted path for older Intel GPUs (MSL 2.0 and so no mesh shaders, ray queries or subgroups, no
 indirect draws, compute shaders rewritten) off or on whatever the GPU is; unset, the GPU decides. It
 offers subgroups only from MSL 2.1 and ray queries only from MSL 2.4, which Metal and naga need for
@@ -557,8 +558,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Meshelium
 
-`crates/horizon-client-render/src/gfx/meshelium/*.rs` and `crates/horizon-client-render/src/meshelium_terrain.wgsl`,
-`meshelium_occlusion.wgsl` and `meshelium_depth_downsample.wgsl` are translated from
+`crates/horizon-client-render/src/gfx/meshelium/*.rs`, `crates/horizon-client-render/src/meshelium_terrain.wgsl`
+and `meshelium_occlusion.wgsl` are translated from
 [Meshelium](https://github.com/ajz811/Meshelium) at commit
 [8e2fcfc2eaa0](https://github.com/ajz811/Meshelium/tree/8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7): Java to Rust and
 GLSL to WGSL. Each file lists the source files it comes from. Copyright (C) 2026 Ded811, under the GNU LGPL,

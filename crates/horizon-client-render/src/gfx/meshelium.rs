@@ -30,7 +30,7 @@ use crate::mesher::SectionMesh;
 use glam::DVec3;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
-use terrain_drawer::TerrainDrawer;
+use terrain_drawer::{CameraState, TerrainDrawer};
 use terrain_residency::TerrainResidency;
 
 
@@ -77,6 +77,7 @@ pub(in crate::gfx) struct MeshTerrain {
     pub drawer: TerrainDrawer,
     pub fades: Fades,
     pub config: MeshTuneConfig,
+    gated_water: bool,
     water_runs: Vec<(bool, u32)>,
 }
 
@@ -109,6 +110,7 @@ impl MeshTerrain {
             drawer,
             fades: Fades::default(),
             config,
+            gated_water: false,
             water_runs: Vec::new(),
         })
     }
@@ -137,20 +139,42 @@ impl MeshTerrain {
 
 
 
-    pub fn begin_water(&mut self) {
-        self.drawer.begin_translucent();
+    pub fn begin_water(&mut self, camera: &CameraState) {
+        self.gated_water = self.drawer.begin_translucent(camera);
         self.water_runs.clear();
     }
 
 
 
-    pub fn push_water(&mut self, id: Option<u32>, camera: DVec3) -> bool {
-        let mesh = id.is_some_and(|id| self.drawer.push_translucent(id, camera));
-        match self.water_runs.last_mut() {
-            Some((kind, count)) if *kind == mesh => *count += 1,
-            _ => self.water_runs.push((mesh, 1)),
+    pub fn push_water(&mut self, id: Option<u32>, distance: u64, camera: DVec3) -> bool {
+        if self.gated_water {
+            if id.is_some_and(|id| self.drawer.residency.resident_section(id).is_some()) {
+                return true;
+            }
+            self.push_gated_water(distance, camera);
+            self.add_water_run(false, 1);
+            return false;
         }
+        let mesh = id.is_some_and(|id| self.drawer.push_translucent(id, camera));
+        self.add_water_run(mesh, 1);
         mesh
+    }
+
+
+
+    pub fn push_gated_water(&mut self, nearest: u64, camera: DVec3) {
+        let pushed = self.drawer.push_gated_translucent(nearest, camera);
+        self.add_water_run(true, pushed);
+    }
+
+
+
+    fn add_water_run(&mut self, mesh: bool, draws: u32) {
+        match self.water_runs.last_mut() {
+            _ if draws == 0 => {}
+            Some((kind, count)) if *kind == mesh => *count += draws,
+            _ => self.water_runs.push((mesh, draws)),
+        }
     }
 
 

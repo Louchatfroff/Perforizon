@@ -5,7 +5,6 @@
 // commit 8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7:
 //   common/src/main/resources/assets/meshelium/shaders/terrain.mesh
 //   common/src/main/java/com/deds/meshelium/vk/TerrainDrawPipeline.java
-//   common/src/main/java/com/deds/meshelium/vk/TerrainOcclusion.java
 
 pub const WORKGROUP_QUADS: u32 = 32;
 pub const TASK_WG_SECTIONS: u32 = 32;
@@ -16,18 +15,14 @@ pub const ARENA_BINDING: u32 = 16;
 
 pub const TASK_ENTRY: &str = "ts_meshelium_terrain";
 pub const MESH_ENTRY: &str = "ms_meshelium_terrain";
-pub const DIRECT_ENTRY: &str = "ms_meshelium_direct";
 pub const TRANSLUCENT_ENTRY: &str = "ms_meshelium_translucent";
 pub const FRAGMENT_ENTRY: &str = "fs_meshelium_terrain";
-pub const NO_DISCARD_ENTRY: &str = "fs_meshelium_no_discard";
 pub const TRANSLUCENT_FRAGMENT_ENTRY: &str = "fs_meshelium_translucent";
 pub const REGION_RASTER_ENTRY: &str = "ms_region_raster";
 pub const SECTION_RASTER_TASK_ENTRY: &str = "ts_section_raster";
 pub const SECTION_RASTER_ENTRY: &str = "ms_section_raster";
 pub const BOX_ENTRY: &str = "fs_box";
-pub const DOWNSAMPLE_ENTRY: &str = "ms_depth_downsample";
-pub const DOWNSAMPLE_FRAGMENT_ENTRY: &str = "fs_depth_downsample";
-pub const DEPTH_DOWNSAMPLE_SHADER: &str = include_str!("../../meshelium_depth_downsample.wgsl");
+pub const OCCLUSION_SHADER: &str = include_str!("../../meshelium_occlusion.wgsl");
 
 
 
@@ -84,20 +79,6 @@ fn arena_fetch(blocks: u32, block_shift: u32) -> String {
 
 
 
-pub fn occlusion_shader(half_res: bool, flat: bool) -> String {
-    include_str!("../../meshelium_occlusion.wgsl").replacen(
-        "enable wgpu_mesh_shader;",
-        &format!(
-            "enable wgpu_mesh_shader;\n\
-             const MESHELIUM_OCC_HALFRES: bool = {half_res};\n\
-             const MESHELIUM_OCC_HALFRES_FLAT: bool = {flat};"
-        ),
-        1,
-    )
-}
-
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,9 +130,7 @@ mod tests {
                 &[
                     (ShaderStage::Task, TASK_ENTRY),
                     (ShaderStage::Mesh, MESH_ENTRY),
-                    (ShaderStage::Mesh, DIRECT_ENTRY),
                     (ShaderStage::Fragment, FRAGMENT_ENTRY),
-                    (ShaderStage::Fragment, NO_DISCARD_ENTRY),
                 ],
             );
             validate(
@@ -169,24 +148,14 @@ mod tests {
 
     #[test]
     fn occlusion_modules_validate_and_write_spirv() {
-        for (half_res, flat) in [(false, false), (true, false), (true, true)] {
-            validate(
-                "occlusion",
-                &occlusion_shader(half_res, flat),
-                &[
-                    (ShaderStage::Mesh, REGION_RASTER_ENTRY),
-                    (ShaderStage::Task, SECTION_RASTER_TASK_ENTRY),
-                    (ShaderStage::Mesh, SECTION_RASTER_ENTRY),
-                    (ShaderStage::Fragment, BOX_ENTRY),
-                ],
-            );
-        }
         validate(
-            "depth downsample",
-            DEPTH_DOWNSAMPLE_SHADER,
+            "occlusion",
+            OCCLUSION_SHADER,
             &[
-                (ShaderStage::Mesh, DOWNSAMPLE_ENTRY),
-                (ShaderStage::Fragment, DOWNSAMPLE_FRAGMENT_ENTRY),
+                (ShaderStage::Mesh, REGION_RASTER_ENTRY),
+                (ShaderStage::Task, SECTION_RASTER_TASK_ENTRY),
+                (ShaderStage::Mesh, SECTION_RASTER_ENTRY),
+                (ShaderStage::Fragment, BOX_ENTRY),
             ],
         );
     }

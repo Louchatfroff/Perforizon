@@ -30,10 +30,8 @@ pub struct TerrainArena<B> {
     block_quads: u64,
     block_shift: u32,
     max_blocks: usize,
-    live_quads: u64,
     pending_free_list: Vec<u32>,
     pending_free_set: HashSet<u32>,
-    pending_quads: u64,
 }
 
 
@@ -57,10 +55,8 @@ impl<B> TerrainArena<B> {
             block_quads,
             block_shift: block_quads.trailing_zeros(),
             max_blocks,
-            live_quads: 0,
             pending_free_list: Vec::new(),
             pending_free_set: HashSet::new(),
-            pending_quads: 0,
         };
         let first_bytes = memory_bytes.min(block_bytes);
         arena.commit_block(allocate(first_bytes), first_bytes);
@@ -93,7 +89,6 @@ impl<B> TerrainArena<B> {
         }
         for (b, block) in self.blocks.iter_mut().enumerate() {
             if let Some(local) = block.segments.alloc(quad_count) {
-                self.live_quads += u64::from(quad_count);
                 return Some(((b as u64) << self.block_shift | local) as u32);
             }
         }
@@ -114,23 +109,12 @@ impl<B> TerrainArena<B> {
 
 
 
-    fn quads_of(&self, addr: u32) -> u64 {
-        self.blocks[self.block_of(addr)]
-            .segments
-            .size_of(self.local_of(addr))
-    }
-
-
-
     pub fn free(&mut self, addr: u32) {
-        let size = self.quads_of(addr);
         assert!(
             self.pending_free_set.insert(addr),
             "double free of quad address {addr}"
         );
         self.pending_free_list.push(addr);
-        self.pending_quads += size;
-        self.live_quads -= size;
     }
 
 
@@ -144,7 +128,6 @@ impl<B> TerrainArena<B> {
         }
         self.pending_free_list.clear();
         self.pending_free_set.clear();
-        self.pending_quads = 0;
         released
     }
 
@@ -224,12 +207,6 @@ impl<B> TerrainArena<B> {
 
 
 
-    pub fn block_count(&self) -> usize {
-        self.blocks.len()
-    }
-
-
-
     pub fn block_bytes(&self) -> u64 {
         self.block_quads * QUAD_BYTES
     }
@@ -248,24 +225,8 @@ impl<B> TerrainArena<B> {
 
 
 
-    pub fn can_reuse(&self, addr: u32, quad_count: u32) -> bool {
-        assert!(
-            !self.pending_free_set.contains(&addr),
-            "address {addr} was freed and is pending release"
-        );
-        self.quads_of(addr) == u64::from(quad_count)
-    }
-
-
-
     pub fn byte_offset_in_block(&self, addr: u32) -> u64 {
         self.local_of(addr) * QUAD_BYTES
-    }
-
-
-
-    pub fn byte_size(&self, addr: u32) -> u64 {
-        self.quads_of(addr) * QUAD_BYTES
     }
 
 
@@ -278,28 +239,6 @@ impl<B> TerrainArena<B> {
 
     pub fn memory_bytes(&self) -> u64 {
         self.quad_limit() * QUAD_BYTES
-    }
-
-
-
-    pub fn live_quads(&self) -> u64 {
-        self.live_quads
-    }
-
-
-
-    pub fn pending_quads(&self) -> u64 {
-        self.pending_quads
-    }
-
-
-
-    pub fn empty_top_blocks(&self) -> usize {
-        self.blocks[1..]
-            .iter()
-            .rev()
-            .take_while(|block| block.segments.size() == 0)
-            .count()
     }
 }
 
@@ -353,10 +292,7 @@ mod tests {
         assert_eq!(arena.alloc_quads(2), Some(19));
         assert_eq!(arena.block_of(19), 1);
         assert_eq!(arena.byte_offset_in_block(19), 192);
-        assert_eq!(arena.byte_size(19), 128);
-        assert!(arena.can_reuse(19, 2) && !arena.can_reuse(19, 3));
         assert_eq!(arena.alloc_quads(17), None);
-        assert_eq!(arena.live_quads(), 21);
         assert!(!arena.append_block(1024, |_| None));
     }
 
@@ -367,12 +303,10 @@ mod tests {
         let mut arena = TerrainArena::new(1024, 1024, 2, |_| ());
         let a = arena.alloc_quads(15).unwrap();
         arena.free(a);
-        assert_eq!((arena.live_quads(), arena.pending_quads()), (1, 15));
         assert_eq!(arena.alloc_quads(15), None);
         assert_eq!(arena.release_pending(), 1);
         assert_eq!(arena.alloc_quads(15), Some(1));
         assert!(arena.append_block(1024, |_| Some(())));
-        assert_eq!(arena.empty_top_blocks(), 1);
     }
 
 

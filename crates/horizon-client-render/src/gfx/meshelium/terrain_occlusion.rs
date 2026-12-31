@@ -4,8 +4,7 @@
 // commit 8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7:
 //   common/src/main/java/com/deds/meshelium/vk/TerrainOcclusion.java
 
-use super::layouts::OccPush;
-use super::pipelines::{BoxDepth, OcclusionPipelines};
+use super::pipelines::OcclusionPipelines;
 use super::records::SECTIONS_PER_REGION;
 use crate::gfx::frame_targets;
 use std::sync::Arc;
@@ -79,7 +78,7 @@ impl TerrainOcclusion {
         scene: &wgpu::Buffer,
         section_records: &wgpu::Buffer,
     ) -> Option<Self> {
-        let pipelines = OcclusionPipelines::new(device, BoxDepth::Full);
+        let pipelines = OcclusionPipelines::new(device);
         let stamps = Stamps::create(
             device,
             &pipelines,
@@ -151,7 +150,7 @@ impl TerrainOcclusion {
     ) {
         pass.set_pipeline(&self.pipelines.region_raster);
         pass.set_bind_group(0, &self.stamps.region_group, &[]);
-        push_stamp(pass, frame_stamp);
+        pass.set_immediates(0, bytemuck::bytes_of(&frame_stamp));
         pass.draw_mesh_tasks(draw_count, 1, 1);
     }
 
@@ -169,7 +168,7 @@ impl TerrainOcclusion {
             &self.stamps.section_groups[frame_stamp as usize % 2],
             &[],
         );
-        push_stamp(pass, frame_stamp);
+        pass.set_immediates(0, bytemuck::bytes_of(&frame_stamp));
         pass.draw_mesh_tasks(draw_count, 1, 1);
     }
 
@@ -262,18 +261,6 @@ impl Stamps {
             section_groups,
         })
     }
-}
-
-
-
-fn push_stamp(pass: &mut wgpu::RenderPass<'_>, frame_stamp: u32) {
-    let push = OccPush {
-        frame_stamp,
-        inflate_k: 0.0,
-        near_r: 0.0,
-        diag_base: 0,
-    };
-    pass.set_immediates(0, bytemuck::bytes_of(&push));
 }
 
 

@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::layouts::{
-    DirectPush, MODE_PHASE_A, MODE_PHASE_B, MesheliumScene, NO_GATE, NO_MASK, OccPush, OccRegion,
-    TerrainPush, gate_index, half_res_slack,
+    DirectPush, MODE_PHASE_A, MODE_PHASE_B, MesheliumScene, NO_GATE, NO_MASK, OccRegion,
+    TerrainPush, gate_index,
 };
 use super::mesh_decoder::decode_section;
-use super::pipelines::{
-    BoxDepth, DEPTH_FORMAT, DownsamplePipeline, FEATURES, OcclusionPipelines, TerrainPipelines,
-};
-use super::records::{RegionRecord, SectionRecord};
+use super::pipelines::{DEPTH_FORMAT, FEATURES, OcclusionPipelines, TerrainPipelines};
+use super::records::SectionRecord;
 use super::region_store::{RegionSnapshot, RegionStore, TerrainGpuHost, pos_key};
 use super::section_encoder::encode_into;
 use super::shaders::ARENA_BINDING;
@@ -47,20 +45,10 @@ impl TerrainGpuHost for Records<'_> {
 
 
 
-    fn stage_region_record(&mut self, _: &RegionRecord, _: u64) -> bool {
-        true
-    }
-
-
-
     fn fill_section_block_zero(&mut self, byte_offset: u64, bytes: u64) {
         self.0
             .write_buffer(self.1, byte_offset, &vec![0; bytes as usize]);
     }
-
-
-
-    fn fill_region_tombstone(&mut self, _: u64) {}
 }
 
 
@@ -282,12 +270,7 @@ struct Frame {
 
 
 
-fn run(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    depth_mode: BoxDepth,
-    merge: bool,
-) -> Vec<Frame> {
+fn run(device: &wgpu::Device, queue: &wgpu::Queue, merge: bool) -> Vec<Frame> {
     let storage = |size: u64| {
         device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -364,27 +347,15 @@ fn run(
         device,
         &g0_layout,
         COLOR,
-        arena.block_count() as u32,
+        arena.backings().count() as u32,
         arena.block_shift(),
         &[("SPRITE_ARRAYS", 1.0), ("SPRITE_SPLIT", 2048.0)],
     );
-    let occlusion = OcclusionPipelines::new(device, depth_mode);
-    let downsample = DownsamplePipeline::new(device);
+    let occlusion = OcclusionPipelines::new(device);
     let group0 = group0(device, queue, &g0_layout);
     let color = target(device, COLOR, SIZE);
     let color_view = color.create_view(&Default::default());
     let depth_view = target(device, DEPTH_FORMAT, SIZE).create_view(&Default::default());
-    let half_view = target(device, DEPTH_FORMAT, SIZE / 2).create_view(&Default::default());
-    let down_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout: &downsample.layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: wgpu::BindingResource::TextureView(&depth_view),
-        }],
-    });
-    let slack = half_res_slack(proj.x_axis.x, proj.y_axis.y, [SIZE / 2; 2], 0.05).unwrap();
-    let half = depth_mode != BoxDepth::Full;
 
     let mut frames = Vec::new();
     for frame_stamp in 17..20u32 {
@@ -418,12 +389,6 @@ fn run(
                 (5, &records),
             ],
         );
-        let occ_push = OccPush {
-            frame_stamp,
-            inflate_k: slack[0],
-            near_r: slack[1],
-            diag_base: 0,
-        };
         let mut encoder = device.create_command_encoder(&Default::default());
         let draw_phase = |encoder: &mut wgpu::CommandEncoder, vis_mode: u32| {
             let push = TerrainPush {
@@ -443,22 +408,14 @@ fn run(
             pass.draw_mesh_tasks(region.count.div_ceil(shaders::TASK_WG_SECTIONS), 1, 1);
         };
         draw_phase(&mut encoder, MODE_PHASE_A);
-        if half {
-            let mut pass = pass(&mut encoder, None, &half_view, true);
-            pass.set_pipeline(&downsample.pipeline);
-            pass.set_bind_group(0, &down_group, &[]);
-            pass.set_immediates(0, bytemuck::bytes_of(&[SIZE; 2]));
-            pass.draw_mesh_tasks(1, 1, 1);
-        }
-        let box_view = if half { &half_view } else { &depth_view };
         for (pipeline, bind_group) in [
             (&occlusion.region_raster, &region_group),
             (&occlusion.section_raster, &section_group),
         ] {
-            let mut pass = pass(&mut encoder, None, box_view, false);
+            let mut pass = pass(&mut encoder, None, &depth_view, false);
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, bind_group, &[]);
-            pass.set_immediates(0, bytemuck::bytes_of(&occ_push));
+            pass.set_immediates(0, bytemuck::bytes_of(&frame_stamp));
             pass.draw_mesh_tasks(1, 1, 1);
         }
         draw_phase(&mut encoder, MODE_PHASE_B);
@@ -535,22 +492,20 @@ fn two_phase_frames_draw_and_hide_on_hardware() {
     let Some((device, queue)) = device() else {
         return;
     };
-    for depth_mode in [BoxDepth::Full, BoxDepth::HalfFlat, BoxDepth::HalfBias] {
-        for merge in [false, true] {
-            let [first, second, third] = &run(&device, &queue, depth_mode, merge)[..] else {
-                panic!("three frames");
-            };
-            assert_eq!((first.phase_a, first.phase_b), (0, 2));
-            assert_eq!(first.forced_or_visible, [true, true]);
-            assert_eq!((second.phase_a, second.phase_b), (2, 0));
-            assert_eq!(second.forced_or_visible, [true, false]);
-            assert_eq!((third.phase_a, third.phase_b), (1, 0));
-            assert!(first.pixels.iter().all(|&p| p == RED));
-            assert!(second.pixels.iter().all(|&p| p == RED));
-            for (i, &pixel) in third.pixels.iter().enumerate() {
-                let gated_out = i % SIZE as usize >= SIZE as usize / 2;
-                assert_eq!(pixel, if gated_out { RED } else { BLUE }, "pixel {i}");
-            }
+    for merge in [false, true] {
+        let [first, second, third] = &run(&device, &queue, merge)[..] else {
+            panic!("three frames");
+        };
+        assert_eq!((first.phase_a, first.phase_b), (0, 2));
+        assert_eq!(first.forced_or_visible, [true, true]);
+        assert_eq!((second.phase_a, second.phase_b), (2, 0));
+        assert_eq!(second.forced_or_visible, [true, false]);
+        assert_eq!((third.phase_a, third.phase_b), (1, 0));
+        assert!(first.pixels.iter().all(|&p| p == RED));
+        assert!(second.pixels.iter().all(|&p| p == RED));
+        for (i, &pixel) in third.pixels.iter().enumerate() {
+            let gated_out = i % SIZE as usize >= SIZE as usize / 2;
+            assert_eq!(pixel, if gated_out { RED } else { BLUE }, "pixel {i}");
         }
     }
 }
@@ -568,12 +523,13 @@ struct DrawerRig {
     uploads: Uploads,
     copies: Option<wgpu::CommandEncoder>,
     ids: Vec<u32>,
+    host_water: Vec<u64>,
 }
 
 
 
 impl DrawerRig {
-    fn new(camera: glam::DVec3, sections: &[([i32; 3], f32, u32)]) -> Option<Self> {
+    fn new(camera: glam::DVec3, sections: &[([i32; 3], f32, u32)], water: &[u32]) -> Option<Self> {
         let (device, queue) = device()?;
         let layout = crate::gfx::surface_setup::mesh_shader::group0_layout(&device);
         let mut terrain = MeshTerrain::new(
@@ -590,7 +546,11 @@ impl DrawerRig {
         let mut copies = None;
         let insert = |&(section, y, color): &([i32; 3], f32, u32)| {
             let (mut quads, mut geometry) = (Vec::new(), Vec::new());
-            decode_section(&wall(y, OPAQUE_LAYER, color), &[], None, &mut quads);
+            if water.contains(&color) {
+                decode_section(&[], &wall(y, 1, color), None, &mut quads);
+            } else {
+                decode_section(&wall(y, OPAQUE_LAYER, color), &[], None, &mut quads);
+            }
             let mesh = encode_into(&quads, &mut geometry);
             let encoder = copy_encoder(&device, &mut copies);
             let residency = &mut terrain.drawer.residency;
@@ -617,6 +577,7 @@ impl DrawerRig {
             uploads,
             copies,
             ids,
+            host_water: Vec::new(),
         })
     }
 
@@ -653,6 +614,23 @@ impl DrawerRig {
             drawer.record_phase_b(&mut world, &self.group0, false);
         }
         drawer.record_stats_transfer(&mut encoder);
+        self.terrain.begin_water(&self.camera);
+        for &distance in &self.host_water {
+            assert!(!self.terrain.push_water(None, distance, self.camera.pos));
+        }
+        self.terrain.push_gated_water(0, self.camera.pos);
+        let runs = self.terrain.water_runs();
+        let draws = runs
+            .iter()
+            .filter(|run| run.0)
+            .map(|run| run.1)
+            .sum::<u32>();
+        if draws > 0 {
+            let mut world = pass(&mut encoder, Some(&color), &self.depth, false);
+            let draws = 0..draws as usize;
+            let drawer = &self.terrain.drawer;
+            drawer.draw_translucent(&mut world, &self.group0, false, draws);
+        }
         let pixels = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: u64::from(SIZE * SIZE * 4),
@@ -683,7 +661,7 @@ impl DrawerRig {
 fn the_drawer_hides_a_covered_section_and_skips_phase_b_at_rest() {
     let _gpu = test_gpu::lock();
     let sections = [([0, -1, 0], 8.0, RED), ([0, -3, 0], 2.0, GREEN)];
-    let Some(mut rig) = DrawerRig::new(CAMERA.as_dvec3(), &sections) else {
+    let Some(mut rig) = DrawerRig::new(CAMERA.as_dvec3(), &sections, &[]) else {
         return;
     };
     let center = (SIZE * (SIZE + 1) / 2) as usize;
@@ -707,10 +685,36 @@ fn every_section_of_a_full_task_workgroup_is_drawn() {
     let _gpu = test_gpu::lock();
     let sections: Vec<_> = (0..64).map(|i| ([i / 8, -1, i % 8], 4.0, RED)).collect();
     let camera = glam::DVec3::new(64.0, 52.0, 64.0);
-    let Some(mut rig) = DrawerRig::new(camera, &sections) else {
+    let Some(mut rig) = DrawerRig::new(camera, &sections, &[]) else {
         return;
     };
     for occlusion in [false, true, true] {
         assert!(rig.frame(occlusion).iter().all(|&pixel| pixel == RED));
     }
+}
+
+
+
+#[test]
+fn occlusion_frames_feed_the_water_from_the_store_far_to_near() {
+    let _gpu = test_gpu::lock();
+    let sections = [
+        ([0, -4, 0], 2.0, RED),
+        ([0, -1, 0], 8.0, BLUE),
+        ([0, -3, 0], 8.0, GREEN),
+        ([0, 2, 0], 8.0, GREEN),
+        ([0, -2, 0], 8.0, RED | 0xFF00),
+    ];
+    let water = [BLUE, GREEN, RED | 0xFF00];
+    let Some(mut rig) = DrawerRig::new(CAMERA.as_dvec3(), &sections, &water) else {
+        return;
+    };
+    rig.host_water = vec![24.0f64.powi(2).to_bits()];
+    let center = (SIZE * (SIZE + 1) / 2) as usize;
+    for _ in 0..4 {
+        assert_eq!(rig.frame(true)[center], BLUE);
+        assert_eq!(rig.terrain.water_runs(), [(true, 2), (false, 1), (true, 1)]);
+    }
+    assert_eq!(rig.frame(false)[center], RED);
+    assert_eq!(rig.terrain.water_runs(), [(false, 1)]);
 }
