@@ -1118,6 +1118,9 @@ pub struct Graphics {
     pub latency_hud: bool,
     pub low_latency: LowLatencyMode,
     pub buffered_raw_input: bool,
+    pub gnetum: crate::gnetum::config::GnetumConfig,
+    pub tekst: bool,
+    pub tekst_string_quads: bool,
     pub overlay: Overlay,
     /// World resolution as a percentage of the window's (50..=200).
     pub resolution_scale: u32,
@@ -1219,6 +1222,9 @@ impl Default for Graphics {
             latency_hud: false,
             low_latency: LowLatencyMode::Off,
             buffered_raw_input: false,
+            gnetum: Default::default(),
+            tekst: false,
+            tekst_string_quads: true,
             entity_culling: EntityCullingMode::Off,
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
@@ -1419,6 +1425,11 @@ impl Graphics {
                 "latencyHud" => g.latency_hud = flag(g.latency_hud),
                 "lowLatency" => g.low_latency = LowLatencyMode::parse(value),
                 "bufferedRawInput" => g.buffered_raw_input = flag(g.buffered_raw_input),
+                "tekst" => g.tekst = flag(g.tekst),
+                "tekstStringQuads" => g.tekst_string_quads = flag(g.tekst_string_quads),
+                key if key.starts_with("gnetum") => {
+                    g.gnetum.parse_key(key, value);
+                }
                 "ditherCutoutMips" => g.dither_cutout_mips = flag(g.dither_cutout_mips),
                 "simpleDistantChunks" => {
                     let chunks = number(g.simple_distant_chunks);
@@ -1642,6 +1653,9 @@ impl Graphics {
         text += &format!("lowLatency:{}\n", self.low_latency.name());
         text += &format!("bufferedRawInput:{}\n", bool_text(self.buffered_raw_input));
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
+        text += &self.gnetum.serialize();
+        text += &format!("tekst:{}\n", bool_text(self.tekst));
+        text += &format!("tekstStringQuads:{}\n", bool_text(self.tekst_string_quads));
         text
     }
     pub fn save(&self, dir: &Path) {
@@ -1998,6 +2012,13 @@ mod tests {
             latency_hud: true,
             low_latency: LowLatencyMode::Boost,
             buffered_raw_input: true,
+            gnetum: crate::gnetum::config::GnetumConfig {
+                enabled: true,
+                max_fps: 90,
+                ..Default::default()
+            },
+            tekst: true,
+            tekst_string_quads: false,
             entity_culling: EntityCullingMode::Synchronous,
             entity_culling_precheck: 128,
             particle_culling: ParticleCullingMode::Asynchronous,

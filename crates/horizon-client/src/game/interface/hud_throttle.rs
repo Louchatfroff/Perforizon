@@ -106,9 +106,16 @@ impl Game<'_> {
             && self.sign_edit.is_none()
             && self.screenshot_sequence.is_none()
             && self.export.is_none()
-            && !horizon_client::gui_layers::order().has_mod_layers()
             // `camera_overlay_pre` is asked about the spyglass every frame it is drawn.
             && !(listened(HookId::CameraOverlayPre) && self.scoping())
+            && self.hud_hooks_quiet()
+            // Item-scoped subscriptions are dispatched through a separate table.
+            && self.item_draw_is_steady()
+    }
+
+    pub(super) fn hud_hooks_quiet(&self) -> bool {
+        use mod_api::{__private::listened, HookId};
+        !horizon_client::gui_layers::order().has_mod_layers()
             && ![
                 HookId::GuiLayerPre,
                 HookId::GuiLayerDraw,
@@ -122,8 +129,6 @@ impl Game<'_> {
             ]
             .into_iter()
             .any(listened)
-            // Item-scoped subscriptions are dispatched through a separate table.
-            && self.item_draw_is_steady()
     }
 }
 

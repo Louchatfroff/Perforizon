@@ -19,6 +19,7 @@ use model_reducing::{
 };
 
 mod animate;
+mod back;
 #[cfg(test)]
 mod atlas_32x_tests;
 #[cfg(test)]
@@ -2545,6 +2546,7 @@ pub struct HudBatch {
     /// Shared GPU dynamic-texture store for `Blend::DynamicTexture` and `Blend::DepthDynamicTexture`.
     pub dynamic_store:
         Option<std::sync::Arc<std::sync::Mutex<dynamic_textures::DynamicTextureGpuStore>>>,
+    pub gnetum: Option<crate::gnetum::Plan>,
 }
 
 /// How a GUI scene overlay compares against the scene's opaque depth.
@@ -2840,6 +2842,7 @@ impl HudBatch {
             stock_hotbar_origin: None,
             dynamic_commands: Vec::new(),
             dynamic_store: None,
+            gnetum: None,
         }
     }
     /// Clear all geometry and per-frame state for reuse with `window` and `inputs`,
@@ -2870,6 +2873,7 @@ impl HudBatch {
         self.stock_hotbar_origin = None;
         self.dynamic_commands.clear();
         self.dynamic_store = None;
+        self.gnetum = None;
     }
     /// Appends `other`'s geometry after this batch's: its vertex ranges are rebased, and its
     /// scene passes take identities after this batch's own, so two scenes that happen to be
@@ -4564,6 +4568,7 @@ pub struct HudRenderer {
     /// Target pixels per window pixel: above 1 for a screenshot drawn larger than the
     /// window (`Renderer::screenshot_quality`).
     pub zoom: f32,
+    back: Option<back::Back>,
 }
 impl HudRenderer {
     pub fn new(
@@ -4884,6 +4889,7 @@ impl HudRenderer {
             pack_item: None,
             item_pictures: Default::default(),
             zoom: 1.0,
+            back: None,
         })
     }
 
@@ -5226,6 +5232,9 @@ impl HudRenderer {
             });
             pass.set_bind_group(0, &self.group, &[]);
             pass.set_vertex_buffer(0, self.buffer.slice(..));
+            if let Some([w, h]) = self.back_viewport() {
+                pass.set_viewport(0.0, 0.0, w, h, 0.0, 1.0);
+            }
             let mut scissor = None;
             if let Some(clip) = clip {
                 let [x, y, w, h] = clip.map(|v| (v as f32 * self.zoom) as u32);
@@ -5286,7 +5295,14 @@ impl HudRenderer {
                     Blend::Depth(_) | Blend::DepthScene { overlay: None, .. } => {
                         &self.depth_pipeline
                     }
-                    Blend::DepthGlint(_) => &self.depth_glint_pipeline,
+                    Blend::DepthGlint(_) => {
+                        if let Some(glint) = self.back_glint(coverage.is_some()) {
+                            pass.set_pipeline(glint);
+                            pass.draw(range.clone(), 0..1);
+                            continue;
+                        }
+                        &self.depth_glint_pipeline
+                    }
                     Blend::DepthScene {
                         overlay: Some(OverlayDepth::Tested),
                         ..

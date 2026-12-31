@@ -497,6 +497,9 @@ impl Game<'_> {
             "{} fps{generated} T: {limit}{present} @{refresh}Hz{input}{screen}",
             self.fps.round() as i32,
         ));
+        if let Some(hud) = self.gnetum.fps_string() {
+            d.priority(hud);
+        }
     }
     /// `DebugEntrySimplePerformanceImpactors`.
     pub(super) fn debug_performance_lines(&self, d: &mut Displayer) {

@@ -325,6 +325,12 @@ impl LayerBounds {
         *drawing = Some(grow(*drawing, drew));
     }
 
+    pub fn keep(&mut self, id: &str) {
+        if let Some(layer) = self.layers.iter_mut().find(|layer| layer.id == id) {
+            layer.drawing = layer.drawn.map(|[x, y, w, h]| [x, y, x + w, y + h]);
+        }
+    }
+
     /// What layer `id` drew this frame was taken back.
     pub fn forget(&mut self, id: &str) {
         if let Some(layer) = self.layers.iter_mut().find(|layer| layer.id == id) {

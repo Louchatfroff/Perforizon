@@ -83,10 +83,12 @@ impl Game<'_> {
     /// They go on timing out meanwhile, as under F1.
     pub(super) fn draw_every_toast(&mut self, batch: &mut HudBatch, hidden: bool) {
         let hidden = hidden || self.overlay_holds_view();
+        let before = batch.vertices.len();
         self.draw_toasts(batch, hidden);
         self.draw_tutorial_toasts(batch, hidden);
         self.draw_pack_toasts(batch, hidden);
         self.draw_music_toast(batch, hidden);
+        self.gnetum.visible_toasts |= batch.vertices.len() > before;
     }
 
     /// The hands drawn in first person this frame: none while an overlay holds the view, as the

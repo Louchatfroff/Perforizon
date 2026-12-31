@@ -824,6 +824,7 @@ mod lightmap_test_support;
 pub use frame_export::{ExportFrame, FRAME_EXPORT_STALL_TIMEOUT};
 pub(crate) mod frame_targets;
 mod frustum;
+mod gnetum;
 mod gpu_culling;
 mod gpu_wait;
 mod hdr;
@@ -2719,6 +2720,7 @@ pub struct Renderer {
     keep_timed_frames: bool,
     /// Times Horizon's own passes on the GPU, as `pass_timing` does (`own_pass_times`).
     own_timing: Option<pack_timing::PassTiming>,
+    gnetum: Option<Box<gnetum::GnetumFrames>>,
     /// The entity vertices Horizon draws itself while a shader pack draws the others.
     pack_entity_rest: Vec<Vertex>,
     /// Set 1 of the cloud pipeline, for a shader pack's `gbuffers_clouds`.
@@ -6325,6 +6327,7 @@ impl Renderer {
             pass_timing_gap: std::time::Duration::ZERO,
             keep_timed_frames: false,
             own_timing: None,
+            gnetum: None,
             pack_entity_rest: Vec::new(),
             cloud_bindings,
             pack_weather: None,
@@ -14892,7 +14895,16 @@ impl Renderer {
         if let Some(blur) = &mut self.region_blur {
             blur.begin_regions();
         }
-        self.draw_hud_range(encoder, &surfaces, 0..blur_at, timing.as_mut());
+        if frame.hud.gnetum.is_some() {
+            self.draw_gnetum_passes(encoder, frame.hud, layered, overlay.real, timing.as_mut());
+        }
+        self.draw_hud_parts(
+            encoder,
+            &surfaces,
+            0..blur_at,
+            overlay.real,
+            timing.as_mut(),
+        );
         if let Some(radius) = menu_blur {
             let format = self.output.frame.overlay_format;
             let device = &self.device;
@@ -14943,7 +14955,7 @@ impl Renderer {
             blur.release();
         }
         let rest = blur_at..frame.hud.vertices.len() as u32;
-        self.draw_hud_range(encoder, &surfaces, rest, timing.as_mut());
+        self.draw_hud_parts(encoder, &surfaces, rest, overlay.real, timing.as_mut());
         if overlay.real {
             self.own_timing = timing;
         }

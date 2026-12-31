@@ -569,6 +569,16 @@ The files that say so also hold work that Meshelium derived from Nvidium by MCRc
 
 Text that Meshelium's fragment shader takes from Minecraft (texture sampling and fog) is not included.
 
+## Gnetum
+
+`crates/horizon-client-render/src/gnetum.rs` and `gnetum/` (without its `tests.rs`), `gfx/gnetum.rs`,
+`gfx/gnetum_blit.wgsl` and `hud/back.rs` in the same crate, and
+`crates/horizon-client/src/game/interface/gnetum.rs` are translated from
+[Gnetum](https://github.com/decce6/Gnetum) at commit
+[193b2c07c176](https://github.com/decce6/Gnetum/tree/193b2c07c1760241a13e0a003ac9393e97d8beea): Java to Rust and
+GLSL to WGSL. Each file lists the source files it comes from. Copyright (c) decce and the Gnetum contributors,
+under the GNU LGPL, version 3 only (`LICENSES/LGPL-3.0.txt`).
+
 ## Greedy Meshing (GreedyMeshingMod)
 
 `crates/horizon-client-render/src/mesher/greedy/` (without its `tests.rs`) and `merged_corner` in

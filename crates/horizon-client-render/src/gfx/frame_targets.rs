@@ -31,6 +31,7 @@ pub(crate) enum Kind {
     ItemPicture,
     Pack,
     GuiAtlas,
+    GnetumFramebuffers,
 }
 
 impl Kind {
@@ -64,6 +65,7 @@ impl Kind {
                 "no room for what the shader pack draws into; frames are skipped until there is"
             }
             Kind::GuiAtlas => "GUI sprites draw without the resource pack's shader",
+            Kind::GnetumFramebuffers => "the HUD is drawn whole on every frame",
         }
     }
 }
