@@ -203,19 +203,55 @@ pub fn oklab(c: u32) -> [f32; 3] {
 }
 
 /// OKLab back to sRGB, clamped to the gamut.
+pub fn from_oklab(lab: [f32; 3]) -> u32 {
+    let rgb = oklab_to_linear(lab);
+    channels(|s| from_linear(rgb[(2 - s / 8) as usize]))
+}
+
 // The matrices as CSS Color 4 publishes them, digit for digit.
 #[allow(clippy::excessive_precision)]
-pub fn from_oklab([l, a, b]: [f32; 3]) -> u32 {
+fn oklab_to_linear([l, a, b]: [f32; 3]) -> [f32; 3] {
     let l_ = (l + 0.3963377774 * a + 0.2158037573 * b).powi(3);
     let m_ = (l - 0.1055613458 * a - 0.0638541728 * b).powi(3);
     let s_ = (l - 0.0894841775 * a - 1.2914855480 * b).powi(3);
-    let rgb = [
+    [
         4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
         -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
         -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
-    ];
-    channels(|s| from_linear(rgb[(2 - s / 8) as usize]))
+    ]
 }
+
+
+
+pub fn oklch(c: u32) -> [f32; 3] {
+    let [l, a, b] = oklab(c);
+    [l, a.hypot(b), b.atan2(a)]
+}
+
+pub fn from_oklch([l, chroma, hue]: [f32; 3]) -> u32 {
+    let (sin, cos) = hue.sin_cos();
+    let lab = |chroma: f32| [l, chroma * cos, chroma * sin];
+    let fits = |chroma: f32| {
+        oklab_to_linear(lab(chroma))
+            .iter()
+            .all(|v| (-0.001..=1.001).contains(v))
+    };
+    if fits(chroma) {
+        return from_oklab(lab(chroma));
+    }
+    let (mut low, mut high) = (0., chroma);
+    for _ in 0..10 {
+        let middle = (low + high) / 2.;
+        if fits(middle) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    from_oklab(lab(low))
+}
+
+
 
 /// CSS `color-mix(in oklab, a p, b)`: `p` of `a`, the rest `b`.
 pub fn mix_oklab(a: u32, b: u32, p: f32) -> u32 {
