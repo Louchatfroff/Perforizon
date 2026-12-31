@@ -9291,6 +9291,7 @@ impl Renderer {
                 counters_frame: self.own_timing.as_ref().is_some_and(|t| t.counters_frame()),
             },
         );
+        let mesh_options = meshelium::options();
         let mesh_camera = meshelium::terrain_drawer::CameraState {
             pos: camera,
             eye: mesh_eye.unwrap_or_default(),
@@ -9301,9 +9302,18 @@ impl Renderer {
                 self.executor.is_some() || fg,
                 false,
             ),
+            half_res: mesh_options.half_res_occlusion.then(|| {
+                let lens = views.primary();
+                meshelium::occlusion_half_res_target::HalfResView {
+                    drawn: lens.projection * pose,
+                    pre_bob: lens.projection,
+                    model_view: lens.view,
+                }
+            }),
         };
         let mesh_occluding = mesh_frame
             && self.cull_on
+            && !mesh_options.cpu_culling
             && self
                 .mesh_terrain
                 .as_ref()
@@ -9313,7 +9323,7 @@ impl Renderer {
                 let drawer = &mut terrain.drawer;
                 drawer.draw_occlusion_culled(&mut self.uploads, &mut encoder, &mesh_camera);
             } else {
-                terrain.drawer.begin_visible_sections();
+                (terrain.drawer).begin_visible_sections(mesh_options.cpu_culling);
             }
         }
         self.frame_serial += 1;
@@ -9917,7 +9927,7 @@ impl Renderer {
             && let Some(terrain) = &mut self.mesh_terrain
         {
             let drawer = &mut terrain.drawer;
-            drawer.draw_task_culled(&mut self.uploads, &mut encoder, &mesh_camera);
+            drawer.draw_visible_sections(&mut self.uploads, &mut encoder, &mesh_camera);
         }
         // Distant terrain tiles are occlusion tested as sections are, with their meshes'
         // bounds, but for those fading or with a stand-in (`lod::Tile::cull_bounds`).
@@ -12190,7 +12200,7 @@ impl Renderer {
                     "World, pack terrain",
                 );
             }
-            if mesh_frame && let Some(terrain) = &self.mesh_terrain {
+            if mesh_frame && let Some(terrain) = &mut self.mesh_terrain {
                 pass.stage(self.own_timing.as_mut(), "solid terrain");
                 terrain.drawer.record_phase_a(&mut pass, &self.group, hdr);
                 if terrain.drawer.occluding() {

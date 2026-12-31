@@ -408,6 +408,23 @@ fn ms_meshelium_terrain(
 
 
 
+@mesh(meshelium_out) @workgroup_size(MESHELIUM_WG_SIZE)
+fn ms_meshelium_direct(
+    @builtin(local_invocation_index) t: u32,
+    @builtin(workgroup_id) wg: vec3<u32>,
+) {
+    let wg_base = wg.x * MESHELIUM_WG_SIZE;
+    let wg_quads = min(MESHELIUM_WG_SIZE, meshelium_direct_push.quad_count - wg_base);
+    set_mesh_outputs(t, wg_quads);
+    if t >= wg_quads {
+        return;
+    }
+    meshelium_emit_quad(t, meshelium_direct_push.first_quad + wg_base + t,
+        meshelium_direct_push.origin_rel_camera);
+}
+
+
+
 var<workgroup> meshelium_visible: u32;
 
 

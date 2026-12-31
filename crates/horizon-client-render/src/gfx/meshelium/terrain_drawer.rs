@@ -10,11 +10,13 @@ use super::layouts::{
     DirectPush, MODE_MASK, MODE_PHASE_A, MODE_PHASE_B, MesheliumScene, NO_GATE, NO_MASK, OccRegion,
     TerrainPush, frustum_planes, gate_index,
 };
+use super::occlusion_half_res_target::{HalfResView, OcclusionHalfResTarget};
 use super::pipelines::TerrainPipelines;
+use super::quad_facing::{QuadFacing, TRANSLUCENT_SLOT};
 use super::region_store::{RegionSnapshot, pos_key};
-use super::shaders::{ARENA_BINDING, TASK_WG_SECTIONS, TRANS_QUADS};
+use super::shaders::{ARENA_BINDING, TASK_WG_SECTIONS};
 use super::terrain_occlusion::{READBACK_LAG, Stats, TerrainOcclusion, bind_group, storage};
-use super::terrain_residency::{TerrainResidency, TranslucentDraw};
+use super::terrain_residency::{SectionDraw, TerrainResidency, TranslucentDraw};
 use crate::gfx::frame_targets;
 use crate::gfx::upload::Uploads;
 use glam::{DVec3, Mat4, Vec3, Vec4};
@@ -35,6 +37,7 @@ pub struct CameraState {
     pub cull_matrix: Mat4,
     pub view_proj: Mat4,
     pub extent: [u32; 2],
+    pub half_res: Option<HalfResView>,
 }
 
 
@@ -45,6 +48,7 @@ struct CullKey {
     pos: [u64; 3],
     frustum: [u32; 16],
     capacity: u32,
+    region_count: usize,
 }
 
 
@@ -56,6 +60,7 @@ struct SkipKey {
     frustum: [u32; 16],
     view_proj: [u32; 16],
     extent: [u32; 2],
+    half_res: bool,
 }
 
 
@@ -90,6 +95,9 @@ pub struct TerrainDrawer {
     occ_rastered_regions: Vec<bool>,
     region_masks: Vec<[u32; 8]>,
     mask_entries: Vec<[u32; 8]>,
+    cpu_culled: bool,
+    visible: Vec<u32>,
+    runs: Vec<DirectPush>,
     dispatch_signature: u64,
     prev_occlusion_signature: u64,
     skip_key: Option<SkipKey>,
@@ -165,6 +173,9 @@ impl TerrainDrawer {
             occ_rastered_regions: Vec::new(),
             region_masks: Vec::new(),
             mask_entries: Vec::new(),
+            cpu_culled: false,
+            visible: Vec::new(),
+            runs: Vec::new(),
             dispatch_signature: 0,
             prev_occlusion_signature: 0,
             skip_key: None,
@@ -202,6 +213,7 @@ impl TerrainDrawer {
     ) -> bool {
         self.frame_serial += 1;
         self.occlusion_culled = false;
+        self.cpu_culled = false;
         self.residency.ensure_render_distance(render_distance);
         self.residency.pump(uploads, copies) && self.ensure_frame_lists()
     }
@@ -262,11 +274,12 @@ impl TerrainDrawer {
             pos: camera.pos.to_array().map(f64::to_bits),
             frustum: camera.cull_matrix.to_cols_array().map(f32::to_bits),
             capacity: self.capacity,
+            region_count: self.residency.regions().len(),
         };
-        let cached_cull_fresh = self.cull_key == Some(key);
+        let cached_cull_fresh = self.cached_cull_fresh(&key);
         if !cached_cull_fresh {
             self.cull_regions(camera);
-            self.cull_key = Some(key);
+            self.cc_store_key(key);
         }
         if self.dispatch_signature != self.prev_occlusion_signature {
             self.prev_occlusion_signature = self.dispatch_signature;
@@ -280,7 +293,10 @@ impl TerrainDrawer {
             sort_regions_front_to_back(&mut self.dispatched);
         }
         self.pull_gpu_stats();
-        self.phase_b_skipped = self.phase_b_cpu_skip_decide(camera);
+        let half_res = self
+            .occlusion
+            .arm_half_res(camera.half_res.as_ref(), camera.extent);
+        self.phase_b_skipped = self.phase_b_cpu_skip_decide(camera, half_res);
         self.upload_scene(uploads, encoder, camera);
         uploads.buffer(
             encoder,
@@ -289,6 +305,18 @@ impl TerrainDrawer {
             bytemuck::cast_slice(&self.occ_entries),
         );
         self.occlusion_culled = true;
+    }
+
+
+
+    fn cached_cull_fresh(&self, key: &CullKey) -> bool {
+        self.cull_key.as_ref() == Some(key)
+    }
+
+
+
+    fn cc_store_key(&mut self, key: CullKey) {
+        self.cull_key = Some(key);
     }
 
 
@@ -330,8 +358,13 @@ impl TerrainDrawer {
 
 
 
-    pub fn begin_visible_sections(&mut self) {
+    pub fn begin_visible_sections(&mut self, cpu_culling: bool) {
+        self.cpu_culled = cpu_culling;
+        self.visible.clear();
         self.region_masks.clear();
+        if cpu_culling {
+            return;
+        }
         self.region_masks
             .resize(self.residency.max_regions() as usize, [0; 8]);
     }
@@ -339,7 +372,9 @@ impl TerrainDrawer {
 
 
     pub fn mark_visible_section(&mut self, id: u32) {
-        if let Some((section, index)) = self.residency.resident_section(id) {
+        if self.cpu_culled {
+            self.visible.push(id);
+        } else if let Some((section, index)) = self.residency.resident_section(id) {
             let pos_key = pos_key(section);
             self.region_masks[(index >> 8) as usize][pos_key >> 5] |= 1 << (pos_key & 31);
         }
@@ -347,7 +382,56 @@ impl TerrainDrawer {
 
 
 
-    pub fn draw_task_culled(
+    pub fn draw_visible_sections(
+        &mut self,
+        uploads: &mut Uploads,
+        encoder: &mut wgpu::CommandEncoder,
+        camera: &CameraState,
+    ) {
+        if self.cpu_culled {
+            self.draw_cpu_culled(uploads, encoder, camera);
+        } else {
+            self.draw_task_culled(uploads, encoder, camera);
+        }
+    }
+
+
+
+    fn draw_cpu_culled(
+        &mut self,
+        uploads: &mut Uploads,
+        encoder: &mut wgpu::CommandEncoder,
+        camera: &CameraState,
+    ) {
+        self.cull_key = None;
+        self.dispatched.clear();
+        self.runs.clear();
+        let planes = frustum_planes(&camera.cull_matrix);
+        let camera_chunk = camera_chunk(camera);
+        let mut visible_sections = 0;
+        for &id in &self.visible {
+            let Some(draw) = self.residency.section_draw(id) else {
+                continue;
+            };
+            let origin = (section_origin(draw.section) - camera.pos).as_vec3();
+            if !in_frustum(&planes, origin, SECTION_SIZE) {
+                continue;
+            }
+            let runs = self.runs.len();
+            facing_runs(&draw, camera_chunk, |first_quad, quad_count| {
+                push_run(&mut self.runs, origin, first_quad, quad_count);
+            });
+            visible_sections += u32::from(self.runs.len() > runs);
+        }
+        self.drawn_sections = visible_sections;
+        if !self.runs.is_empty() {
+            self.upload_scene(uploads, encoder, camera);
+        }
+    }
+
+
+
+    fn draw_task_culled(
         &mut self,
         uploads: &mut Uploads,
         encoder: &mut wgpu::CommandEncoder,
@@ -404,9 +488,8 @@ impl TerrainDrawer {
         encoder: &mut wgpu::CommandEncoder,
         camera: &CameraState,
     ) {
-        let eye = camera.pos + camera.eye.as_dvec3();
-        let camera_chunk = (eye / 16.0).floor().as_ivec3().to_array();
-        let scene = MesheliumScene::new(camera.view_proj, camera_chunk, 0, 0, camera.extent);
+        let scene =
+            MesheliumScene::new(camera.view_proj, camera_chunk(camera), 0, 0, camera.extent);
         uploads.buffer(encoder, &self.scene, 0, bytemuck::bytes_of(&scene));
     }
 
@@ -430,7 +513,22 @@ impl TerrainDrawer {
 
 
 
+    pub fn half_res_target(&mut self) -> Option<&mut OcclusionHalfResTarget> {
+        self.occlusion.half_res_target()
+    }
+
+
+
+    pub fn disarm_half_res(&mut self) {
+        self.occlusion.disarm_half_res();
+    }
+
+
+
     pub fn draw_calls(&self) -> usize {
+        if self.cpu_culled {
+            return self.runs.len();
+        }
         let phases = 1 + usize::from(self.phase_b());
         self.dispatched.len() * phases + 2 * usize::from(self.occlusion_culled)
     }
@@ -443,7 +541,9 @@ impl TerrainDrawer {
         group0: &wgpu::BindGroup,
         hdr: bool,
     ) {
-        if self.occlusion_culled {
+        if self.cpu_culled {
+            self.record_runs(pass, group0, hdr);
+        } else if self.occlusion_culled {
             self.record_phase_draws(pass, group0, hdr, MODE_PHASE_A);
         } else {
             self.record_phase_draws(pass, group0, hdr, MODE_MASK);
@@ -459,6 +559,22 @@ impl TerrainDrawer {
         hdr: bool,
     ) {
         self.record_phase_draws(pass, group0, hdr, MODE_PHASE_B);
+    }
+
+
+
+    fn record_runs(&self, pass: &mut wgpu::RenderPass<'_>, group0: &wgpu::BindGroup, hdr: bool) {
+        if self.runs.is_empty() {
+            return;
+        }
+        let pipelines = self.pipelines(hdr);
+        pass.set_pipeline(pipelines.direct());
+        pass.set_bind_group(0, group0, &[]);
+        pass.set_bind_group(1, self.terrain_group(), &[]);
+        for push in &self.runs {
+            pass.set_immediates(0, bytemuck::bytes_of(push));
+            pass.draw_mesh_tasks(push.quad_count.div_ceil(pipelines.quads.mesh), 1, 1);
+        }
     }
 
 
@@ -552,13 +668,14 @@ impl TerrainDrawer {
 
 
 
-    fn phase_b_cpu_skip_decide(&mut self, camera: &CameraState) -> bool {
+    fn phase_b_cpu_skip_decide(&mut self, camera: &CameraState, half_res: bool) -> bool {
         let key = SkipKey {
             epoch: self.residency.draw_epoch(),
             pos: camera.pos.to_array().map(f64::to_bits),
             frustum: camera.cull_matrix.to_cols_array().map(f32::to_bits),
             view_proj: camera.view_proj.to_cols_array().map(f32::to_bits),
             extent: camera.extent,
+            half_res,
         };
         let changed = self.skip_key != Some(key) || self.frame_serial != self.skip_last_serial + 1;
         self.skip_last_serial = self.frame_serial;
@@ -645,12 +762,13 @@ impl TerrainDrawer {
         hdr: bool,
         draws: std::ops::Range<usize>,
     ) {
-        pass.set_pipeline(&self.pipelines(hdr).translucent);
+        let pipelines = self.pipelines(hdr);
+        pass.set_pipeline(&pipelines.translucent);
         pass.set_bind_group(0, group0, &[]);
         pass.set_bind_group(1, self.terrain_group(), &[]);
         for push in &self.translucent[draws] {
             pass.set_immediates(0, bytemuck::bytes_of(push));
-            pass.draw_mesh_tasks(push.quad_count.div_ceil(TRANS_QUADS), 1, 1);
+            pass.draw_mesh_tasks(push.quad_count.div_ceil(pipelines.quads.translucent), 1, 1);
         }
     }
 
@@ -686,6 +804,53 @@ fn in_frustum(planes: &[Vec4; 6], origin: Vec3, size: Vec3) -> bool {
         let far = Vec3::select(normal.cmpge(Vec3::ZERO), origin + size, origin);
         normal.dot(far) + plane.w >= 0.0
     })
+}
+
+
+
+fn camera_chunk(camera: &CameraState) -> [i32; 3] {
+    let eye = camera.pos + camera.eye.as_dvec3();
+    (eye / 16.0).floor().as_ivec3().to_array()
+}
+
+
+
+fn facing_runs(draw: &SectionDraw, camera_chunk: [i32; 3], mut run: impl FnMut(u32, u32)) {
+    let rel = std::array::from_fn(|axis| draw.section[axis] - camera_chunk[axis]);
+    let mut start = draw.addr + u32::from(draw.offsets[TRANSLUCENT_SLOT]);
+    let (mut run_first, mut run_len) = (start, 0);
+    for (facing, &count) in QuadFacing::ALL.into_iter().zip(&draw.offsets) {
+        let count = u32::from(count);
+        if count == 0 {
+            continue;
+        }
+        if facing.visible_from(rel) {
+            if run_len == 0 {
+                run_first = start;
+            }
+            run_len += count;
+        } else if run_len > 0 {
+            run(run_first, run_len);
+            run_len = 0;
+        }
+        start += count;
+    }
+    if run_len > 0 {
+        run(run_first, run_len);
+    }
+}
+
+
+
+fn push_run(runs: &mut Vec<DirectPush>, origin: Vec3, first_quad: u32, quad_count: u32) {
+    runs.push(DirectPush {
+        origin_rel_camera: origin.to_array(),
+        first_quad,
+        quad_count,
+        gate_index: NO_GATE,
+        frame_stamp: 0,
+        pad: 0,
+    });
 }
 
 
@@ -747,4 +912,31 @@ fn terrain_groups(
         buffers.extend((ARENA_BINDING..).zip(residency.arena_blocks()));
         bind_group(device, &pipelines.layout, &buffers)
     })
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+
+
+    #[test]
+    fn visible_buckets_join_into_runs_after_the_water() {
+        let draw = SectionDraw {
+            section: [3, 0, 0],
+            addr: 100,
+            offsets: [1, 2, 0, 4, 5, 6, 7, 10],
+        };
+        let runs = |camera_chunk| {
+            let mut runs = Vec::new();
+            facing_runs(&draw, camera_chunk, |first, count| runs.push((first, count)));
+            runs
+        };
+        assert_eq!(runs([3, 0, 0]), [(110, 25)]);
+        assert_eq!(runs([0, 0, 0]), [(111, 24)]);
+        assert_eq!(runs([5, 0, 0]), [(110, 3), (117, 18)]);
+        assert_eq!(runs([5, 1, 1]), [(110, 3), (128, 7)]);
+    }
 }

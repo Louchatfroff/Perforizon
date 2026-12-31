@@ -160,6 +160,16 @@ pub struct DirectPush {
 
 
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
+pub struct OccPush {
+    pub frame_stamp: u32,
+    pub inflate_k: f32,
+    pub near_r: f32,
+}
+
+
+
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct OccRegion {
     pub origin: [f32; 4],
@@ -191,6 +201,7 @@ mod tests {
         assert_eq!(size_of::<MesheliumScene>(), 208);
         assert_eq!(size_of::<TerrainPush>(), 32);
         assert_eq!(size_of::<DirectPush>(), 32);
+        assert_eq!(size_of::<OccPush>(), 12);
         assert_eq!(size_of::<OccRegion>(), 32);
         assert_eq!(std::mem::offset_of!(MesheliumScene, frustum_planes), 80);
         assert_eq!(std::mem::offset_of!(MesheliumScene, camera_chunk), 176);

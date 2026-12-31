@@ -3,6 +3,7 @@
 pub mod greedy_mesher;
 pub mod layouts;
 pub mod mesh_decoder;
+pub mod occlusion_half_res_target;
 pub mod pipelines;
 pub mod quad_facing;
 pub mod records;
@@ -29,7 +30,7 @@ use super::surface_setup::mesh_autotune::MeshTuneConfig;
 use crate::mesher::SectionMesh;
 use glam::DVec3;
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use terrain_drawer::{CameraState, TerrainDrawer};
 use terrain_residency::TerrainResidency;
 
@@ -47,6 +48,39 @@ pub fn set_encoding(on: bool) {
 
 pub fn encoding() -> bool {
     ENCODING.load(Ordering::Relaxed)
+}
+
+
+
+static OPTIONS: AtomicU8 = AtomicU8::new(0);
+
+
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MeshOptions {
+    pub cpu_culling: bool,
+    pub half_res_occlusion: bool,
+    pub single_upload: bool,
+}
+
+
+
+pub fn set_options(options: MeshOptions) {
+    let bits = u8::from(options.cpu_culling)
+        | u8::from(options.half_res_occlusion) << 1
+        | u8::from(options.single_upload) << 2;
+    OPTIONS.store(bits, Ordering::Relaxed);
+}
+
+
+
+pub fn options() -> MeshOptions {
+    let bits = OPTIONS.load(Ordering::Relaxed);
+    MeshOptions {
+        cpu_culling: bits & 1 != 0,
+        half_res_occlusion: bits & 2 != 0,
+        single_upload: bits & 4 != 0,
+    }
 }
 
 
@@ -131,11 +165,25 @@ impl MeshTerrain {
 
 
     pub fn record_occlusion_boxes(
-        &self,
+        &mut self,
         encoder: &mut wgpu::CommandEncoder,
         depth: &wgpu::TextureView,
         mut timing: Option<&mut PassTiming>,
     ) {
+        let half = self
+            .drawer
+            .half_res_target()
+            .filter(|target| target.reads(depth))
+            .and_then(|target| {
+                let writes = timing
+                    .as_deref_mut()
+                    .and_then(|t| t.writes("Depth downsample"));
+                target.record_downsample(encoder, depth, writes)
+            });
+        if half.is_none() {
+            self.drawer.disarm_half_res();
+        }
+        let depth = half.as_ref().unwrap_or(depth);
         let mut pass = depth_pass(encoder, depth, timing.as_deref_mut(), "Region boxes");
         self.drawer.record_region_raster(&mut pass);
         drop(pass);

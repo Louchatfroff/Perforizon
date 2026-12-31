@@ -4,24 +4,29 @@
 // commit 8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7:
 //   common/src/main/java/com/deds/meshelium/vk/TerrainOcclusion.java
 
+use super::layouts::OccPush;
+use super::occlusion_half_res_target::{HalfResView, OcclusionHalfResTarget};
 use super::pipelines::OcclusionPipelines;
 use super::records::SECTIONS_PER_REGION;
 use crate::gfx::frame_targets;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 
 
 pub const READBACK_LAG: i64 = 3;
 const STATS_RING: usize = 8;
 const STATS_BYTES: u64 = 16;
+const MAP_WAITING: u8 = 0;
+const MAP_READY: u8 = 1;
+const MAP_FAILED: u8 = 2;
 
 
 
 struct StatsSlot {
     buffer: wgpu::Buffer,
     frame: Option<i64>,
-    mapped: Arc<AtomicBool>,
+    mapped: Arc<AtomicU8>,
 }
 
 
@@ -51,6 +56,13 @@ pub enum Stats {
 
 
 
+struct HalfRes {
+    target: OcclusionHalfResTarget,
+    pipelines: OcclusionPipelines,
+}
+
+
+
 struct Stamps {
     max_regions: u32,
     sections: [wgpu::Buffer; 2],
@@ -63,6 +75,9 @@ struct Stamps {
 pub struct TerrainOcclusion {
     device: wgpu::Device,
     pipelines: OcclusionPipelines,
+    half_res: Option<HalfRes>,
+    half_res_broken: bool,
+    half_res_armed: bool,
     stamps: Stamps,
     stats: wgpu::Buffer,
     ring: [StatsSlot; STATS_RING],
@@ -90,6 +105,9 @@ impl TerrainOcclusion {
         Some(Self {
             stamps,
             pipelines,
+            half_res: None,
+            half_res_broken: false,
+            half_res_armed: false,
             stats: storage(device, "Meshelium stats", STATS_BYTES)?,
             ring: std::array::from_fn(|_| StatsSlot::new(device)),
             device: device.clone(),
@@ -142,15 +160,78 @@ impl TerrainOcclusion {
 
 
 
+    pub fn arm_half_res(&mut self, view: Option<&HalfResView>, extent: [u32; 2]) -> bool {
+        self.half_res_armed = false;
+        let Some(view) = view else {
+            self.half_res = None;
+            self.half_res_broken = false;
+            return false;
+        };
+        if self.half_res_broken {
+            return false;
+        }
+        let half_res = self.half_res.get_or_insert_with(|| HalfRes {
+            target: OcclusionHalfResTarget::new(&self.device),
+            pipelines: self.pipelines.half_res(&self.device),
+        });
+        if !half_res.target.ensure(extent) {
+            self.half_res = None;
+            self.half_res_broken = true;
+            return false;
+        }
+        self.half_res_armed = half_res.target.arm(view);
+        self.half_res_armed
+    }
+
+
+
+    pub fn half_res_target(&mut self) -> Option<&mut OcclusionHalfResTarget> {
+        self.half_res
+            .as_mut()
+            .filter(|_| self.half_res_armed)
+            .map(|half_res| &mut half_res.target)
+    }
+
+
+
+    pub fn disarm_half_res(&mut self) {
+        self.half_res_armed = false;
+    }
+
+
+
+    fn box_pass(&self, frame_stamp: u32) -> (&OcclusionPipelines, OccPush) {
+        match self.half_res.as_ref().filter(|_| self.half_res_armed) {
+            Some(half_res) => (
+                &half_res.pipelines,
+                OccPush {
+                    frame_stamp,
+                    inflate_k: half_res.target.inflate_k(),
+                    near_r: half_res.target.near_r(),
+                },
+            ),
+            None => (
+                &self.pipelines,
+                OccPush {
+                    frame_stamp,
+                    ..OccPush::default()
+                },
+            ),
+        }
+    }
+
+
+
     pub fn record_region_raster(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         draw_count: u32,
         frame_stamp: u32,
     ) {
-        pass.set_pipeline(&self.pipelines.region_raster);
+        let (pipelines, push) = self.box_pass(frame_stamp);
+        pass.set_pipeline(&pipelines.region_raster);
         pass.set_bind_group(0, &self.stamps.region_group, &[]);
-        pass.set_immediates(0, bytemuck::bytes_of(&frame_stamp));
+        pass.set_immediates(0, bytemuck::bytes_of(&push));
         pass.draw_mesh_tasks(draw_count, 1, 1);
     }
 
@@ -162,13 +243,14 @@ impl TerrainOcclusion {
         draw_count: u32,
         frame_stamp: u32,
     ) {
-        pass.set_pipeline(&self.pipelines.section_raster);
+        let (pipelines, push) = self.box_pass(frame_stamp);
+        pass.set_pipeline(&pipelines.section_raster);
         pass.set_bind_group(
             0,
             &self.stamps.section_groups[frame_stamp as usize % 2],
             &[],
         );
-        pass.set_immediates(0, bytemuck::bytes_of(&frame_stamp));
+        pass.set_immediates(0, bytemuck::bytes_of(&push));
         pass.draw_mesh_tasks(draw_count, 1, 1);
     }
 
@@ -181,7 +263,12 @@ impl TerrainOcclusion {
             encoder.copy_buffer_to_buffer(&self.stats, 0, &slot.buffer, 0, STATS_BYTES);
             let mapped = slot.mapped.clone();
             encoder.map_buffer_on_submit(&slot.buffer, wgpu::MapMode::Read, .., move |result| {
-                mapped.store(result.is_ok(), Ordering::Release);
+                let state = if result.is_ok() {
+                    MAP_READY
+                } else {
+                    MAP_FAILED
+                };
+                mapped.store(state, Ordering::Release);
             });
         }
         encoder.clear_buffer(&self.stats, 0, None);
@@ -194,10 +281,14 @@ impl TerrainOcclusion {
         if slot.frame != Some(stats_frame) {
             return Stats::Missing;
         }
-        if !slot.mapped.swap(false, Ordering::Acquire) {
-            return Stats::Pending;
+        match slot.mapped.swap(MAP_WAITING, Ordering::Acquire) {
+            MAP_READY => slot.frame = None,
+            MAP_FAILED => {
+                *slot = StatsSlot::new(&self.device);
+                return Stats::Missing;
+            }
+            _ => return Stats::Pending,
         }
-        slot.frame = None;
         let stats = slot
             .buffer
             .get_mapped_range(..)

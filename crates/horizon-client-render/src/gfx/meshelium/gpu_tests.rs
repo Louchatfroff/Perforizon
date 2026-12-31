@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::layouts::{
-    DirectPush, MODE_PHASE_A, MODE_PHASE_B, MesheliumScene, NO_GATE, NO_MASK, OccRegion,
-    TerrainPush, gate_index,
+    DirectPush, MODE_PHASE_A, MODE_PHASE_B, MesheliumScene, NO_GATE, NO_MASK, OccPush,
+    OccRegion, TerrainPush, gate_index,
 };
 use super::mesh_decoder::decode_section;
 use super::pipelines::{DEPTH_FORMAT, FEATURES, OcclusionPipelines, TerrainPipelines};
@@ -415,7 +415,11 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, merge: bool) -> Vec<Frame> {
             let mut pass = pass(&mut encoder, None, &depth_view, false);
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, bind_group, &[]);
-            pass.set_immediates(0, bytemuck::bytes_of(&frame_stamp));
+            let push = OccPush {
+                frame_stamp,
+                ..OccPush::default()
+            };
+            pass.set_immediates(0, bytemuck::bytes_of(&push));
             pass.draw_mesh_tasks(1, 1, 1);
         }
         draw_phase(&mut encoder, MODE_PHASE_B);
@@ -431,7 +435,7 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, merge: bool) -> Vec<Frame> {
             };
             let gate = gate_index(pos_key(sections[0]) as u32, index);
             assert_ne!(gate, NO_GATE);
-            let groups = translucent.1.div_ceil(shaders::TRANS_QUADS);
+            let groups = translucent.1.div_ceil(terrain.quads.translucent);
             let mut pass = pass(&mut encoder, Some(&color_view), &depth_view, false);
             pass.set_pipeline(&terrain.translucent);
             pass.set_bind_group(0, &group0, &[]);
@@ -568,6 +572,7 @@ impl DrawerRig {
                 cull_matrix: proj * view,
                 view_proj: proj * view,
                 extent: [SIZE; 2],
+                half_res: None,
             },
             color: target(&device, COLOR, SIZE),
             depth: target(&device, DEPTH_FORMAT, SIZE).create_view(&Default::default()),
@@ -594,11 +599,11 @@ impl DrawerRig {
         if occlusion {
             drawer.draw_occlusion_culled(&mut self.uploads, &mut encoder, &self.camera);
         } else {
-            drawer.begin_visible_sections();
+            drawer.begin_visible_sections(false);
             for &id in &self.ids {
                 drawer.mark_visible_section(id);
             }
-            drawer.draw_task_culled(&mut self.uploads, &mut encoder, &self.camera);
+            drawer.draw_visible_sections(&mut self.uploads, &mut encoder, &self.camera);
         }
         let color = self.color.create_view(&Default::default());
         let mut world = pass(&mut encoder, Some(&color), &self.depth, true);

@@ -5,12 +5,15 @@
 //   common/src/main/java/com/deds/meshelium/vk/TerrainDrawPipeline.java
 //   common/src/main/java/com/deds/meshelium/vk/TerrainOcclusion.java
 
-use super::shaders;
+use super::layouts::OccPush;
+use super::shaders::{self, WorkgroupQuads};
+use std::sync::OnceLock;
 
 
 
 pub const PUSH_BYTES: u32 = 32;
-pub const OCC_PUSH_BYTES: u32 = 4;
+pub const OCC_PUSH_BYTES: u32 = size_of::<OccPush>() as u32;
+pub const DOWN_PUSH_BYTES: u32 = 8;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub const FEATURES: wgpu::Features = wgpu::Features::EXPERIMENTAL_MESH_SHADER
     .union(wgpu::Features::IMMEDIATES)
@@ -18,10 +21,78 @@ pub const FEATURES: wgpu::Features = wgpu::Features::EXPERIMENTAL_MESH_SHADER
 
 
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Program {
+    TaskCull,
+    Direct,
+    Translucent,
+}
+
+
+
+struct TerrainBuild {
+    device: wgpu::Device,
+    layout: wgpu::PipelineLayout,
+    color_format: wgpu::TextureFormat,
+    arena_blocks: u32,
+    arena_block_shift: u32,
+    quads: WorkgroupQuads,
+    constants: Vec<(String, f64)>,
+}
+
+
+
+impl TerrainBuild {
+    fn pipeline(&self, program: Program) -> wgpu::RenderPipeline {
+        let translucent = program == Program::Translucent;
+        let source = shaders::terrain_shader(
+            translucent,
+            self.arena_blocks,
+            self.arena_block_shift,
+            self.quads,
+        );
+        let (mesh, fragment) = match program {
+            Program::TaskCull => (shaders::MESH_ENTRY, shaders::FRAGMENT_ENTRY),
+            Program::Direct => (shaders::DIRECT_ENTRY, shaders::FRAGMENT_ENTRY),
+            Program::Translucent => (
+                shaders::TRANSLUCENT_ENTRY,
+                shaders::TRANSLUCENT_FRAGMENT_ENTRY,
+            ),
+        };
+        let constants: Vec<_> = self
+            .constants
+            .iter()
+            .map(|(name, value)| (name.as_str(), *value))
+            .collect();
+        MeshPipeline {
+            layout: &self.layout,
+            module: &shader(&self.device, "Meshelium terrain", source),
+            task: (program == Program::TaskCull).then_some(shaders::TASK_ENTRY),
+            mesh,
+            fragment,
+            targets: &[Some(wgpu::ColorTargetState {
+                format: self.color_format,
+                blend: translucent.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            cull_mode: Some(wgpu::Face::Back),
+            depth_write: true,
+            depth_compare: wgpu::CompareFunction::GreaterEqual,
+            constants: &constants,
+        }
+        .create(&self.device)
+    }
+}
+
+
+
 pub struct TerrainPipelines {
     pub layout: wgpu::BindGroupLayout,
+    pub quads: WorkgroupQuads,
     pub task_cull: wgpu::RenderPipeline,
     pub translucent: wgpu::RenderPipeline,
+    direct: OnceLock<wgpu::RenderPipeline>,
+    build: TerrainBuild,
 }
 
 
@@ -52,40 +123,33 @@ impl TerrainPipelines {
             bind_group_layouts: &[Some(group0), Some(&layout)],
             immediate_size: PUSH_BYTES,
         });
-        let build = |translucent: bool| {
-            let source = shaders::terrain_shader(translucent, arena_blocks, arena_block_shift);
-            let (mesh, fragment, blend) = if translucent {
-                (
-                    shaders::TRANSLUCENT_ENTRY,
-                    shaders::TRANSLUCENT_FRAGMENT_ENTRY,
-                    Some(wgpu::BlendState::ALPHA_BLENDING),
-                )
-            } else {
-                (shaders::MESH_ENTRY, shaders::FRAGMENT_ENTRY, None)
-            };
-            MeshPipeline {
-                layout: &pipeline_layout,
-                module: &shader(device, "Meshelium terrain", source),
-                task: (!translucent).then_some(shaders::TASK_ENTRY),
-                mesh,
-                fragment,
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: color_format,
-                    blend,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                cull_mode: Some(wgpu::Face::Back),
-                depth_write: true,
-                depth_compare: wgpu::CompareFunction::GreaterEqual,
-                constants,
-            }
-            .create(device)
+        let build = TerrainBuild {
+            device: device.clone(),
+            layout: pipeline_layout,
+            color_format,
+            arena_blocks,
+            arena_block_shift,
+            quads: WorkgroupQuads::for_limits(&device.limits()),
+            constants: constants
+                .iter()
+                .map(|&(name, value)| (name.to_owned(), value))
+                .collect(),
         };
         Self {
-            task_cull: build(false),
-            translucent: build(true),
+            task_cull: build.pipeline(Program::TaskCull),
+            translucent: build.pipeline(Program::Translucent),
+            direct: OnceLock::new(),
+            quads: build.quads,
             layout,
+            build,
         }
+    }
+
+
+
+    pub fn direct(&self) -> &wgpu::RenderPipeline {
+        self.direct
+            .get_or_init(|| self.build.pipeline(Program::Direct))
     }
 }
 
@@ -121,10 +185,32 @@ impl OcclusionPipelines {
                 storage(5, mesh, true),
             ],
         );
+        Self::with_layouts(device, region_layout, section_layout, false)
+    }
+
+
+
+    pub fn half_res(&self, device: &wgpu::Device) -> Self {
+        Self::with_layouts(
+            device,
+            self.region_layout.clone(),
+            self.section_layout.clone(),
+            true,
+        )
+    }
+
+
+
+    fn with_layouts(
+        device: &wgpu::Device,
+        region_layout: wgpu::BindGroupLayout,
+        section_layout: wgpu::BindGroupLayout,
+        half_res: bool,
+    ) -> Self {
         let module = shader(
             device,
             "Meshelium occlusion",
-            shaders::OCCLUSION_SHADER.to_owned(),
+            shaders::occlusion_shader(half_res),
         );
         let build = |layout: &wgpu::BindGroupLayout, task, mesh| {
             MeshPipeline {
@@ -155,6 +241,56 @@ impl OcclusionPipelines {
             region_layout,
             section_layout,
         }
+    }
+}
+
+
+
+pub struct DownsamplePipeline {
+    pub layout: wgpu::BindGroupLayout,
+    pub pipeline: wgpu::RenderPipeline,
+}
+
+
+
+impl DownsamplePipeline {
+    pub fn new(device: &wgpu::Device) -> Self {
+        let layout = bind_group_layout(
+            device,
+            "Meshelium depth downsample",
+            &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        );
+        let pipeline = MeshPipeline {
+            layout: &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("Meshelium depth downsample"),
+                bind_group_layouts: &[Some(&layout)],
+                immediate_size: DOWN_PUSH_BYTES,
+            }),
+            module: &shader(
+                device,
+                "Meshelium depth downsample",
+                shaders::DEPTH_DOWNSAMPLE_SHADER.to_owned(),
+            ),
+            task: None,
+            mesh: shaders::DOWNSAMPLE_ENTRY,
+            fragment: shaders::DOWNSAMPLE_FRAGMENT_ENTRY,
+            targets: &[],
+            cull_mode: None,
+            depth_write: true,
+            depth_compare: wgpu::CompareFunction::Always,
+            constants: &[],
+        }
+        .create(device);
+        Self { layout, pipeline }
     }
 }
 

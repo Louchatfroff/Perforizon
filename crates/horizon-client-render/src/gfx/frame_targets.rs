@@ -31,6 +31,7 @@ pub(crate) enum Kind {
     ItemPicture,
     Pack,
     GuiAtlas,
+    OcclusionHalfDepth,
 }
 
 impl Kind {
@@ -64,6 +65,10 @@ impl Kind {
                 "no room for what the shader pack draws into; frames are skipped until there is"
             }
             Kind::GuiAtlas => "GUI sprites draw without the resource pack's shader",
+            Kind::OcclusionHalfDepth => {
+                "mesh shader occlusion tests its boxes at full resolution until Half-Resolution \
+                 Occlusion is set again"
+            }
         }
     }
 }

@@ -28,12 +28,20 @@ struct OccRegion {
 
 
 
+struct OccPush {
+    frame_stamp: u32,
+    inflate_k: f32,
+    near_r: f32,
+}
+
+
+
 @group(0) @binding(0) var<storage, read> occ_regions: array<OccRegion>;
 @group(0) @binding(1) var<uniform> scene: MesheliumScene;
 @group(0) @binding(3) var<storage, read_write> stamp_out: array<u32>;
 @group(0) @binding(4) var<storage, read> region_stamps: array<u32>;
 @group(0) @binding(5) var<storage, read> section_records: array<vec4<i32>>;
-var<immediate> frame_stamp: u32;
+var<immediate> push: OccPush;
 
 
 
@@ -60,6 +68,7 @@ var<workgroup> box_out: BoxMeshOutput;
 
 
 
+const OCC_FLAT_KAPPA: f32 = 1.0 / 65536.0;
 const BOX_INFLATE: f32 = 0.1;
 const BOX_TRIS = array<vec3<u32>, 12>(
     vec3<u32>(0u, 1u, 2u), vec3<u32>(1u, 3u, 2u),
@@ -84,8 +93,43 @@ fn box_corner(lo: vec3<f32>, hi: vec3<f32>, i: u32) -> vec3<f32> {
 
 
 
-fn emit_box(t: u32, lo: vec3<f32>, hi: vec3<f32>, id: u32) {
-    box_out.vertices[t].clip = scene.model_view_proj_mat * vec4<f32>(box_corner(lo, hi, t), 1.0);
+fn flat_position(lo: vec3<f32>, hi: vec3<f32>, corner: vec3<f32>) -> vec4<f32> {
+    var zmax = -1.0;
+    var near_or_behind = false;
+    for (var i = 0u; i < 8u; i++) {
+        let cc = scene.model_view_proj_mat * vec4<f32>(box_corner(lo, hi, i), 1.0);
+        if cc.z > cc.w {
+            near_or_behind = true;
+        } else {
+            zmax = max(zmax, cc.z / cc.w);
+        }
+    }
+    var p = scene.model_view_proj_mat * vec4<f32>(corner, 1.0);
+    if near_or_behind {
+        p.z = (1.0 - OCC_FLAT_KAPPA) * p.w + OCC_FLAT_KAPPA * p.z;
+    } else {
+        p.z = zmax * p.w;
+    }
+    return p;
+}
+
+
+
+fn emit_box(t: u32, raw_lo: vec3<f32>, raw_hi: vec3<f32>, id: u32) {
+    var lo = raw_lo;
+    var hi = raw_hi;
+    if MESHELIUM_OCC_HALFRES {
+        let d_far = length(max(abs(lo), abs(hi)));
+        let inflate = push.inflate_k * d_far;
+        lo -= inflate;
+        hi += inflate;
+    }
+    let corner = box_corner(lo, hi, t);
+    if MESHELIUM_OCC_HALFRES {
+        box_out.vertices[t].clip = flat_position(lo, hi, corner);
+    } else {
+        box_out.vertices[t].clip = scene.model_view_proj_mat * vec4<f32>(corner, 1.0);
+    }
     var tris = BOX_TRIS;
     box_out.primitives[t].indices = tris[t];
     box_out.primitives[t].box_id = id;
@@ -96,8 +140,8 @@ fn emit_box(t: u32, lo: vec3<f32>, hi: vec3<f32>, id: u32) {
     if t == 0u {
         box_out.vertex_count = 8u;
         box_out.primitive_count = 12u;
-        if contains_camera(lo, hi) {
-            stamp_out[id] = frame_stamp;
+        if contains_camera(lo - push.near_r, hi + push.near_r) {
+            stamp_out[id] = push.frame_stamp;
         }
     }
 }
@@ -133,7 +177,7 @@ var<task_payload> payload: OccSectionPayload;
 fn ts_section_raster(@builtin(workgroup_id) wg: vec3<u32>) -> @builtin(mesh_task_size) vec3<u32> {
     let slot = wg.x;
     var count = 0u;
-    if region_stamps[slot] == frame_stamp {
+    if region_stamps[slot] == push.frame_stamp {
         let e = occ_regions[slot];
         payload.origin = e.origin.xyz;
         payload.region_id = e.info.x;
@@ -170,7 +214,7 @@ fn ms_section_raster(
 
 @fragment @early_depth_test(force)
 fn fs_box(@per_primitive @location(0) @interpolate(flat) box_id: u32) {
-    if stamp_out[box_id] != frame_stamp {
-        stamp_out[box_id] = frame_stamp;
+    if stamp_out[box_id] != push.frame_stamp {
+        stamp_out[box_id] = push.frame_stamp;
     }
 }

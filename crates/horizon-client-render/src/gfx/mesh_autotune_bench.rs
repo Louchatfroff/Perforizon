@@ -579,17 +579,18 @@ impl MeshBench {
             cull_matrix: scene.vp,
             view_proj: Mat4::from_translation(Vec3::X * nudge) * scene.vp,
             extent: [scene.width, scene.height],
+            half_res: None,
         };
         let occlusion = self.terrain.config.occlusion;
         let drawer = &mut self.terrain.drawer;
         if occlusion {
             drawer.draw_occlusion_culled(&mut self.uploads, encoder, &camera);
         } else {
-            drawer.begin_visible_sections();
+            drawer.begin_visible_sections(false);
             for &id in &self.ids {
                 drawer.mark_visible_section(id);
             }
-            drawer.draw_task_culled(&mut self.uploads, encoder, &camera);
+            drawer.draw_visible_sections(&mut self.uploads, encoder, &camera);
         }
         let mut pass = world_pass(encoder, scene, true, ring.writes(i, true, !occlusion));
         self.terrain

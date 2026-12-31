@@ -11,6 +11,7 @@
 
 use super::copy_encoder;
 use super::layouts::{STANDARD_ARENA_BYTES, STANDARD_RENDER_DISTANCE, Scaling};
+use super::quad_facing::OFFSETS_LENGTH;
 use super::records::{BYTES_PER_REGION, SectionRecord};
 use super::region_store::{RegionSnapshot, RegionStore, TerrainGpuHost};
 use super::section_encoder::EncodedSectionMesh;
@@ -120,6 +121,15 @@ pub struct TranslucentDraw {
     pub first_quad: u32,
     pub quad_count: u32,
     pub global_section_index: Option<u32>,
+}
+
+
+
+#[derive(Clone, Copy)]
+pub struct SectionDraw {
+    pub section: [i32; 3],
+    pub addr: u32,
+    pub offsets: [u16; OFFSETS_LENGTH],
 }
 
 
@@ -465,6 +475,18 @@ impl TerrainResidency {
         let resident = self.residents[id as usize].as_ref()?;
         let index = self.store.global_section_index(resident.section, id)?;
         Some((resident.section, index))
+    }
+
+
+
+    pub fn section_draw(&self, id: u32) -> Option<SectionDraw> {
+        let resident = self.residents[id as usize].as_ref()?;
+        self.store.global_section_index(resident.section, id)?;
+        Some(SectionDraw {
+            section: resident.section,
+            addr: resident.addr,
+            offsets: resident.mesh.offsets,
+        })
     }
 
 
