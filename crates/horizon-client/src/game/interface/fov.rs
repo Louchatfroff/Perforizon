@@ -179,9 +179,9 @@ impl Game<'_> {
         );
         horizon_client::mobs::old_looks::set_third_places(ported.third_places());
         horizon_client::mobs::old_looks::set_body(ported.body_looks());
-        if ported.dark_fog != 0
-            && let Some(p) = &self.player
-        {
+        if ported.dark_fog == 0 {
+            self.pvp.fog_shade = [1.0; 2];
+        } else if let Some(p) = &self.player {
             let light = self.world.light(
                 p.position.x.floor() as i32,
                 p.position.y.floor() as i32,
