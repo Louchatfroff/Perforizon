@@ -859,6 +859,8 @@ mod hdr_start;
 mod hdr_stats;
 pub(crate) mod hud_coverage;
 mod in_flight;
+#[allow(dead_code)]
+mod meshelium;
 mod material_animate;
 #[cfg(test)]
 mod material_animation_tests;

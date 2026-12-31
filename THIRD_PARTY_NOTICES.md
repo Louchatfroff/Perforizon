@@ -554,3 +554,16 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Meshelium
+
+`crates/horizon-client-render/src/gfx/meshelium/*.rs` and `crates/horizon-client-render/src/meshelium_terrain.wgsl`,
+`meshelium_occlusion.wgsl` and `meshelium_depth_downsample.wgsl` are translated from
+[Meshelium](https://github.com/ajz811/Meshelium) at commit
+[8e2fcfc2eaa0](https://github.com/ajz811/Meshelium/tree/8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7): Java to Rust and
+GLSL to WGSL. Each file lists the source files it comes from. Copyright (C) 2026 Ded811, under the GNU LGPL,
+version 3 only (`LICENSES/LGPL-3.0.txt`).
+
+The files that say so also hold work that Meshelium derived from Nvidium by MCRcortex, under the GNU LGPL, version 3.
+
+Text that Meshelium's fragment shader takes from Minecraft (texture sampling and fog) is not included.
