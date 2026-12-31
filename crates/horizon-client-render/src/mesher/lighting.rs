@@ -20,7 +20,7 @@ pub(super) const FULL_BRIGHT: u32 = 0x00F0_00F0;
 /// - bit 6: `solid` (`isSolidRender`)
 /// - bit 7: `emissive` (`emissiveRendering`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct AoInfo(u8);
+pub(super) struct AoInfo(pub(super) u8);
 
 impl AoInfo {
     const EMISSION_MASK: u8 = 0x0F;
@@ -187,7 +187,7 @@ pub(super) fn with_min(coords: u32, [block, sky]: [u8; 2]) -> u32 {
 /// Coords hold the sky level in bits 20..24 and the block level from bit 4 on, past
 /// bit 8 where a mod's emission is above 15 (`packed_coords`).
 #[inline]
-fn lift_dark(samples: [u32; 8], center: u32) -> [u32; 8] {
+pub(super) fn lift_dark<const N: usize>(samples: [u32; N], center: u32) -> [u32; N] {
     if center >> 20 & 15 <= 2 && center >> 4 & 15 <= 2 {
         return samples;
     }
@@ -203,7 +203,7 @@ fn lift_dark(samples: [u32; 8], center: u32) -> [u32; 8] {
 /// `LightCoordsUtil.smoothBlend`'s second half: the mean of three lifted samples
 /// and the centre.
 #[inline]
-const fn blend(a: u32, b: u32, c: u32, center: u32) -> u32 {
+pub(super) const fn blend(a: u32, b: u32, c: u32, center: u32) -> u32 {
     (a + b + c + center) >> 2 & 0x00FF_00FF
 }
 /// `LightCoordsUtil.smoothWeightedBlend` (Java float sums and int narrowing).
@@ -484,15 +484,15 @@ pub(super) fn flat_position(
 }
 /// A face's AO sample offsets from the sample base, in `pi` index space, so a
 /// sample is `base + offset` rather than a `pi` per coordinate triple.
-struct Samples {
+pub(super) struct Samples {
     /// The four corners (`adjacency`'s).
-    corners: [isize; 4],
+    pub(super) corners: [isize; 4],
     /// Each corner stepped out of the face (the permeability sample).
-    out: [isize; 4],
+    pub(super) out: [isize; 4],
     /// Corner `a` stepped toward corner `b`.
-    diagonal: [[isize; 4]; 4],
+    pub(super) diagonal: [[isize; 4]; 4],
     /// `step(pos, face)` from the block's own cell.
-    step: isize,
+    pub(super) step: isize,
 }
 const fn samples(face: D) -> Samples {
     let mut corners = [0isize; 4];
@@ -519,7 +519,7 @@ const fn samples(face: D) -> Samples {
         step,
     }
 }
-const SAMPLES: [Samples; 6] = [
+pub(super) const SAMPLES: [Samples; 6] = [
     samples(D::Down),
     samples(D::Up),
     samples(D::North),
@@ -527,7 +527,7 @@ const SAMPLES: [Samples; 6] = [
     samples(D::West),
     samples(D::East),
 ];
-trait AoTable: Copy {
+pub(super) trait AoTable: Copy {
     type Entry: Copy;
     /// What a corner's four shades come to: enough for its brightness and grey level.
     type Corner: Copy;

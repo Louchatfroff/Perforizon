@@ -1,7 +1,7 @@
 use super::super::opaque_ice_tests::{Fixture, fixture};
 use super::super::*;
 use super::greedy_mesher::{BinarySweepState, FaceMask, GreedyQuad, binary_keyed_sweep, index};
-use super::lighting::tile_position;
+use super::lighting::{sample_single_corner, tile_position};
 use super::section_compiler::{compute_skirt_mask, fill_corners};
 use super::{record, sprite_support::check_vertex};
 use crate::chunk::Light;
@@ -204,6 +204,42 @@ fn only_a_whole_face_with_the_cube_s_own_uv_is_a_corner() {
     assert_eq!(check_vertex([1.0, 0.0, 0.0], [1.0, 1.0], D::North), None);
     assert_eq!(check_vertex([0.0, 0.0, 1.0], [0.0, 1.0], D::Up), None);
     assert_eq!(check_vertex([0.5, 1.0, 1.0], [0.5, 1.0], D::Up), None);
+}
+
+
+
+#[test]
+fn a_single_corner_is_the_corner_of_the_whole_tile() {
+    let mut seed = 0x9E37_79B9u32;
+    let mut next = |n: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) % n
+    };
+    let table: Vec<_> = (0..64).map(|_| lighting::AoInfo(next(256) as u8)).collect();
+    let pad = Padded {
+        blocks: (0..P * P * P).map(|_| next(64)).collect(),
+        light: (0..P * P * P)
+            .map(|_| [0, 0xF0, next(256) as u8][next(3) as usize])
+            .collect(),
+    };
+    for face in D::ALL {
+        let corners = fill_corners(face, [0; 3], 1, 1).map(|p| p.map(|c| c as f32));
+        let shape = crate::models::catalog::QuadShape::new(&corners, face);
+        let shade = lighting::Shade::of(false, face, true, false);
+        for i in 0..4096 {
+            let pos = [i & 15, i >> 8, i >> 4 & 15];
+            let own = table[pad.blocks[pi(pos[0], pos[1], pos[2])] as usize];
+            let whole =
+                lighting::ambient_occlusion(&pad, &table, own, pos, &shape, face, true, shade);
+            for v in 0..4 {
+                let corner = sample_single_corner(&pad, &table[..], pos, face, shade, v);
+                let at = (v + 1) & 3;
+                assert_eq!(corner.brightness.to_bits(), whole.brightness[at].to_bits());
+                assert_eq!(corner.gray, whole.gray[at] as u32);
+                assert_eq!(corner.lightmap, whole.coords[at], "{face:?} {pos:?} {v}");
+            }
+        }
+    }
 }
 
 
@@ -431,6 +467,20 @@ fn mesh_as(
     smooth_lighting: bool,
     aggressive: bool,
 ) -> SectionMesh {
+    mesh_for_pack(f, chunk, greedy, smooth_lighting, aggressive, false, &[])
+}
+
+
+
+fn mesh_for_pack(
+    f: &Fixture,
+    chunk: &Chunk,
+    greedy: bool,
+    smooth_lighting: bool,
+    aggressive: bool,
+    looks: bool,
+    translucent_layers: &[bool],
+) -> SectionMesh {
     let _guard = AGGRESSIVE.lock().unwrap_or_else(|e| e.into_inner());
     super::set_aggressive_greedy(aggressive);
     let region = [[Some(chunk); 3]; 3];
@@ -439,7 +489,7 @@ fn mesh_as(
         shader_pack_lighting: false,
         separate_ao: false,
         shader_pack: false,
-        looks: false,
+        looks,
         assets: &f.assets,
         render: &f.render,
         tables: &f.tables,
@@ -450,7 +500,7 @@ fn mesh_as(
         smooth_lighting,
         cutout_leaves: true,
         opaque_ice: false,
-        translucent_layers: &[],
+        translucent_layers,
         leaf_culling: LeafCullingMode::Off,
         hidden_states: &[],
         part_tables: Default::default(),
@@ -649,5 +699,133 @@ fn merged_corners_take_the_light_and_colour_of_their_corner_blocks() {
             }
         }
         assert!(checked > 40);
+    }
+}
+
+
+
+fn assert_looks_give_the_colours(mesh: &SectionMesh) {
+    assert_eq!(mesh.solid_looks.len() * 4, mesh.solid.len());
+    let quads = mesh.solid.as_chunks::<4>().0.iter();
+    for (quad, look) in quads.zip(&mesh.solid_looks) {
+        let [a, ao] = look.0;
+        let shade = SHADES[(a >> 24 & 7) as usize - 1];
+        for (i, v) in quad.iter().enumerate() {
+            let gray = lighting::scale((ao >> (8 * i) & 255) as i32, shade) as u32;
+            for shift in [0, 8, 16] {
+                let want = gray * (a >> shift & 255) / 255;
+                assert!(want.abs_diff(v.color >> shift & 255) <= 1);
+            }
+        }
+    }
+}
+
+
+
+#[test]
+#[ignore = "daily"]
+fn merged_faces_carry_the_looks_of_a_pack() {
+    let f = fixture();
+    let chunk = terrain(&f);
+    for smooth in [false, true] {
+        let plain = mesh_for_pack(&f, &chunk, false, smooth, false, true, &[]);
+        let without = mesh(&f, &chunk, true, smooth);
+        let mut merged = mesh_for_pack(&f, &chunk, true, smooth, false, true, &[]);
+        assert_eq!(faces(&plain), faces(&merged));
+        assert!(merged.solid.len() * 2 < plain.solid.len());
+        eprintln!(
+            "smooth {smooth}: plain {}, merged {}, merged with looks {}",
+            plain.solid.len() / 4,
+            without.solid.len() / 4,
+            merged.solid.len() / 4
+        );
+        merged.sort_solid();
+        assert_looks_give_the_colours(&merged);
+    }
+}
+
+
+
+#[test]
+#[ignore = "daily"]
+fn a_layer_a_pack_makes_translucent_does_not_merge() {
+    let f = fixture();
+    let chunk = terrain(&f);
+    let normal = mesh(&f, &chunk, true, true);
+    let layer = normal
+        .solid
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(&normal.solid_greedy)
+        .find(|(_, size)| **size != [1, 1])
+        .map(|(q, _)| q[0].layer & !OPAQUE_LAYER)
+        .unwrap();
+    let mut layers = vec![false; usize::from(layer) + 1];
+    layers[usize::from(layer)] = true;
+    let plain = mesh_for_pack(&f, &chunk, false, true, false, false, &layers);
+    let merged = mesh_for_pack(&f, &chunk, true, true, false, false, &layers);
+    assert!(!merged.translucent.is_empty());
+    assert_eq!(
+        bytemuck::cast_slice::<_, u8>(&plain.translucent),
+        bytemuck::cast_slice::<_, u8>(&merged.translucent)
+    );
+    assert_eq!(faces(&plain), faces(&merged));
+    assert!(merged.solid.len() < plain.solid.len());
+}
+
+
+
+#[test]
+#[ignore = "daily"]
+fn layers_of_a_face_are_cut_alike_where_the_tint_varies() {
+    let f = fixture();
+    let mut chunk = terrain(&f);
+    let grass = f
+        .assets
+        .registry
+        .default_state("minecraft:grass_block")
+        .unwrap()
+        .0;
+    for y in 4..12 {
+        for z in 0..16 {
+            chunk.set(0, MIN_Y + y, z, grass);
+        }
+    }
+    let [forest, desert] = ["minecraft:forest", "minecraft:desert"].map(|n| f.biomes.id(n));
+    let section = std::sync::Arc::make_mut(&mut chunk.sections[0]);
+    for i in 0..64 {
+        let biome = if i & 15 < 8 { forest } else { desert };
+        section.biomes.set(i, u32::from(biome));
+    }
+    let plain = mesh_for_pack(&f, &chunk, false, true, false, true, &[]);
+    for looks in [false, true] {
+        let merged = mesh_for_pack(&f, &chunk, true, true, false, looks, &[]);
+        assert_eq!(faces(&plain), faces(&merged));
+        if looks {
+            assert_looks_give_the_colours(&merged);
+        }
+        let mut cuts: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        let mut tints = std::collections::BTreeSet::new();
+        for (i, q) in merged.solid.as_chunks::<4>().0.iter().enumerate() {
+            let size = merged.solid_greedy.get(i).copied().unwrap_or([1, 1]);
+            let corners = q.map(|v| v.pos.map(f32::to_bits));
+            cuts.entry(q[0].layer).or_default().push((corners, size));
+            tints.insert(merged.solid_tints[i]);
+        }
+        assert!(tints.len() > 3, "{tints:x?}");
+        let sides: Vec<_> = cuts
+            .iter()
+            .filter(|(layer, _)| **layer & OPAQUE_LAYER == 0)
+            .flat_map(|(_, cuts)| cuts)
+            .filter(|cut| cut.1 != [1, 1])
+            .collect();
+        assert!(!sides.is_empty());
+        for side in sides {
+            let under = cuts
+                .iter()
+                .filter(|(layer, cuts)| **layer & OPAQUE_LAYER != 0 && cuts.contains(side));
+            assert_eq!(under.count(), 1, "looks {looks}");
+        }
     }
 }

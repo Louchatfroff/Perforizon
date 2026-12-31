@@ -3879,9 +3879,7 @@ impl Mesher<'_> {
         let mut greedy = (greedy_wanted
             && !one_variant
             && !self.shader_pack
-            && !self.looks
-            && !self.separate_ao
-            && self.translucent_layers.is_empty())
+            && !self.separate_ao)
         .then(|| scratch.greedy.get_or_insert_default());
         if let Some(greedy) = &mut greedy {
             greedy.begin(self, better_grass.is_some());

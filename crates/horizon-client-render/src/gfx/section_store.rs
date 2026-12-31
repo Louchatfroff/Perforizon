@@ -1215,8 +1215,10 @@ impl Renderer {
             return;
         }
         let pack = self.pack_post.as_ref().and_then(|p| p.1.as_ref()).is_some();
-        // The ray scene stores a quad's corners with UVs in 16 bits: no repeats.
-        if packed::set_greedy_decodable(!pack && self.ray_scene.is_none())
+        // The ray scene and `[displacement]`'s grid store a quad's corners with UVs in 16 bits:
+        // no repeats.
+        let displaced = self.executor.is_some_and(|c| c.displacement);
+        if packed::set_greedy_decodable(!pack && self.ray_scene.is_none() && !displaced)
             && crate::mesher::merges_faces()
         {
             self.sections_dropped = true;

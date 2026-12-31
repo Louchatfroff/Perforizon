@@ -45,6 +45,7 @@ const FIRST: u32 = 2;
 #[derive(Default)]
 pub(super) struct GreedyFaceLayerCache {
     generation: Generation,
+    translucent_layers: Vec<bool>,
     verdicts: Vec<u32>,
     layers: Vec<StateLayers>,
 }
@@ -52,11 +53,14 @@ pub(super) struct GreedyFaceLayerCache {
 
 
 impl GreedyFaceLayerCache {
-    pub fn begin(&mut self, generation: Generation) {
-        if self.generation != generation {
+    pub fn begin(&mut self, generation: Generation, translucent_layers: &[bool]) {
+        if self.generation != generation || self.translucent_layers != translucent_layers {
             self.verdicts.clear();
             self.layers.clear();
             self.generation = generation;
+            self.translucent_layers.clear();
+            self.translucent_layers
+                .extend_from_slice(translucent_layers);
         }
     }
 

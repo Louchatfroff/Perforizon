@@ -4,6 +4,7 @@
 // commit cd6ef94719056ba0209641182befe743c8b3c6d1:
 // src/client/java/hi/sierra/greedy_meshing/client/GreedySpriteSupport.java
 use super::super::{Mesher, standard_uv};
+use crate::connected::TileLayer;
 use crate::models::catalog::{BakedFace, BakedModel};
 use horizon_assets::model::Direction as ModelDirection;
 
@@ -63,7 +64,12 @@ pub(super) fn face_quads<'a>(
 
 fn is_greedy_compatible(mesher: &Mesher, face: &BakedFace) -> bool {
     let q = &face.quad;
-    !face.translucent
+    let tile = TileLayer::Layer {
+        layer: face.layer as u16,
+        translucent: face.translucent,
+        opaque: face.opaque,
+    };
+    !mesher.translucent(tile)
         && face.fusion.is_none()
         && !mesher.render.connected.matches_tile(face.layer)
         && q.light == [0; 2]

@@ -90,11 +90,14 @@ impl Default for GreedyWorkState {
 
 impl GreedyWorkState {
     pub fn begin(&mut self, mesher: &Mesher, better_grass: bool) {
-        self.layers.begin(Generation {
-            tables: mesher.tables.generation,
-            merge_oriented_blocks: merge_oriented_blocks(),
-            better_grass,
-        });
+        self.layers.begin(
+            Generation {
+                tables: mesher.tables.generation,
+                merge_oriented_blocks: merge_oriented_blocks(),
+                better_grass,
+            },
+            mesher.translucent_layers,
+        );
     }
 
     pub fn take_eligible(&mut self, mesher: &Mesher, [x, y, z]: [i32; 3], id: u32) -> bool {

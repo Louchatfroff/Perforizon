@@ -202,7 +202,7 @@ fn horizon_material_color(in: HorizonMaterialOut, translucent: bool) -> vec4<f32
     let out = material(MaterialInput(vec4(horizon_line_in(albedo.rgb), albedo.a),
         vec4(horizon_line_in(tint), 1.0), horizon_line_in(vec3(horizon_look_shade(code))).x,
         horizon_line_in(vec3(in.tint.a)).x, in.light, horizon_line_in(in.lightmap),
-        in.position, in.uv, translucent, horizon_sprite_tags(in.layer & 0x7fffu),
+        in.position, horizon_terrain_tile_uv(in.uv), translucent, horizon_sprite_tags(in.layer & 0x7fffu),
         horizon_sprite_material(in.layer & 0x7fffu), in.clip.xy / frame.resolution,
         in.look & 7u, fluid, f32((in.look >> 8u) & 15u) / 15.0, normal, tangent,
         horizon_line_in(horizon_terrain_native_colored_light(in.position)),

@@ -3,8 +3,10 @@
 // Translated from https://github.com/programmer1o1/GreedyMeshingMod
 // commit cd6ef94719056ba0209641182befe743c8b3c6d1:
 // src/client/java/hi/sierra/greedy_meshing/mixin/client/SectionCompilerMixin.java (the emission of merged quads)
+// Not translated: supportsMergedShader (sprites of 16, 32 or 64 pixels), which Horizon's texture arrays do not need.
+// decoders_read_merged is a limit of Horizon's mesh shaders, not of the mod.
 use super::super::{
-    Mesher, SectionMesh, TerrainVertex, Tints, emitting, giving_off, lighting as light,
+    Mesher, QuadLook, SectionMesh, TerrainVertex, Tints, emitting, giving_off, lighting as light,
     pack_coords, packed, standard_uv,
 };
 use super::face_layer_cache::{FaceAppearance, GreedyFaceLayerCache};
@@ -62,14 +64,16 @@ pub(super) fn emit_greedy_quads(
             smooth: mesher.smooth_lighting && info.emission == 0 && layers.ambient_occlusion,
             nether: mesher.nether_shading,
             aggressive,
+            looks: mesher.looks,
+            layers: face_layers,
         };
-        let supports_merged_shader = face_layers.iter().all(|l| supports_merged_shader(l.layer));
-        let uniform = supports_merged_shader
+        let mergeable = face_layers.iter().all(|l| decoders_read_merged(l.layer));
+        let uniform = mergeable
             && face_layers.iter().all(|l| {
                 lighting::is_uniform_quad(&surface, tints, quad, LIGHT_STEP, l.tint_index)
             });
         for face_layer in face_layers {
-            if supports_merged_shader {
+            if mergeable {
                 emit_greedy_quad(
                     out,
                     &surface,
@@ -100,7 +104,7 @@ pub(super) fn emit_greedy_quads(
 
 
 
-fn supports_merged_shader(layer: u16) -> bool {
+fn decoders_read_merged(layer: u16) -> bool {
     layer & super::super::OPAQUE_LAYER != 0 || !super::super::meshlet::packing_meshlets()
 }
 
@@ -230,11 +234,30 @@ fn emit_sub_quad(
         &lit,
         marker,
     );
-    if marker.is_some() && !record::representable(&v) {
+    if marker.is_some()
+        && !(record::representable(&v) && one_tint_a_layer(surface, tints, corner_blocks))
+    {
         emit_tiled_quads(out, surface, tints, quad, sub, face_layer);
         return;
     }
-    add_quad(out, v, [sub.sub_w as u8, sub.sub_h as u8], lit.tint[0]);
+    add_quad(
+        out,
+        surface,
+        v,
+        [sub.sub_w as u8, sub.sub_h as u8],
+        &lit,
+    );
+}
+
+
+
+fn one_tint_a_layer(surface: &Surface, tints: &mut Tints, corner_blocks: [[i32; 3]; 4]) -> bool {
+    let free = !surface.looks && surface.info.tier == 0 && surface.info.emission == 0;
+    free || surface.layers.iter().all(|layer| {
+        let mut tint = |at| lighting::tint_color_for_tile(surface, tints, at, layer.tint_index);
+        let first = tint(corner_blocks[0]);
+        corner_blocks[1..].iter().all(|&at| tint(at) == first)
+    })
 }
 
 
@@ -260,7 +283,7 @@ fn emit_tiled_quads(
                 face_layer.tint_index,
             );
             let v = vertices(surface, at, 1, 1, face_layer.layer, &lit, None);
-            add_quad(out, v, [1, 1], lit.tint[0]);
+            add_quad(out, surface, v, [1, 1], &lit);
         }
     }
 }
@@ -297,13 +320,28 @@ fn vertices(
 
 
 
-fn add_quad(out: &mut SectionMesh, v: [TerrainVertex; 4], size: [u8; 2], tint: u32) {
+fn add_quad(
+    out: &mut SectionMesh,
+    surface: &Surface,
+    v: [TerrainVertex; 4],
+    size: [u8; 2],
+    lit: &SubQuadLighting,
+) {
     let i = out.solid.len() / 4;
     out.solid.extend(v);
     if out.solid_tints.len() != i {
         out.solid_tints.resize(i, packed::UNKNOWN_TINT);
     }
-    out.solid_tints.push(tint);
+    out.solid_tints.push(lit.tint[0]);
+    if surface.looks {
+        out.solid_looks.resize(i, QuadLook::default());
+        out.solid_looks.push(QuadLook::new(
+            lit.tint[0],
+            surface.shade.by,
+            surface.face as u32,
+            lit.brightness,
+        ));
+    }
     if size != [1, 1] {
         out.solid_greedy.resize(i, [1, 1]);
         out.solid_greedy.push(size);
