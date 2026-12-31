@@ -9,13 +9,14 @@ description = "The track playing on this computer, its controls and synced lyric
 [dependencies]
 horizon-addresses = { path = "../horizon-addresses" }
 horizon-platform = { path = "../horizon-platform" }
+horizon-theme = { path = "../horizon-theme" }
 httpdate = "1"
 log = "0.4"
 serde_json = "1.0.151"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Foundation", "Media_Control", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
+windows = { version = "0.62", features = ["Foundation", "Graphics_Imaging", "Media_Control", "Storage_Streams", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [lints]
 workspace = true

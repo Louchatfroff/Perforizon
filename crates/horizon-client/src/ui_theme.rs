@@ -49,8 +49,8 @@ pub(crate) fn set_preference(dir: &Path, key: &str, value: Option<&str>) {
 pub(crate) mod color {
     use horizon_client_render::menu_style::{self, OverlayColours};
     pub use menu_style::hud_colour as hex;
-    fn p() -> &'static OverlayColours {
-        &menu_style::get().overlay
+    fn p() -> OverlayColours {
+        horizon_client_render::graphics_style::overlay()
     }
     /// The page, under every veil.
     pub fn bg() -> u32 {

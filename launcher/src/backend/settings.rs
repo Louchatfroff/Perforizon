@@ -159,6 +159,10 @@ pub struct Settings {
     /// Horizon's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colours: Option<String>,
     /// The cheaper scene for older computers (a lower-resolution sky, a box blur, the scene
     /// following the mouse less often and resizes baked in the background). Unset is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -620,6 +624,8 @@ impl Settings {
             drop_bad::<u64>(fields, "partner_seen_secs");
             drop_bad::<bool>(fields, "partner_hidden");
             drop_bad::<Option<String>>(fields, "theme");
+            drop_bad::<Option<String>>(fields, "style");
+            drop_bad::<Option<String>>(fields, "colours");
             drop_bad::<Option<bool>>(fields, "performance");
             drop_bad::<bool>(fields, "router_port");
             drop_bad::<Option<String>>(fields, "background");
@@ -691,6 +697,22 @@ impl Settings {
             .filter(|v| v.is_finite())
             .map_or(horizon_theme::glass::BLUR, |v| v.clamp(0., 48.))
     }
+    pub fn style(&self) -> horizon_theme::style::Style {
+        self.style
+            .as_deref()
+            .and_then(horizon_theme::style::Style::parse)
+            .unwrap_or_default()
+    }
+
+    pub fn colours(&self) -> horizon_theme::style::Colours {
+        self.colours
+            .as_deref()
+            .and_then(horizon_theme::style::Colours::parse)
+            .unwrap_or_default()
+    }
+
+
+
     /// Whether the cheaper scene is on ([`performance`](Self::performance)).
     pub fn performance(&self) -> bool {
         self.performance.unwrap_or(false)

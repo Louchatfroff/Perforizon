@@ -29,6 +29,7 @@ mod clip_corner;
 pub mod decode_cache;
 pub mod dynamic_textures;
 mod gui_sprite;
+mod restyled;
 pub use gui_sprite::gui_id;
 mod item_pictures;
 #[cfg(test)]
@@ -210,6 +211,7 @@ pub struct HudAtlas {
     /// Sampled palette of vanilla 26.3's `gui/title/edition` when Horizon
     /// rebuilt it as "RUST EDITION"; `None` when a resource pack supplied its own.
     pub edition_palette: Option<crate::title_edition::Palette>,
+    pub(crate) restyled: HashSet<&'static str>,
 }
 /// Atlas rows reserved for glyphs rasterized at run time.
 pub const GLYPH_ROWS: u32 = 512;
@@ -1366,6 +1368,7 @@ impl HudAtlas {
             white,
             dynamic_sprites: HashMap::new(),
             edition_palette: None,
+            restyled: HashSet::new(),
         })
     }
     /// The boot screen's atlas, before any pack loads: the theme's run-time
@@ -1446,6 +1449,7 @@ impl HudAtlas {
             blinks: Default::default(),
             dynamic_sprites: HashMap::new(),
             edition_palette: None,
+            restyled: HashSet::new(),
         }
     }
     /// Shelf placements of `images` (tallest first) in the narrowest atlas
@@ -2322,6 +2326,7 @@ impl HudAtlas {
             white,
             dynamic_sprites: HashMap::new(),
             edition_palette,
+            restyled: restyled::among(root, shadow),
         })
     }
     /// `misc/<name>.png` on its own, or a transparent texel if the resource
@@ -4605,6 +4610,7 @@ pub struct HudRenderer {
     pack_blit: Option<pack_text::PackText>,
     pack_blit_groups: HashMap<u64, wgpu::BindGroup>,
     pub(crate) pack_item: Option<crate::gfx::core_models::Gui>,
+    pub(crate) glass: Option<crate::gfx::glass::Glass>,
     item_pictures: item_pictures::Pictures,
     /// Target pixels per window pixel: above 1 for a screenshot drawn larger than the
     /// window (`Renderer::screenshot_quality`).
@@ -4928,6 +4934,7 @@ impl HudRenderer {
             pack_blit: None,
             pack_blit_groups: HashMap::new(),
             pack_item: None,
+            glass: None,
             item_pictures: Default::default(),
             zoom: 1.0,
             back: None,
@@ -5216,6 +5223,15 @@ impl HudRenderer {
             None,
         );
     }
+    pub(crate) fn glass(
+        &mut self,
+        device: &wgpu::Device,
+        overlay: wgpu::TextureFormat,
+    ) -> &mut crate::gfx::glass::Glass {
+        let (format, coverage) = (self.format, self.coverage);
+        self.glass
+            .get_or_insert_with(|| crate::gfx::glass::Glass::new(device, overlay, format, coverage))
+    }
     /// The prepared vertices and the zoom they are drawn at, for the renderer's region blur.
     pub(crate) fn prepared_vertices(&self) -> (&wgpu::Buffer, f32) {
         (&self.buffer, self.zoom)
@@ -5305,7 +5321,15 @@ impl HudRenderer {
                     pass.set_scissor_rect(0, 0, size[0], size[1]);
                 }
                 let pipeline = match blend {
-                    Blend::Region(_) => continue,
+                    Blend::Region(strength) => {
+                        if f32::from_bits(*strength).is_infinite()
+                            && let Some(glass) = &self.glass
+                        {
+                            glass.draw(&mut pass, range.clone(), coverage.is_some());
+                            pass.set_bind_group(0, &self.group, &[]);
+                        }
+                        continue;
+                    }
                     Blend::Picture(id) => {
                         self.draw_picture(&mut pass, *id, range.clone(), coverage.is_some());
                         continue;

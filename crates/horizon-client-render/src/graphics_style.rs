@@ -13,17 +13,20 @@ use crate::{
     ui,
 };
 
-/// The settings pages' colours (`menu_style`, given at startup).
-fn b() -> &'static SettingsColours {
-    &menu_style::get().settings
+/// The settings pages' colours (`menu_style`, given at startup, or the chosen theme's).
+fn b() -> SettingsColours {
+    theme::settings()
 }
 mod card;
+mod theme;
 /// The pages drawn on vanilla's own surfaces (`menu_style::Surfaces::Vanilla`).
 mod vanilla;
 pub(crate) use card::sprite as card_sprite;
 #[cfg(test)]
 pub(crate) use card::with_cards;
 pub use card::{cards, main_action, row_box, row_card, row_grey, row_red, set_cards};
+pub(crate) use theme::{list, pack_keeps};
+pub use theme::{overlay, plate, set_theme, toast};
 pub fn vanilla_surfaces() -> bool {
     menu_style::surfaces() == menu_style::Surfaces::Vanilla && !cards()
 }
@@ -67,7 +70,7 @@ impl Cost {
 use menu_style::hud_colour as hex;
 /// The plate and the strip: the page's dark, see-through, so the world shows behind them.
 pub(crate) fn glass() -> u32 {
-    hex(b().page, if cards() { card::ALPHA } else { 118 })
+    theme::backing().unwrap_or_else(|| hex(b().page, if cards() { card::ALPHA } else { 118 }))
 }
 /// Their 1 px edge.
 pub fn edge() -> u32 {
@@ -188,6 +191,9 @@ pub fn ring(batch: &mut HudBatch, atlas: &HudAtlas, [x, y, w, h]: [f32; 4], colo
 }
 /// The screen's plate, and the strip under it: dark glass with a thin edge.
 pub fn panel(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+    if theme::panel(batch, rect) {
+        return;
+    }
     fill(batch, atlas, rect, glass());
     ring(batch, atlas, rect, edge());
 }

@@ -259,6 +259,7 @@ impl<'a> Split<'a> {
         horizon_hooks::engine::set_seat(seat - 1);
         if let Some(game) = self.game(i) {
             horizon_client::graphics_style::set_cards(game.settings.extras.cards());
+            horizon_client::graphics_style::set_theme(game.settings.extras.theme(), true);
         }
         self.turn = i;
     }

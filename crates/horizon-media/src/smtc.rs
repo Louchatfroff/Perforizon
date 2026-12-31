@@ -1,5 +1,9 @@
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use windows::Graphics::Imaging::{
+    BitmapAlphaMode, BitmapDecoder, BitmapInterpolationMode, BitmapPixelFormat, BitmapTransform,
+    ColorManagementMode, ExifOrientationMode,
+};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -10,6 +14,9 @@ use crate::{Command, NowPlaying};
 
 const FILETIME_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
 const TICKS_PER_SECOND: i64 = 10_000_000;
+const COVER_SIDE: u32 = 64;
+const MOST_COVER_BYTES: u64 = 16 << 20;
+const MOST_COVER_SIDE: u32 = 8192;
 
 #[derive(Default)]
 pub struct Player {
@@ -61,6 +68,39 @@ impl Player {
             lyrics: Default::default(),
         })
     }
+
+    pub fn cover(&mut self) -> Option<Vec<u8>> {
+        self.read_cover().ok()
+    }
+
+    fn read_cover(&mut self) -> windows::core::Result<Vec<u8>> {
+        let media = self.session()?.TryGetMediaPropertiesAsync()?.join()?;
+        let stream = media.Thumbnail()?.OpenReadAsync()?.join()?;
+        if stream.Size()? > MOST_COVER_BYTES {
+            return Err(windows::core::Error::empty());
+        }
+        let decoder = BitmapDecoder::CreateAsync(&stream)?.join()?;
+        if decoder.PixelWidth()?.max(decoder.PixelHeight()?) > MOST_COVER_SIDE {
+            return Err(windows::core::Error::empty());
+        }
+        let small = BitmapTransform::new()?;
+        small.SetScaledWidth(COVER_SIDE)?;
+        small.SetScaledHeight(COVER_SIDE)?;
+        small.SetInterpolationMode(BitmapInterpolationMode::Fant)?;
+        let pixels = decoder
+            .GetPixelDataTransformedAsync(
+                BitmapPixelFormat::Rgba8,
+                BitmapAlphaMode::Straight,
+                &small,
+                ExifOrientationMode::IgnoreExifOrientation,
+                ColorManagementMode::ColorManageToSRgb,
+            )?
+            .join()?
+            .DetachPixelData()?;
+        Ok(pixels.to_vec())
+    }
+
+
 
     pub fn command(&mut self, command: Command) {
         let start = self.start_ticks;

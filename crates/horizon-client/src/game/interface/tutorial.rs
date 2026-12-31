@@ -563,16 +563,24 @@ impl super::Game<'_> {
                 let height = (10 + 11 * t.lines.len().max(2)) as f32;
                 let x = batch.width - 160.0 * t.slide.portion;
                 let y = 32.0 * t.slot.unwrap_or_default() as f32;
-                horizon_client::ui::nine_slice(
-                    batch,
-                    atlas,
-                    "gui/sprites/toast/tutorial",
-                    x,
-                    y,
-                    160.0,
-                    height,
-                    u32::MAX,
-                );
+                let sprite = "gui/sprites/toast/tutorial";
+                let area = [x, y, 160.0, height];
+                let (title_ink, ink) =
+                    if horizon_client::graphics_style::toast(batch, atlas, sprite, area) {
+                        (horizon_client::graphics_style::accent(), u32::MAX)
+                    } else {
+                        horizon_client::ui::nine_slice(
+                            batch,
+                            atlas,
+                            sprite,
+                            x,
+                            y,
+                            160.0,
+                            height,
+                            u32::MAX,
+                        );
+                        (0xFF50_0050, 0xFF00_0000)
+                    };
                 let icon = match t.hint {
                     Hint::Move => "toast/movement_keys",
                     Hint::Look => "toast/mouse",
@@ -598,11 +606,7 @@ impl super::Game<'_> {
                         line,
                         x + 30.0,
                         text_y + 11.0 * n as f32,
-                        if n < t.title_lines {
-                            0xFF50_0050
-                        } else {
-                            0xFF00_0000
-                        },
+                        if n < t.title_lines { title_ink } else { ink },
                         false,
                     );
                 }

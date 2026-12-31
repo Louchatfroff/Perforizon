@@ -55,7 +55,7 @@ fn colour(argb: u32) -> u32 {
 
 /// Draws `plate` over `[x, y, w, h]` (GUI px): its fill, then its edge inside the area.
 pub fn draw(batch: &mut HudBatch, atlas: &HudAtlas, plate: Plate, [x, y, w, h]: [f32; 4]) {
-    batch.fill(atlas, x, y, w, h, colour(plate.fill()));
+    crate::graphics_style::plate(batch, atlas, [x, y, w, h], plate.fill());
     if let Some(edge) = plate.edge() {
         let edge = colour(edge);
         for [ex, ey, ew, eh] in [

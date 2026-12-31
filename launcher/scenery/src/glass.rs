@@ -18,6 +18,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+
+
+mod pane;
+pub use pane::{frame_back, set_pane, sheet, styled, worst_behind};
+
+
+
 /// Logical pixels per texel of a plate's piece of backdrop.
 const PIECE: f32 = 4.;
 
@@ -68,6 +75,7 @@ struct Pieces {
     full_float: Option<Arc<RenderImage>>,
     full_size: (f32, f32),
     full_generation: u32,
+    panes: pane::Panes,
 }
 
 /// How much white a light plate takes, and a light menu's.
@@ -92,6 +100,7 @@ thread_local! {
         full_float: None,
         full_size: (0., 0.),
         full_generation: 0,
+        panes: pane::Panes::default(),
     });
 }
 
@@ -331,6 +340,9 @@ fn take_retired(p: &mut Pieces) -> Option<Vec<Arc<RenderImage>>> {
 /// A plate's backdrop with its corners: put it first inside a `relative` element, the content
 /// after it. In performance mode it is a solid colour: no backdrop, no glass.
 pub fn backdrop(kind: Kind, radius: f32) -> AnyElement {
+    if styled() {
+        return pane::glass(radius);
+    }
     // The light look's plates are flat white with no blur: a plain fill draws them exactly (its
     // image pieces came out missing, the sky showing through the panels).
     let plain = PIECES.with_borrow(|p| p.solid().then(|| solid_fill(p, kind)));
@@ -369,6 +381,9 @@ pub fn frame_fill() -> gpui::Hsla {
 /// don't show through the controls on it (they read as a second layer fighting the first).
 /// Flat: no blur.
 fn section_ground() -> gpui::Hsla {
+    if let Some(veil) = pane::veil() {
+        return veil;
+    }
     PIECES.with_borrow(|p| {
         if p.light {
             gpui::white().opacity(0.94)
@@ -399,7 +414,7 @@ pub fn fillet() -> impl IntoElement {
         |_, _, _| {},
         |bounds, (), window, _| {
             let r = f32::from(bounds.size.width.min(bounds.size.height));
-            if r <= 0. {
+            if r <= 0. || styled() {
                 return;
             }
             let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
@@ -425,7 +440,11 @@ pub fn fillet() -> impl IntoElement {
 /// blur, so it lies in the page rather than floating over it.
 pub fn plate(radius: f32) -> Div {
     let r = radius.min(SECTION_RADIUS);
-    div().relative().rounded(px(r)).bg(section_ground())
+    div()
+        .relative()
+        .rounded(px(r))
+        .bg(section_ground())
+        .children(pane::card_rim(r))
 }
 
 /// A `relative` div on the glass itself with `radius` corners: the pane under the launcher, the
@@ -434,6 +453,7 @@ pub fn glass_plate(radius: f32) -> Div {
     div()
         .relative()
         .rounded(px(radius))
+        .when(styled(), |d| d.shadow(pane::shadow()))
         .child(backdrop(Kind::Glass, radius))
 }
 
@@ -442,6 +462,7 @@ pub fn float(radius: f32) -> Div {
     div()
         .relative()
         .rounded(px(radius))
+        .when(styled(), |d| d.shadow(pane::shadow()))
         .child(backdrop(Kind::Float, radius))
 }
 
@@ -551,6 +572,7 @@ pub fn tabbed() -> impl IntoElement {
         .size_full()
         .rounded(px(SECTION_RADIUS))
         .bg(section_ground())
+        .children(pane::card_rim(SECTION_RADIUS))
 }
 
 /// Records the size of the element it sits in (absolute, filling it).

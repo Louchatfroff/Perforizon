@@ -1,6 +1,7 @@
 #![deny(unsafe_code)]
 
 pub mod captions;
+pub mod covers;
 pub mod lrc;
 mod lrclib;
 #[cfg(windows)]
@@ -130,6 +131,9 @@ impl Player {
         None
     }
     fn command(&mut self, _command: Command) {}
+    fn cover(&mut self) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 struct Lyrics {
@@ -141,6 +145,7 @@ struct Lyrics {
 
 fn run(receiver: Receiver<Msg>) {
     let mut player = Player::default();
+    let mut covers = covers::Covers::default();
     let mut lyrics: Option<Lyrics> = None;
     let mut not_before = Instant::now();
     loop {
@@ -168,6 +173,7 @@ fn run(receiver: Receiver<Msg>) {
         }
         if !enabled() {
             lyrics = None;
+            covers.forget();
             continue;
         }
         let mut track = player.poll();
@@ -194,6 +200,7 @@ fn run(receiver: Receiver<Msg>) {
                 track.lyrics = l.lines.clone();
             }
         }
+        covers.update(&mut player, track.as_ref());
         let mut now = lock();
         if enabled() {
             *now = track;

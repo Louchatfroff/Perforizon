@@ -14,9 +14,11 @@ impl Render for Launcher {
                 .child(specimen::render(&t));
         }
         motion::begin_frame();
+        self.live_colours(window, cx);
         if std::mem::take(&mut self.restyle) {
             self.theme = self.settings_theme(window);
         }
+        let t = self.theme;
         glass_ui::set_on(self.theme.glass);
         glass_ui::set_light(!self.theme.dark);
         glass::set_light(!self.theme.dark);
@@ -24,9 +26,12 @@ impl Render for Launcher {
         glass_ui::set_look(self.look);
         glass_ui::set_effects(self.settings.effects);
         glass::set_look(self.look);
+        glass_ui::set_ground(self.theme.pane.is_some(), self.theme.ground);
+        glass::set_pane(self.theme.pane);
+        let accent = self.colours.scenery(self.theme.accent_choice.rgb());
         // The mockup tints the scene with any accent but its violet.
-        let tint = (self.theme.dark && self.look.accent != horizon_theme::glass::ACCENT)
-            .then(|| horizon_theme::glass::mix_oklab(self.look.accent, 0x767676, 0.58));
+        let tint = (self.theme.dark && accent != horizon_theme::glass::ACCENT)
+            .then(|| horizon_theme::glass::mix_oklab(accent, 0x767676, 0.58));
         let blur = self.look.blur;
         let performance = self.settings.performance();
         // Performance mode's plates are solid: no glass, no blur, nothing sampled from the scene.
@@ -44,7 +49,6 @@ impl Render for Launcher {
         let blur = if performance { 0. } else { blur };
         // Hypr Neon's night rains, except in performance mode.
         let rains = self.theme.dark && self.theme.edge.is_some() && !performance;
-        let accent = self.look.accent;
         self.scale = window.scale_factor();
         self.perf.frame();
         if self.bench.as_ref().is_some_and(perf::Bench::scrolling) {
@@ -139,7 +143,7 @@ impl Render for Launcher {
                 sunset,
                 rains,
                 // The sunset is Home's scenery; elsewhere it is dimmed behind the work.
-                dim: sunset && self.page != Page::Play,
+                dim: sunset && self.page != Page::Play && t.pane.is_none(),
             },
         };
         if self.pushed != Some(pushed) {
@@ -323,6 +327,7 @@ impl Render for Launcher {
                     .flex()
                     .flex_col()
                     .size_full()
+                    .children(glass::sheet())
                     // The bar and the rail are one solid frame along the window's top and left;
                     // the page lies on the scene inside it, its corner rounded into the frame.
                     .child(topbar)

@@ -832,6 +832,7 @@ impl Launcher {
         div()
             .relative()
             .bg(crate::glass::frame_fill())
+            .children(crate::glass::frame_back())
             .id("rail")
             .flex()
             .flex_col()
@@ -1194,6 +1195,7 @@ impl Launcher {
         // around the page.
         div()
             .bg(crate::glass::frame_fill())
+            .children(crate::glass::frame_back())
             .flex()
             .flex_none()
             .items_center()

@@ -345,6 +345,18 @@ of P1: the others follow P1's answer.
   (`lod::ZoomAim`, `fov.rs`), and released afterward. Set `lodZoomDetail:false`
   or toggle it off in settings to disable.
 
+### Themes (`themeStyle` and `themeColours`, default `current` and `fixed`)
+- **Theme**: `current` keeps the usual look, `liquid` is clear glass with refraction at its rim,
+  `frosted` is a strong blur with grain. Glass shows only while a screen is open; HUD boxes and
+  toasts take a tinted plate with no blur. One blurred copy of the frame, at half size, serves
+  every pane of a frame.
+- **Theme colours**: `fixed`, `changing` (one turn of the hues in three minutes) or `album` (the
+  cover of the track the Media extra reads; the cover stays on this computer). Each style takes
+  each colour mode. With the animations of the operating system off, the hues do not move.
+- Text is corrected to 4.5:1 on the veil as drawn (`graphics_style/theme.rs`). A resource pack
+  that changes a widget, list or toast sprite keeps it over the glass. The shader is
+  `gfx/glass.wgsl`.
+
 ### 3D title banner (`titleBannerMode`, default off)
 - `Off` (default) — the title screen's 3D "Rust Edition" banner stays clean
   carved stone at neutral perspective (matching vanilla's static placement and

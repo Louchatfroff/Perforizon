@@ -67,6 +67,7 @@ horizon-cosmetics = { path = "../crates/horizon-cosmetics" }
 glam = "0.30"
 # `horizon-launcher mcp`: the Model Context Protocol, shared with horizon-ctl and horizon-server.
 horizon-mcp = { path = "../crates/horizon-mcp" }
+horizon-media = { path = "../crates/horizon-media" }
 # Join a friend: invite codes (the game does the joining).
 horizon-friends = { path = "../crates/horizon-friends" }
 # Import modpack: the porting pipeline, run on the player's own files (docs/modpacks.md).

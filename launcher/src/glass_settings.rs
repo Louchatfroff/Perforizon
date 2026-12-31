@@ -37,6 +37,8 @@ const INDEX: [&[&str]; 10] = [
     &["Language", "While playing"],
     &[
         "Theme",
+        "Style",
+        "Colours",
         "Accent",
         "Glass",
         "Blur",
@@ -685,6 +687,8 @@ impl Launcher {
         // No light or dark to pick: each theme is one look.
         let appearance = section(1)
             .child(self.launcher_theme_row(cx))
+            .child(self.style_row(cx))
+            .child(self.colours_row(cx))
             .child(self.glass_accent_row(cx))
             .child(self.look_slider_row(themes_page::LookKnob::Glass, cx))
             .child(self.look_slider_row(themes_page::LookKnob::Blur, cx))

@@ -856,6 +856,7 @@ pub mod ray_lights;
 #[cfg(test)]
 use frame_policy::frame_format;
 use frame_policy::{frame_configuration, hand_depth_store, horizon_tone_curve, overlay_format};
+pub(crate) mod glass;
 mod lod;
 mod looks;
 #[cfg(any(test, feature = "test-support"))]
@@ -14541,6 +14542,9 @@ impl Renderer {
         let size = [self.config.width, self.config.height];
         let mut drawn = range.start;
         for (run, strength) in hud.blur_regions(range.clone()) {
+            if strength.is_infinite() && self.hud.glass.as_ref().is_some_and(|g| g.taken()) {
+                continue;
+            }
             self.hud.draw_range(
                 encoder,
                 surfaces.hud_target,
@@ -14551,6 +14555,11 @@ impl Renderer {
                 drawn..run.start,
                 timing.as_deref_mut(),
             );
+            if strength.is_infinite() {
+                drawn = run.start;
+                self.take_glass_backdrop(encoder, surfaces, strength, timing.as_deref_mut());
+                continue;
+            }
             drawn = run.end;
             if !self.config.usage.contains(wgpu::TextureUsages::COPY_SRC) {
                 continue;
@@ -14970,6 +14979,9 @@ impl Renderer {
         if let Some(blur) = &mut self.region_blur {
             blur.begin_regions();
         }
+        if let Some(glass) = &mut self.hud.glass {
+            glass.begin();
+        }
         if frame.hud.gnetum.is_some() {
             self.draw_gnetum_passes(encoder, frame.hud, layered, overlay.real, timing.as_mut());
         }
@@ -15028,6 +15040,11 @@ impl Renderer {
             && let Some(blur) = &mut self.region_blur
         {
             blur.release();
+        }
+        if let Some(glass) = &mut self.hud.glass
+            && !(frame.hud.blur_regions(0..u32::MAX)).any(|(_, strength)| strength.is_infinite())
+        {
+            glass.release();
         }
         let rest = blur_at..frame.hud.vertices.len() as u32;
         self.draw_hud_parts(encoder, &surfaces, rest, overlay.real, timing.as_mut());

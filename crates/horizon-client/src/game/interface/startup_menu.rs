@@ -1495,6 +1495,7 @@ impl Loading {
 
     pub(super) fn draw_menu(&mut self, batch: &mut HudBatch) {
         horizon_client::graphics_style::set_cards(self.settings.extras.cards());
+        horizon_client::graphics_style::set_theme(self.settings.extras.theme(), true);
         let Some(gui) = &self.gui else {
             // The pack's screens do not exist yet: the boot screen's animated
             // wordmark holds the window while they load.

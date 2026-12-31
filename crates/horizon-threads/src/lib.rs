@@ -33,6 +33,7 @@ pub mod profile;
 pub mod raw_input_handler;
 #[cfg(windows)]
 pub mod raw_mouse;
+pub mod reduced_motion;
 #[cfg(target_os = "linux")]
 pub mod sampler;
 pub mod server_core;

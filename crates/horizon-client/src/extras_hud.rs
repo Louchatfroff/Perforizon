@@ -147,7 +147,7 @@ pub fn draw_lines(
         + 4.0;
     let h = 10.0 * lines.len() as f32 + 2.0;
     let (x, y) = corners.place(corner, w, h);
-    batch.fill(atlas, x, y, w, h, BACKGROUND);
+    crate::graphics_style::plate(batch, atlas, [x, y, w, h], BACKGROUND);
     for (i, (text, color)) in lines.iter().enumerate() {
         let [_, r, g, b] = color.to_be_bytes();
         let y = y + 2.0 + 10.0 * i as f32;
@@ -203,6 +203,9 @@ impl hud::Canvas for Canvas<'_> {
             .text(self.atlas, text, x, y, argb_color(argb), shadow);
     }
     fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, argb: u32) {
+        if argb == BACKGROUND {
+            return crate::graphics_style::plate(self.batch, self.atlas, [x, y, w, h], argb);
+        }
         self.batch.fill(self.atlas, x, y, w, h, argb_color(argb));
     }
     fn place(&mut self, corner: hud::Corner, w: f32, h: f32) -> Option<(f32, f32)> {

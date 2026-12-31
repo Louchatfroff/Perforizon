@@ -355,6 +355,18 @@ as `--glass-*`.
 - **Icons**: Hugeicons' free set (MIT), the ones the mockup uses, stroked 1.6 in the text colour
   (`crates/horizon-theme/icons/glass/`, served as `icons/glass/<name>.svg`).
 
+### Styles and colours
+
+Settings has two more choices beside the theme. **Style** is Current, Liquid or Frosted
+(`horizon_theme::style`). **Colours** is Fixed, Changing or Album cover. The defaults, Current and
+Fixed, draw the look above without a change.
+
+In the launcher, `scenery/src/glass/pane.rs` draws Liquid and Frosted. GPUI has no element shader
+and no backdrop filter, so all panes read one blurred copy of the sky. A pane does not blur the page
+under it. Liquid bends that copy in three steps at the edge. Cards in a scrolled page have the veil
+and the rim only, because GPUI Fast moves a cached scroll layer without a new paint. Performance
+mode draws the Current style.
+
 ## The mark
 
 **Horizon line.** A sun half set below a horizon, drawn as three horizontal bars of 4, 8 and

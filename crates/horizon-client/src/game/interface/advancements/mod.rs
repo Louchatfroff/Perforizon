@@ -3548,9 +3548,17 @@ impl Game<'_> {
             // RecipeToast: black description under a purple title, the
             // station at 0.6 scale in the corner over the cycling result.
             let atlas = &self.gui.atlas;
-            batch.sprite(atlas, "gui/sprites/toast/recipe", x, y);
-            batch.text_styled(atlas, title, x + 30.0, y + 7.0, 0xFF50_0050, false);
-            batch.text_styled(atlas, description, x + 30.0, y + 18.0, 0xFF00_0000, false);
+            let sprite = "gui/sprites/toast/recipe";
+            let area = [x, y, 160.0, 32.0];
+            let (title_ink, ink) =
+                if horizon_client::graphics_style::toast(batch, atlas, sprite, area) {
+                    (horizon_client::graphics_style::accent(), u32::MAX)
+                } else {
+                    batch.sprite(atlas, sprite, x, y);
+                    (0xFF50_0050, 0xFF00_0000)
+                };
+            batch.text_styled(atlas, title, x + 30.0, y + 7.0, title_ink, false);
+            batch.text_styled(atlas, description, x + 30.0, y + 18.0, ink, false);
             let start = batch.vertices.len();
             self.draw_item_model(batch, &ItemStack::new(station, 1), x + 3.0, y + 3.0);
             batch.scale_since(start, x, y, 0.6, 0.6);
@@ -3558,7 +3566,10 @@ impl Game<'_> {
             return;
         }
         let atlas = &self.gui.atlas;
-        batch.sprite(atlas, "gui/sprites/toast/advancement", x, y);
+        let sprite = "gui/sprites/toast/advancement";
+        if !horizon_client::graphics_style::toast(batch, atlas, sprite, [x, y, 160.0, 32.0]) {
+            batch.sprite(atlas, sprite, x, y);
+        }
         let (_, color) = toast_label(frame);
         // AdvancementToast.extractRenderState: a title of one line sits under
         // the frame's label; a longer one is wrapped at 125, the label fading
