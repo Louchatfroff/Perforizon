@@ -59,8 +59,22 @@ forces it. `HORIZON_MESH_SHADER=auto` measures it against the classic path and k
 
 While it is on, each section is stored two times: in the classic arena, so that a frame that mesh shaders cannot draw
 changes to the classic path at once, and in the Meshelium arena. Without greedy merging the second copy adds 64 bytes for
-each 96-byte quad (67 %), and its first block takes 256 MiB. Meshelium avoids its host's copy (`VanillaUploadSeam`);
-this part is not translated.
+each 96-byte quad (67 %), and its first block takes 256 MiB. **Single Terrain Copy** (`meshSingleUpload`, off by default,
+`gfx/meshelium/vanilla_upload_seam.rs`) uploads solid quads to the Meshelium arena only. Translucent quads keep both
+copies. If a feature must read the classic copy (shader pack, ray tracing, MSAA, world view, water reflection, panorama),
+or if the Meshelium arena is full, the renderer drops all sections and the game meshes them again with both copies. The
+option then has no effect until the next world or until it is set again.
+
+Two other options change how sections are culled, both off by default and applied at once:
+
+- **CPU Section Culling** (`meshCpuCulling`): the processor makes the list of visible quads from Horizon's own list of
+  visible sections. The task shader and the occlusion passes do not run.
+- **Half-Resolution Occlusion** (`meshHalfResOcclusion`): the occlusion boxes are tested against a depth buffer of half
+  the width and height, which keeps the farthest depth of each block of pixels. The boxes are made larger to compensate.
+  If the projection is not a usual perspective, the frame uses the full resolution.
+
+The number of quads in a mesh workgroup decreases if the GPU limits for vertices, primitives or invocations are lower
+than usual. None of these options was measured.
 
 ## Auto-tune
 

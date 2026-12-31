@@ -1900,6 +1900,7 @@ pub(super) fn make_streaming(
     horizon_client_render::mesher::greedy::set_merge_oriented_blocks(
         greedy_meshing && settings.horizon.merge_oriented_blocks,
     );
+    settings.horizon.publish_mesh_options();
     horizon_client_render::mesher::greedy::set_ctm_merging(
         greedy_meshing
             && !horizon_client_render::mesher::greedy::ctm_excludes_merging(

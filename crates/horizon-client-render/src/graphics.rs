@@ -1075,6 +1075,9 @@ pub struct Graphics {
     pub merge_oriented_blocks: bool,
     pub merge_ctm_blocks: bool,
     pub min_mesh_distance: u32,
+    pub mesh_cpu_culling: bool,
+    pub mesh_half_res_occlusion: bool,
+    pub mesh_single_upload: bool,
     /// Cache settled shulker-box models.
     pub cache_shulker_boxes: bool,
     /// Cache sign-text geometry.
@@ -1236,6 +1239,9 @@ impl Default for Graphics {
             merge_oriented_blocks: false,
             merge_ctm_blocks: false,
             min_mesh_distance: 0,
+            mesh_cpu_culling: false,
+            mesh_half_res_occlusion: false,
+            mesh_single_upload: false,
             // The caches leave the picture as it is, so they are on unless the player turns one off.
             cache_shulker_boxes: true,
             cache_signs: true,
@@ -1392,6 +1398,11 @@ impl Graphics {
                 "minMeshDistance" => {
                     g.min_mesh_distance = number(g.min_mesh_distance).min(MAX_MIN_MESH_DISTANCE);
                 }
+                "meshCpuCulling" => g.mesh_cpu_culling = flag(g.mesh_cpu_culling),
+                "meshHalfResOcclusion" => {
+                    g.mesh_half_res_occlusion = flag(g.mesh_half_res_occlusion);
+                }
+                "meshSingleUpload" => g.mesh_single_upload = flag(g.mesh_single_upload),
                 "parallelTick" => g.parallel_tick = ParallelTickMode::parse(value),
                 "blockEntityCache" => {
                     let enabled = flag(false);
@@ -1656,8 +1667,27 @@ impl Graphics {
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
         text += &format!("mergeCtmBlocks:{}\n", bool_text(self.merge_ctm_blocks));
         text += &format!("minMeshDistance:{}\n", self.min_mesh_distance);
+        text += &format!("meshCpuCulling:{}\n", bool_text(self.mesh_cpu_culling));
+        text += &format!(
+            "meshHalfResOcclusion:{}\n",
+            bool_text(self.mesh_half_res_occlusion)
+        );
+        text += &format!("meshSingleUpload:{}\n", bool_text(self.mesh_single_upload));
         text
     }
+
+
+
+    pub fn publish_mesh_options(&self) {
+        crate::gfx::meshelium::set_options(crate::gfx::meshelium::MeshOptions {
+            cpu_culling: self.mesh_cpu_culling,
+            half_res_occlusion: self.mesh_half_res_occlusion,
+            single_upload: self.mesh_single_upload,
+        });
+    }
+
+
+
     pub fn save(&self, dir: &Path) {
         let _ = self.try_save(dir);
     }
@@ -2023,6 +2053,9 @@ mod tests {
             merge_oriented_blocks: true,
             merge_ctm_blocks: true,
             min_mesh_distance: 12,
+            mesh_cpu_culling: true,
+            mesh_half_res_occlusion: true,
+            mesh_single_upload: true,
             cache_shulker_boxes: true,
             cache_signs: true,
             cache_decorated_pots: true,

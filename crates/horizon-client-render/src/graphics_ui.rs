@@ -177,6 +177,9 @@ pub enum H {
     /// Preferred solid-terrain pipeline (`Graphics::terrain_pipeline`): Auto, MDI or Mesh Shaders.
     TerrainPipeline,
     TranslucentBatching,
+    MeshCpuCulling,
+    MeshHalfResOcclusion,
+    MeshSingleUpload,
     PreciseAutotune,
 }
 
@@ -720,6 +723,21 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             H::TranslucentBatching,
                             Saves,
                             "Water and glass in one buffer: fewer draw calls, a bit more VRAM. Next start.",
+                        ),
+                        h(
+                            H::MeshCpuCulling,
+                            None,
+                            "Culls terrain on the processor. For GPUs with slow task shaders.",
+                        ),
+                        h(
+                            H::MeshHalfResOcclusion,
+                            Saves,
+                            "Tests hidden terrain at half resolution: less GPU work, a bit more terrain drawn.",
+                        ),
+                        h(
+                            H::MeshSingleUpload,
+                            Saves,
+                            "Frees video memory. No chunk fade-in. A shader pack or MSAA stops it in this world.",
                         ),
                     ],
                 ),
@@ -1285,6 +1303,12 @@ impl H {
                 "Translucent Batching",
                 on_off(g.translucent_batching && crate::graphics::translucent_batching_offered()),
             ),
+            H::MeshCpuCulling => labelled("CPU Section Culling", on_off(g.mesh_cpu_culling)),
+            H::MeshHalfResOcclusion => labelled(
+                "Half-Resolution Occlusion",
+                on_off(g.mesh_half_res_occlusion),
+            ),
+            H::MeshSingleUpload => labelled("Single Terrain Copy", on_off(g.mesh_single_upload)),
             H::Overlay => labelled(
                 "Performance Overlay",
                 match g.overlay {
@@ -1458,6 +1482,9 @@ impl H {
                 );
             }
             H::TranslucentBatching => g.translucent_batching = !g.translucent_batching,
+            H::MeshCpuCulling => g.mesh_cpu_culling = !g.mesh_cpu_culling,
+            H::MeshHalfResOcclusion => g.mesh_half_res_occlusion = !g.mesh_half_res_occlusion,
+            H::MeshSingleUpload => g.mesh_single_upload = !g.mesh_single_upload,
             H::Pacing => {
                 g.pacing = match g.pacing {
                     Pacing::Efficient => Pacing::Precise,
@@ -1574,6 +1601,9 @@ fn graphics_key_item(key: &str) -> Option<H> {
         "rayTracing" => H::RayTracing,
         "graphicsApi" => H::GraphicsApi,
         "batchTranslucent" => H::TranslucentBatching,
+        "meshCpuCulling" => H::MeshCpuCulling,
+        "meshHalfResOcclusion" => H::MeshHalfResOcclusion,
+        "meshSingleUpload" => H::MeshSingleUpload,
         _ => return None,
     })
 }
@@ -1745,6 +1775,14 @@ impl Item {
             {
                 Some("Your GPU or graphics API doesn't support it.")
             }
+            Item::Horizon(H::MeshCpuCulling | H::MeshHalfResOcclusion | H::MeshSingleUpload)
+                if !crate::gfx::meshelium::encoding() =>
+            {
+                Some("Requires Terrain Pipeline: Mesh Shaders.")
+            }
+            Item::Horizon(H::MeshHalfResOcclusion) if s.horizon.mesh_cpu_culling => {
+                Some("Requires CPU Section Culling: Off.")
+            }
             Item::Horizon(H::EntityCullingPrecheck)
                 if s.horizon.entity_culling != EntityCullingMode::Asynchronous =>
             {
@@ -1795,6 +1833,9 @@ impl Item {
             Item::Horizon(H::AggressiveGreedy) => g.aggressive_greedy,
             Item::Horizon(H::MergeOrientedBlocks) => g.merge_oriented_blocks,
             Item::Horizon(H::MergeCtmBlocks) => g.merge_ctm_blocks,
+            Item::Horizon(H::MeshCpuCulling) => g.mesh_cpu_culling,
+            Item::Horizon(H::MeshHalfResOcclusion) => g.mesh_half_res_occlusion,
+            Item::Horizon(H::MeshSingleUpload) => g.mesh_single_upload,
             Item::Horizon(H::CacheShulkerBoxes) => g.cache_shulker_boxes,
             Item::Horizon(H::CacheSigns) => g.cache_signs,
             Item::Horizon(H::CacheDecoratedPots) => g.cache_decorated_pots,
@@ -1901,6 +1942,9 @@ impl Item {
                         | H::GraphicsApi
                         | H::TerrainPipeline
                         | H::TranslucentBatching
+                        | H::MeshCpuCulling
+                        | H::MeshHalfResOcclusion
+                        | H::MeshSingleUpload
                         | H::SimpleDistantDecorations
                         | H::SimpleDistantMobs
                 )

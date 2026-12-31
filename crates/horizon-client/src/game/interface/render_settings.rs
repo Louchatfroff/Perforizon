@@ -246,6 +246,7 @@ impl Game<'_> {
         }
         horizon_client_render::mesher::greedy::set_aggressive_greedy(greedy_modes.0);
         horizon_client_render::mesher::greedy::set_merge_oriented_blocks(greedy_modes.1);
+        self.settings.horizon.publish_mesh_options();
         horizon_client_render::mesher::greedy::set_ctm_merging(greedy_modes.2);
         self.streaming.merge_zone.min_distance = greedy_modes.3;
         horizon_client_render::mesher::set_greedy_water(greedy_water);

@@ -558,8 +558,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Meshelium
 
-`crates/horizon-client-render/src/gfx/meshelium/*.rs`, `crates/horizon-client-render/src/meshelium_terrain.wgsl`
-and `meshelium_occlusion.wgsl` are translated from
+`crates/horizon-client-render/src/gfx/meshelium/*.rs`, `crates/horizon-client-render/src/meshelium_terrain.wgsl`,
+`meshelium_occlusion.wgsl` and `meshelium_depth_downsample.wgsl` are translated from
 [Meshelium](https://github.com/ajz811/Meshelium) at commit
 [8e2fcfc2eaa0](https://github.com/ajz811/Meshelium/tree/8e2fcfc2eaa08f5e54760ce261ef0ee5287e58a7): Java to Rust and
 GLSL to WGSL. Each file lists the source files it comes from. Copyright (C) 2026 Ded811, under the GNU LGPL,
