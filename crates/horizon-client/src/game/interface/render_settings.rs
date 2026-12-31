@@ -194,10 +194,22 @@ impl Game<'_> {
         let greedy_modes = (
             greedy_meshing && s.horizon.aggressive_greedy,
             greedy_meshing && s.horizon.merge_oriented_blocks,
+            greedy_meshing
+                && !horizon_client_render::mesher::greedy::ctm_excludes_merging(
+                    s.horizon.merge_ctm_blocks,
+                    s.horizon.min_mesh_distance,
+                ),
+            if greedy_meshing {
+                s.horizon.min_mesh_distance
+            } else {
+                0
+            },
         );
         let prev_modes = (
             horizon_client_render::mesher::greedy::aggressive_greedy(),
             horizon_client_render::mesher::greedy::merge_oriented_blocks(),
+            horizon_client_render::mesher::greedy::ctm_merging(),
+            st.merge_zone.min_distance,
         );
         let reload = (
             s.biome_blend,
@@ -234,6 +246,8 @@ impl Game<'_> {
         }
         horizon_client_render::mesher::greedy::set_aggressive_greedy(greedy_modes.0);
         horizon_client_render::mesher::greedy::set_merge_oriented_blocks(greedy_modes.1);
+        horizon_client_render::mesher::greedy::set_ctm_merging(greedy_modes.2);
+        self.streaming.merge_zone.min_distance = greedy_modes.3;
         horizon_client_render::mesher::set_greedy_water(greedy_water);
         horizon_client_render::mesher::set_distant_merging(self.streaming.distant_detail.from > 0);
         if reload {

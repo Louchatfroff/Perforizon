@@ -571,7 +571,8 @@ Text that Meshelium's fragment shader takes from Minecraft (texture sampling and
 
 ## Greedy Meshing (GreedyMeshingMod)
 
-`crates/horizon-client-render/src/mesher/greedy/` (without its `tests.rs`) and `merged_corner` in
+`crates/horizon-client-render/src/mesher/greedy/` (without its `tests.rs`),
+`crates/horizon-client-render/src/streaming/merge_zone.rs` and `merged_corner` in
 `crates/horizon-client-render/src/terrain.wgsl` are translated from Greedy Meshing,
 <https://github.com/programmer1o1/GreedyMeshingMod>, commit `cd6ef94719056ba0209641182befe743c8b3c6d1`.
 Each file names the source files it comes from. Copyright (c) 2026 Sierra, licensed under MIT:

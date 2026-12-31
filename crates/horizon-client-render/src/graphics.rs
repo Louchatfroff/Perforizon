@@ -384,6 +384,10 @@ pub enum Overlay {
 /// The choices of `simpleDistantMobs`, in blocks.
 pub const SIMPLE_DISTANT_MOBS_STEPS: [u32; 6] = [0, 16, 24, 32, 48, 64];
 
+pub const MAX_MIN_MESH_DISTANCE: u32 = 32;
+
+
+
 /// The choices of `simpleDistantChunks`.
 pub const SIMPLE_DISTANT_STEPS: [u32; 11] = [0, 8, 12, 16, 20, 24, 28, 32, 40, 48, 64];
 /// The choices of `simpleDistantDecorations`, in blocks.
@@ -1069,6 +1073,8 @@ pub struct Graphics {
     pub greedy_water: bool,
     pub aggressive_greedy: bool,
     pub merge_oriented_blocks: bool,
+    pub merge_ctm_blocks: bool,
+    pub min_mesh_distance: u32,
     /// Cache settled shulker-box models.
     pub cache_shulker_boxes: bool,
     /// Cache sign-text geometry.
@@ -1228,6 +1234,8 @@ impl Default for Graphics {
             greedy_water: false,
             aggressive_greedy: false,
             merge_oriented_blocks: false,
+            merge_ctm_blocks: false,
+            min_mesh_distance: 0,
             // The caches leave the picture as it is, so they are on unless the player turns one off.
             cache_shulker_boxes: true,
             cache_signs: true,
@@ -1379,6 +1387,10 @@ impl Graphics {
                 "aggressiveGreedy" => g.aggressive_greedy = flag(g.aggressive_greedy),
                 "mergeOrientedBlocks" => {
                     g.merge_oriented_blocks = flag(g.merge_oriented_blocks);
+                }
+                "mergeCtmBlocks" => g.merge_ctm_blocks = flag(g.merge_ctm_blocks),
+                "minMeshDistance" => {
+                    g.min_mesh_distance = number(g.min_mesh_distance).min(MAX_MIN_MESH_DISTANCE);
                 }
                 "parallelTick" => g.parallel_tick = ParallelTickMode::parse(value),
                 "blockEntityCache" => {
@@ -1642,6 +1654,8 @@ impl Graphics {
         text += &format!("lowLatency:{}\n", self.low_latency.name());
         text += &format!("bufferedRawInput:{}\n", bool_text(self.buffered_raw_input));
         text += &format!("terrainPipeline:{}\n", self.terrain_pipeline.name());
+        text += &format!("mergeCtmBlocks:{}\n", bool_text(self.merge_ctm_blocks));
+        text += &format!("minMeshDistance:{}\n", self.min_mesh_distance);
         text
     }
     pub fn save(&self, dir: &Path) {
@@ -2007,6 +2021,8 @@ mod tests {
             greedy_water: true,
             aggressive_greedy: true,
             merge_oriented_blocks: true,
+            merge_ctm_blocks: true,
+            min_mesh_distance: 12,
             cache_shulker_boxes: true,
             cache_signs: true,
             cache_decorated_pots: true,

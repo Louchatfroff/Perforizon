@@ -126,6 +126,8 @@ pub enum H {
     GreedyWater,
     AggressiveGreedy,
     MergeOrientedBlocks,
+    MergeCtmBlocks,
+    MinMeshDistance,
     CacheShulkerBoxes,
     CacheSigns,
     CacheDecoratedPots,
@@ -657,6 +659,16 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             "Greedy Meshing also merges blocks with a direction, like upright logs.",
                         ),
                         h(
+                            H::MergeCtmBlocks,
+                            Saves,
+                            "Greedy Meshing also merges connected textures, which then draw unconnected.",
+                        ),
+                        h(
+                            H::MinMeshDistance,
+                            Low,
+                            "Leaves nearer chunks unmerged. Farther connected textures draw unconnected.",
+                        ),
+                        h(
                             H::GreedyWater,
                             Saves,
                             "Merges still water faces in sections with no other see-through blocks.",
@@ -1022,6 +1034,9 @@ impl H {
                     .unwrap_or(UPLOAD_STEPS.len() - 1);
                 Some(i as f32 / (UPLOAD_STEPS.len() - 1) as f32)
             }
+            H::MinMeshDistance => {
+                Some(g.min_mesh_distance as f32 / crate::graphics::MAX_MIN_MESH_DISTANCE as f32)
+            }
             H::SimpleDistantChunks => {
                 let steps = SIMPLE_DISTANT_STEPS.iter();
                 let i = steps.take_while(|&&d| d < g.simple_distant_chunks).count();
@@ -1068,6 +1083,7 @@ impl H {
             H::ChunkUpdates => Some(64),
             H::EntityCullingPrecheck => Some(32),
             H::UploadBudget => Some((UPLOAD_STEPS.len() - 1) as u32),
+            H::MinMeshDistance => Some(crate::graphics::MAX_MIN_MESH_DISTANCE),
             H::SimpleDistantChunks => Some((SIMPLE_DISTANT_STEPS.len() - 1) as u32),
             H::SimpleDistantDecorations => Some((SIMPLE_DECORATION_STEPS.len() - 1) as u32),
             H::SimpleDistantMobs => Some((SIMPLE_DISTANT_MOBS_STEPS.len() - 1) as u32),
@@ -1141,6 +1157,13 @@ impl H {
             H::MergeOrientedBlocks => {
                 labelled("Merge Oriented Blocks", on_off(g.merge_oriented_blocks))
             }
+            H::MergeCtmBlocks => {
+                labelled("Merge Connected Textures", on_off(g.merge_ctm_blocks))
+            }
+            H::MinMeshDistance => match g.min_mesh_distance {
+                0 => labelled("Unmerged Distance", "Off"),
+                n => labelled("Unmerged Distance", lang::tr("%s chunks", &[&n])),
+            },
             H::ParallelTick => labelled("Parallel Tick", g.parallel_tick.label()),
             H::CacheShulkerBoxes => labelled("Shulker Boxes", on_off(g.cache_shulker_boxes)),
             H::CacheSigns => labelled("Signs", on_off(g.cache_signs)),
@@ -1281,6 +1304,10 @@ impl H {
                 g.upload_budget_kib =
                     UPLOAD_STEPS[(v * (UPLOAD_STEPS.len() - 1) as f32).round() as usize]
             }
+            H::MinMeshDistance => {
+                g.min_mesh_distance =
+                    (v * crate::graphics::MAX_MIN_MESH_DISTANCE as f32).round() as u32
+            }
             H::SimpleDistantChunks => {
                 let i = (v * (SIMPLE_DISTANT_STEPS.len() - 1) as f32).round() as usize;
                 g.simple_distant_chunks = SIMPLE_DISTANT_STEPS[i]
@@ -1352,6 +1379,7 @@ impl H {
             H::GreedyWater => g.greedy_water = !g.greedy_water,
             H::AggressiveGreedy => g.aggressive_greedy = !g.aggressive_greedy,
             H::MergeOrientedBlocks => g.merge_oriented_blocks = !g.merge_oriented_blocks,
+            H::MergeCtmBlocks => g.merge_ctm_blocks = !g.merge_ctm_blocks,
             H::ParallelTick => {
                 g.parallel_tick = step(&ParallelTickMode::ALL, g.parallel_tick, back)
             }
@@ -1502,6 +1530,8 @@ fn graphics_key_item(key: &str) -> Option<H> {
         "greedyWater" => H::GreedyWater,
         "aggressiveGreedy" => H::AggressiveGreedy,
         "mergeOrientedBlocks" => H::MergeOrientedBlocks,
+        "mergeCtmBlocks" => H::MergeCtmBlocks,
+        "minMeshDistance" => H::MinMeshDistance,
         "blockEntityCacheShulkerBoxes" => H::CacheShulkerBoxes,
         "blockEntityCacheSigns" => H::CacheSigns,
         "blockEntityCacheDecoratedPots" => H::CacheDecoratedPots,
@@ -1655,8 +1685,12 @@ impl Item {
             Item::Horizon(H::GreedyMeshing | H::GreedyWater) if s.extras.dynamic_lights => {
                 Some("Requires Dynamic Lights: Off.")
             }
-            Item::Horizon(H::AggressiveGreedy | H::MergeOrientedBlocks)
-                if !s.horizon.greedy_meshing_effective(s.extras.dynamic_lights) =>
+            Item::Horizon(
+                H::AggressiveGreedy
+                | H::MergeOrientedBlocks
+                | H::MergeCtmBlocks
+                | H::MinMeshDistance,
+            ) if !s.horizon.greedy_meshing_effective(s.extras.dynamic_lights) =>
             {
                 Some("Requires Greedy Meshing: On.")
             }
@@ -1760,6 +1794,7 @@ impl Item {
             Item::Horizon(H::GreedyWater) => g.greedy_water,
             Item::Horizon(H::AggressiveGreedy) => g.aggressive_greedy,
             Item::Horizon(H::MergeOrientedBlocks) => g.merge_oriented_blocks,
+            Item::Horizon(H::MergeCtmBlocks) => g.merge_ctm_blocks,
             Item::Horizon(H::CacheShulkerBoxes) => g.cache_shulker_boxes,
             Item::Horizon(H::CacheSigns) => g.cache_signs,
             Item::Horizon(H::CacheDecoratedPots) => g.cache_decorated_pots,

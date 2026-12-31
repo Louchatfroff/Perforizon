@@ -1900,6 +1900,18 @@ pub(super) fn make_streaming(
     horizon_client_render::mesher::greedy::set_merge_oriented_blocks(
         greedy_meshing && settings.horizon.merge_oriented_blocks,
     );
+    horizon_client_render::mesher::greedy::set_ctm_merging(
+        greedy_meshing
+            && !horizon_client_render::mesher::greedy::ctm_excludes_merging(
+                settings.horizon.merge_ctm_blocks,
+                settings.horizon.min_mesh_distance,
+            ),
+    );
+    streaming.merge_zone.min_distance = if greedy_meshing {
+        settings.horizon.min_mesh_distance
+    } else {
+        0
+    };
     horizon_client_render::mesher::set_greedy_water(
         settings
             .horizon

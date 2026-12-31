@@ -31,6 +31,7 @@ pub(super) struct StateLayers {
 pub(super) struct Generation {
     pub tables: u64,
     pub merge_oriented_blocks: bool,
+    pub ctm_merging: bool,
     pub better_grass: bool,
 }
 
@@ -110,7 +111,7 @@ impl GreedyFaceLayerCache {
             .iter()
             .map(|&slot| catalog.model_by_slot(slot))
             .collect::<Option<_>>()?;
-        if !sprite_support::supports_model_sprites(mesher, id, &models)
+        if !sprite_support::supports_model_sprites(mesher, id, &models, self.generation.ctm_merging)
             || eligibility::has_orientation_property(state)
                 && !sprite_support::has_standard_cube_geometry(&models)
         {

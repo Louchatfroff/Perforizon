@@ -65,6 +65,7 @@ pub(super) fn mesh_section(
     scratch.better_grass_mode = settings.better_grass_mode;
     scratch.drop_small_plants = settings.distant;
     scratch.one_variant = flat;
+    scratch.unmerged = settings.unmerged;
     // Solid leaves beside another column's cutout ones must keep the faces toward them.
     scratch.seal_leaf_borders = settings.distant && settings.cutout_leaves;
     let mut mesh = mesher.mesh_reusing(&borrow(region), sy, recycled, scratch);
@@ -72,6 +73,7 @@ pub(super) fn mesh_section(
         mesh.apply_block_layers(&settings.block_layers, &context.tables);
     }
     mesh.merge = flat;
+    mesh.unmerged = settings.unmerged;
     mesh.sort_solid();
     *faces = Some((context.tables.clone(), mesher.visibility));
     mesh
@@ -104,6 +106,7 @@ impl Streaming {
                 && !self.ray_looks
                 && packed::packing()
                 && packed::greedy_decodable(),
+            unmerged: false,
         }
     }
 }
@@ -169,6 +172,7 @@ mod tests {
             defer: false,
             distant,
             merge_distant: false,
+            unmerged: false,
         }
     }
 

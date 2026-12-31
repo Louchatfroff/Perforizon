@@ -288,7 +288,7 @@ impl Streaming {
             return Vec::new();
         }
         let context = self.shared.context.read().unwrap().clone();
-        let settings = self.mesh_settings();
+        let mut settings = self.mesh_settings();
         let mut uploads = Vec::with_capacity(player.len() + nearby.len());
         mesh_within_budget(
             &player,
@@ -302,6 +302,7 @@ impl Streaming {
                 // `Done::Meshed` is discarded when it finishes.
                 self.meshing.remove(&(x, sy, z));
                 let recycled = self.shared.meshes.lock().unwrap().take();
+                settings.unmerged = self.merge_zone.near(self.center, &self.alias, (x, z));
                 let mesh = mesh_section(
                     &context,
                     &settings,

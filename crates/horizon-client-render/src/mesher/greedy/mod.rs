@@ -3,6 +3,7 @@
 // Translated from https://github.com/programmer1o1/GreedyMeshingMod
 // commit cd6ef94719056ba0209641182befe743c8b3c6d1:
 // src/client/java/hi/sierra/greedy_meshing/client/GreedyVanillaWorkState.java
+// src/client/java/hi/sierra/greedy_meshing/client/GreedySpriteSupport.java (ctmExcludesMerging)
 // src/client/java/hi/sierra/greedy_meshing/mixin/client/SectionCompilerMixin.java (the capture of eligible blocks)
 mod eligibility;
 mod face_layer_cache;
@@ -28,6 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static AGGRESSIVE_GREEDY: AtomicBool = AtomicBool::new(false);
 static MERGE_ORIENTED_BLOCKS: AtomicBool = AtomicBool::new(false);
+static CTM_MERGING: AtomicBool = AtomicBool::new(false);
 
 
 
@@ -51,6 +53,24 @@ pub fn set_merge_oriented_blocks(on: bool) {
 
 pub fn merge_oriented_blocks() -> bool {
     MERGE_ORIENTED_BLOCKS.load(Ordering::Relaxed)
+}
+
+
+
+pub fn ctm_excludes_merging(merge_ctm_blocks: bool, min_mesh_distance: u32) -> bool {
+    !merge_ctm_blocks && min_mesh_distance == 0
+}
+
+
+
+pub fn set_ctm_merging(on: bool) {
+    CTM_MERGING.store(on, Ordering::Relaxed);
+}
+
+
+
+pub fn ctm_merging() -> bool {
+    CTM_MERGING.load(Ordering::Relaxed)
 }
 
 
@@ -94,6 +114,7 @@ impl GreedyWorkState {
             Generation {
                 tables: mesher.tables.generation,
                 merge_oriented_blocks: merge_oriented_blocks(),
+                ctm_merging: ctm_merging(),
                 better_grass,
             },
             mesher.translucent_layers,

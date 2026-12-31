@@ -14,21 +14,31 @@ const EPSILON: f32 = 1.0e-4;
 
 
 
-pub(super) fn supports_model_sprites(mesher: &Mesher, id: u32, models: &[&BakedModel]) -> bool {
-    !mesher.render.connected.matches_block(id)
+pub(super) fn supports_model_sprites(
+    mesher: &Mesher,
+    id: u32,
+    models: &[&BakedModel],
+    ctm_merging: bool,
+) -> bool {
+    (ctm_merging || !mesher.render.connected.matches_block(id))
         && !mesher.tables.face_pickers.names(id)
         && ModelDirection::ALL
             .into_iter()
-            .all(|face| supports_face_layers(mesher, models, face))
+            .all(|face| supports_face_layers(mesher, models, face, ctm_merging))
 }
 
 
 
-fn supports_face_layers(mesher: &Mesher, models: &[&BakedModel], face: ModelDirection) -> bool {
+fn supports_face_layers(
+    mesher: &Mesher,
+    models: &[&BakedModel],
+    face: ModelDirection,
+    ctm_merging: bool,
+) -> bool {
     let mut found = false;
     for quad in face_quads(models, face) {
         found = true;
-        if !is_greedy_compatible(mesher, quad) || !covers_block_side(quad, face) {
+        if !is_greedy_compatible(mesher, quad, ctm_merging) || !covers_block_side(quad, face) {
             return false;
         }
     }
@@ -62,7 +72,7 @@ pub(super) fn face_quads<'a>(
 
 
 
-fn is_greedy_compatible(mesher: &Mesher, face: &BakedFace) -> bool {
+fn is_greedy_compatible(mesher: &Mesher, face: &BakedFace, ctm_merging: bool) -> bool {
     let q = &face.quad;
     let tile = TileLayer::Layer {
         layer: face.layer as u16,
@@ -71,7 +81,7 @@ fn is_greedy_compatible(mesher: &Mesher, face: &BakedFace) -> bool {
     };
     !mesher.translucent(tile)
         && face.fusion.is_none()
-        && !mesher.render.connected.matches_tile(face.layer)
+        && (ctm_merging || !mesher.render.connected.matches_tile(face.layer))
         && q.light == [0; 2]
         && q.color.is_none()
         && q.ambient_occlusion.is_none()

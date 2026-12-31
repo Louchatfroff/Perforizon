@@ -671,6 +671,7 @@ pub struct SectionMesh {
     /// Merge this mesh's faces in `sort_solid` without the Greedy Meshing option: a distant
     /// section of Simple Distant Chunks.
     pub(crate) merge: bool,
+    pub(crate) unmerged: bool,
     /// VisGraph: bit `a * 6 + b` is set when faces `a` and `b` (Direction
     /// order) are connected through non-opaque blocks.
     pub visibility: u64,
@@ -714,6 +715,7 @@ impl Default for SectionMesh {
             solid_tints: Vec::new(),
             solid_greedy: Vec::new(),
             merge: false,
+            unmerged: false,
             visibility: ALL_VISIBLE,
             block_entities: Vec::new(),
             lights: Vec::new(),
@@ -837,6 +839,7 @@ impl SectionMesh {
         self.solid_tints.clear();
         self.solid_greedy.clear();
         self.merge = false;
+        self.unmerged = false;
         self.block_entities.clear();
         self.lights.clear();
         self.sprite_layers.clear();
@@ -867,7 +870,8 @@ impl SectionMesh {
     /// Then lays them out compactly (`packed`) while the renderer reads that.
     pub fn sort_solid(&mut self) {
         let merged = !self.solid_greedy.is_empty();
-        let distant = self.merge || greedy_meshing() && !packed::packing();
+        let distant =
+            self.merge || greedy_meshing() && !packed::packing() && !self.unmerged;
         crate::gfx::meshelium::encode_section(
             self,
             !merged && distant && packed::greedy_decodable(),
@@ -2782,6 +2786,7 @@ pub struct MeshScratch {
     /// Give every block its state's same model, for a distant section: randomly turned
     /// textures would keep its faces from merging.
     pub one_variant: bool,
+    pub unmerged: bool,
     /// Without cutout leaves, keep the faces toward leaves outside the section: the
     /// neighbour there may draw cutout ones.
     pub seal_leaf_borders: bool,
@@ -3855,6 +3860,7 @@ impl Mesher<'_> {
         let greedy_wanted = greedy_wanted || scratch.force_greedy;
         let mut greedy = (greedy_wanted
             && !one_variant
+            && !scratch.unmerged
             && !self.shader_pack
             && !self.separate_ao)
         .then(|| scratch.greedy.get_or_insert_default());
