@@ -8988,7 +8988,11 @@ impl Renderer {
             crumbling_sprite: frame.crumbling_sprite,
             time: [
                 frame.shader_game_time,
-                f32::from(frame.nether_lighting),
+                if crate::render_tweaks::no_shading() {
+                    2.0
+                } else {
+                    f32::from(frame.nether_lighting)
+                },
                 frame.dynamic_lights.len().min(crate::dynamic_light::MAX) as f32,
                 frame.glint_ticks,
             ],
@@ -10926,11 +10930,8 @@ impl Renderer {
             && !pack_skin
             && !frame.title
         {
-            let lights = [
-                glam::Vec3::new(0.2, 1.0, -0.7).normalize(),
-                glam::Vec3::new(-0.2, if frame.nether_lighting { -1.0 } else { 1.0 }, 0.7)
-                    .normalize(),
-            ];
+            let lights: [glam::Vec3; 2] =
+                crate::block_entity_render::diffuse_lights(frame.nether_lighting).into();
             let primary = views.primary();
             let uniforms = core_models::Uniforms::new(
                 pack.globals,

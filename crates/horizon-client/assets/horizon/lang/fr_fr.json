@@ -713,7 +713,7 @@
   "horizon.pvp.border_shrinking_opacity": "Opacité de la bordure, en réduction",
   "horizon.pvp.border_shrinking_opacity.tooltip": "Attention : à 0 %, la bordure n'est pas dessinée. Seuls les bords rouges de l'écran vous avertissent alors.",
   "horizon.pvp.fire_height": "Hauteur du feu des blocs",
-  "horizon.pvp.fire_height.tooltip": "La hauteur des flammes sur les blocs en feu, 50 % au minimum. Le monde est redessiné quand vous la changez.",
+  "horizon.pvp.fire_height.tooltip": "Les flammes sur les blocs sont coupées à cette hauteur d'un bloc, 50 % au minimum. 100 % est la valeur de vanilla. Le monde est redessiné quand vous la changez.",
   "horizon.pvp.no_shading": "Sans ombrage",
   "horizon.pvp.no_shading.tooltip": "Tous les côtés des blocs, des fluides, des entités et des nuages ont la même luminosité. La lumière et l'ombre des coins restent.",
   "horizon.pvp.header.particles": "Particules",

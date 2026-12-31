@@ -1890,6 +1890,11 @@ pub(super) fn make_streaming(
     streaming.opaque_ice = settings.horizon.opaque_ice;
     streaming.distant_detail.from = settings.horizon.simple_distant_chunks;
     horizon_client_render::mesher::set_distant_merging(settings.horizon.simple_distant_chunks > 0);
+    let ported = &settings.extras.pvp.ported;
+    horizon_client_render::render_tweaks::set_terrain(
+        ported.no_shading != 0,
+        ported.fire_height as u8,
+    );
     let greedy_meshing = settings
         .horizon
         .greedy_meshing_effective(settings.extras.dynamic_lights);

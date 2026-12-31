@@ -314,6 +314,9 @@ impl BlockAndTintGetter for Region<'_, '_, '_> {
         self.light(pos) >> 4 >= 15
     }
     fn shade(&self, face: Direction) -> f32 {
+        if crate::render_tweaks::no_shading() {
+            return 1.0;
+        }
         let face = match face {
             Direction::Down => D::Down,
             Direction::Up => D::Up,

@@ -95,6 +95,7 @@ fn out_weather_rect(in: Out) -> vec4<f32> {
 }
 // Shipped light.glsl; normals are already transformed and RGBA8_SNORM packed.
 fn entity_light(normal: vec3<f32>, nether: bool) -> f32 {
+    if globals.time.y > 1.5 { return 1.0; }
     let l0 = normalize(vec3(0.2, 1.0, -0.7));
     let l1 = normalize(vec3(-0.2, select(1.0, -1.0, nether), 0.7));
     return min(1.0, (max(0.0, dot(l0, normal)) + max(0.0, dot(l1, normal))) * 0.6 + 0.4);

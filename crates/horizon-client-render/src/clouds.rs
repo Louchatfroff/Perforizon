@@ -276,7 +276,12 @@ impl Input<'_> {
             sub_x,
             sub_z,
         };
-        let colors = [1.0, 0.7, 0.8, 0.9].map(|shade| {
+        let shades = if crate::render_tweaks::no_shading() {
+            [1.0; 4]
+        } else {
+            [1.0, 0.7, 0.8, 0.9]
+        };
+        let colors = shades.map(|shade| {
             let [r, g, b, a] = self.color;
             [r * shade, g * shade, b * shade, a]
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8 as f32 / 255.0)

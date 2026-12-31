@@ -262,14 +262,19 @@ Only the drawing changes.
 | Bobbers | `hideBobber`, `bobberColour` | Not drawn, or tinted. |
 | Hide a bobber hooked on you | `hideHookedBobber` | In first person only. It clears your view: check a server's rules. |
 | World border | `border{Still,Growing,Shrinking}Colour`, `border{Still,Growing,Shrinking}Opacity` (0-100%) | Its colour and opacity in each state. At 0% it is not drawn, and only the red edges of the screen warn you. |
+| Block fire height | `fireHeight` (50-100%) | Flames on blocks are cut at this height of a block. It never goes below half a block. |
+| No shading | `noShading` | All sides of blocks, fluids, entities and clouds have the same brightness. Menus keep their light. |
 
-Left out on purpose: hidden grass and plants (they would show a player who hides there), and block fire below its height.
+`fireHeight` and `noShading` change the terrain's meshes: `apply_settings` gives them to `render_tweaks::set_terrain`, and
+a change builds all sections and far tiles again.
+
+Left out on purpose: hidden grass and plants (they would show a player who hides there), and block fire below 50%.
 
 ## Particles (each default off)
 
 Set in `pvp/ported.rs`. `Ported::particles` gives the engine its table (`particles/tuning.rs`), or none while every
 particle option is vanilla's: the engine then does no more work than one check. Your hits' extra particles are in
-`game/entities/hit_effects.rs`. Both files are translated from Overflow Particles. Only the drawing changes, no packet is
+`game/entities/hit_effects.rs`. The options of one type are in `pvp/particle_types.rs`. These files are translated from Overflow Particles. Only the drawing changes, no packet is
 sent, and native mods' and resource packs' own particles keep their look.
 
 | Option | Key | What it does |
@@ -278,11 +283,26 @@ sent, and native mods' and resource packs' own particles keep their look.
 | Bright particles | `particleBright` | Particles ignore the light, except block particles. |
 | Hide my potion particles | `hideOwnPotions` | Your own effects' particles, in first person only. |
 | Hide running or landing particles | `hideRunningParticles`, `hideLandingParticles` | The block particles under a runner or a hard landing. |
+| Hide running particles of | `runningParticlesOf` (`runners_all`, `runners_visible`) | With `runners_visible`, invisible runners keep their particles. |
 | Always show critical or enchanted hit particles | `alwaysCritical`, `alwaysEnchanted`, `hitEffectsOn` (`every_hit`, `hurt_before`, `real_damage`) | Adds the particles your hit did not have. They then tell you nothing about the hit. |
 | Hits, potions, explosions, smoke, blocks, others | `{hits,potions,explosions,smoke,blocks,other}Particle{Amount,Size,Colour,Fade}` | The share drawn (0-100%), the size (50-500%), a tint, and where in their life they start to fade. `particleReplaceColour` replaces the colour instead of tinting it. |
 
 Left out on purpose: particles that go through blocks, and block particles bigger or in greater number than vanilla's (they
-could show where a player is), and blend modes.
+could show where a player is).
+
+### One particle type
+
+`particleType` is the type picked in the screen. Each type that you change has one line in the file:
+`particleStyle:<type>,<hide>,<amount>,<size>,<colour>,<colour mode>,<opacity>,<blend mode>,<fade>`. These options add to
+those of the type's group: amounts and sizes multiply, and the colour and the fade of the type come first.
+
+| Option | Values | What it does |
+|---|---|---|
+| Hide this type | `true`, `false` | Particles of this type are not added. |
+| Amount, Size | 0-1000%, 50-500% | Block particles stop at 100%. |
+| Colour, Colour mode | a colour or `off`; `colour_group`, `colour_tint`, `colour_replace` | Tints or replaces the colour. |
+| Opacity, Fade from | 10-100%, 0-100% | How opaque the type is, and where in its life it starts to fade. |
+| Blend mode | `blend_{normal,additive,multiply,screen,invert,subtract,darken,lighten}` | How the type mixes with the picture behind it. Block particles stay normal. |
 
 ## Animations (each default off)
 

@@ -1432,7 +1432,7 @@ opts! {
     BorderShrinkingOpacity, "border_shrinking_opacity", "Border opacity, shrinking",
         "Warning: at 0% the border is not drawn. Only the red edges of the screen then warn you.";
     FireHeight, "fire_height", "Block fire height",
-        "The height of the flames on burning blocks, 50% at least. The world is drawn again when you change it.";
+        "Flames on blocks are cut at this height of a block, 50% at least. 100% is vanilla's. The world is drawn again when you change it.";
     NoShading, "no_shading", "No shading",
         "All sides of blocks, fluids, entities and clouds have the same brightness. Light and shadow in corners stay.";
     ParticleShield, "particle_shield", "Particle shield",

@@ -8,7 +8,7 @@
 // mixin/client/Mixin_CustomParticleSpawner.java, mixin/client/Mixin_ParticleFading.java,
 // mixin/client/Mixin_ParticleScaling.java, mixin/client/Mixin_StaticParticleColor.java,
 // mixin/client/Mixin_ApplyCustomParticleColors.java, mixin/client/Mixin_BlendParticles.java,
-// mixin/client/Mixin_BlendedParticleOrder.java,
+// mixin/client/Mixin_BlendedParticleOrder.java, mixin/client/Mixin_CleanEmitterView.java,
 // mixin/client/particles/Mixin_ApplyMultiplierToArrows.java,
 // mixin/client/particles/Mixin_ApplyMultiplierToEmitters.java
 

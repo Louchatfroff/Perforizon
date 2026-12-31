@@ -18,6 +18,7 @@ use crate::{
     hud::Rect,
     mesher::{CULL_BACK, Vertex, cull_back},
     models::load_visibility,
+    render_tweaks::{FLAT_LIGHTS, no_shading},
     signs::{self, SignData, SignText},
     text::{Style, Text},
     world::World,
@@ -117,13 +118,17 @@ const DIFFUSE_LIGHTS_NETHER: (Vec3, Vec3) = (
 
 #[inline]
 fn is_baked_lights(lights: (Vec3, Vec3)) -> bool {
-    !(lights == DIFFUSE_LIGHTS_OVERWORLD || lights == DIFFUSE_LIGHTS_NETHER)
+    !(lights == DIFFUSE_LIGHTS_OVERWORLD
+        || lights == DIFFUSE_LIGHTS_NETHER
+        || lights == FLAT_LIGHTS)
 }
 
 /// `Lighting` level light directions (overworld/end and nether).
 #[inline]
 pub fn diffuse_lights(nether: bool) -> (Vec3, Vec3) {
-    if nether {
+    if no_shading() {
+        FLAT_LIGHTS
+    } else if nether {
         DIFFUSE_LIGHTS_NETHER
     } else {
         DIFFUSE_LIGHTS_OVERWORLD
@@ -131,6 +136,9 @@ pub fn diffuse_lights(nether: bool) -> (Vec3, Vec3) {
 }
 /// `minecraft_mix_light`: 0.6 power, 0.4 ambient.
 pub fn diffuse(normal: Vec3, lights: (Vec3, Vec3)) -> f32 {
+    if lights == FLAT_LIGHTS {
+        return 1.0;
+    }
     ((lights.0.dot(normal).max(0.0) + lights.1.dot(normal).max(0.0)) * 0.6 + 0.4).min(1.0)
 }
 /// Packed vertex light from the level's packed `sky << 4 | block` byte.

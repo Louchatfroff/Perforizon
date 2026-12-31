@@ -1286,7 +1286,7 @@ struct NativeModelOut {
 @fragment fn fs_native_model(in: NativeModelOut) -> @location(0) vec4<f32> {
     var color = sprite_grad(in.uv, in.sprite, dpdx(in.uv), dpdy(in.uv)) * in.color;
     if NATIVE_MODEL_ALPHA_CUTOFF > 0.0 && color.a < NATIVE_MODEL_ALPHA_CUTOFF { discard; }
-    if any(in.normal != vec3(0.0)) {
+    if any(in.normal != vec3(0.0)) && globals.time.y < 1.5 {
         let light0 = normalize(vec3(0.2, 1.0, -0.7));
         let light1 = normalize(vec3(-0.2, select(1.0, -1.0, globals.time.y > 0.5), 0.7));
         let shade = min(1.0, (max(0.0, dot(light0, in.normal))
