@@ -56,6 +56,11 @@ the earlier compute-sliced backend, which was 2 to 4 times slower than the class
 220 fps vs 998). No game benchmark of the new backend exists yet, so it stays off by default. `HORIZON_MESH_SHADER=1`
 forces it. `HORIZON_MESH_SHADER=auto` measures it against the classic path and keeps it only if it is 5 % faster.
 
+While it is on, each section is stored two times: in the classic arena, so that a frame that mesh shaders cannot draw
+changes to the classic path at once, and in the Meshelium arena. Without greedy merging the second copy adds 64 bytes for
+each 96-byte quad (67 %), and its first block takes 256 MiB. Meshelium avoids its host's copy (`VanillaUploadSeam`);
+this part is not translated.
+
 ## Auto-tune
 
 `crates/horizon-client/src/benchmark.rs`. Measures fps and 1% lows while the camera moves through the world, tries
