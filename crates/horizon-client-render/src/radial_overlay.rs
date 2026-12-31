@@ -218,7 +218,7 @@ pub const MISSING_MARK: &str = "?";
 /// system in the official game): the dark page, the lit sector and its bright edge, the muted
 /// text over a backdrop.
 fn dark() -> u32 {
-    crate::menu_style::get().overlay.page
+    crate::graphics_style::overlay().page
 }
 /// The vignette at the centre, and its alpha at 60% out (0.7, 0.525).
 const VIGNETTE: [u8; 2] = [179, 134];
@@ -233,15 +233,15 @@ fn hub_fill() -> u32 {
 }
 const HUB_RIM: u32 = colour(0xFFFFFF, 56);
 fn sector() -> u32 {
-    colour(crate::menu_style::get().overlay.lit, 140)
+    colour(crate::graphics_style::overlay().lit, 140)
 }
 fn sector_hi() -> u32 {
-    colour(crate::menu_style::get().overlay.lit_edge, 255)
+    colour(crate::graphics_style::overlay().lit_edge, 255)
 }
 const TILE_BACK: u32 = colour(0x000000, 184);
 const INK: u32 = colour(0xF2F3F7, 255);
 fn muted() -> u32 {
-    colour(crate::menu_style::get().overlay.backdrop_muted, 255)
+    colour(crate::graphics_style::overlay().backdrop_muted, 255)
 }
 /// The chips' backing when the player's Text Background Opacity is at its default (0 to 1).
 pub const CHIP_BACKING: f32 = 0.8;

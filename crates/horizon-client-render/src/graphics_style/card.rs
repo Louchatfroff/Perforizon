@@ -1,3 +1,4 @@
+use super::theme::{self, Fill, Sheet, WIDGET_CORNER, pack_keeps};
 use super::{WHITE, accent, b, face, face_hover, fill, hex, muted, ring};
 use crate::hud::{HudAtlas, HudBatch};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +30,10 @@ pub(crate) fn with_cards<R>(f: impl FnOnce() -> R) -> R {
     let out = f();
     PINNED.set(before);
     out
+}
+
+pub(super) fn faded_alpha(alpha: u8, by: u8) -> u8 {
+    (u32::from(alpha) * u32::from(by) / 255) as u8
 }
 
 fn faded(colour: u32, tint: u32) -> u32 {
@@ -72,7 +77,19 @@ pub fn row_red() -> u32 {
 }
 
 pub fn main_action(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4], lit: bool) {
-    if !cards() {
+    if !cards() || pack_keeps(atlas, "gui/sprites/widget/button") {
+        return;
+    }
+    let glass = Sheet {
+        fill: Fill::Solid(if lit { b().face_hover } else { b().face }),
+        light: 0,
+        rim: 0xffffff,
+        lit,
+        corner: WIDGET_CORNER,
+        shadow: false,
+        fade: 255,
+    };
+    if theme::sheet(batch, rect, glass) {
         return;
     }
     fill(batch, atlas, rect, if lit { face_hover() } else { face() });
@@ -88,7 +105,7 @@ pub(crate) fn sprite(
     rect: [f32; 4],
     tint: u32,
 ) -> bool {
-    if !cards() {
+    if !cards() || pack_keeps(atlas, name) {
         return false;
     }
     let Some(widget) = name.strip_prefix("gui/sprites/widget/") else {
@@ -108,6 +125,29 @@ pub(crate) fn sprite(
         "scroller" => (b().page, 90, 0),
         _ => return false,
     };
+    if !widget.starts_with("scroller") && !widget.starts_with("slider_handle") {
+        let lit = widget.ends_with("_highlighted") || widget == "tab_selected";
+        let glass = Sheet {
+            fill: if widget.starts_with("text_field") {
+                Fill::Dense
+            } else {
+                Fill::Thin
+            },
+            light,
+            rim: match widget {
+                "button_disabled" => b().page,
+                _ if lit => b().accent,
+                _ => b().ink,
+            },
+            lit,
+            corner: WIDGET_CORNER,
+            shadow: false,
+            fade: (tint >> 24) as u8,
+        };
+        if theme::sheet(batch, rect, glass) {
+            return true;
+        }
+    }
     fill(batch, atlas, rect, faded(hex(page, ALPHA), tint));
     if light > 0 {
         fill(batch, atlas, rect, faded(hex(b().ink, light), tint));

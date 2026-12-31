@@ -135,6 +135,10 @@ impl Game<'_> {
     pub(super) fn hud_layers_into(&mut self, size: [u32; 2], batch: &mut HudBatch) {
         self.input_hud_begin();
         horizon_client::graphics_style::set_cards(self.settings.extras.cards());
+        horizon_client::graphics_style::set_theme(
+            self.settings.extras.theme(),
+            self.title.is_some() || self.screen != Screen::Playing || self.dialog_open(),
+        );
         if self.title.is_some() {
             self.flush_skin_atlas();
         }

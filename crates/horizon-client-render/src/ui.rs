@@ -1099,7 +1099,10 @@ pub fn list_background(
         "gui/menu_list_background"
     };
     let (w, h) = (batch.width, bottom - top);
-    if crate::graphics_style::cards() {
+    if crate::graphics_style::cards() && !crate::graphics_style::pack_keeps(atlas, sprite) {
+        if crate::graphics_style::list(batch, [0.0, top, w, h]) {
+            return;
+        }
         return batch.fill(atlas, 0.0, top, w, h, crate::graphics_style::glass());
     }
     // AbstractSelectionList.extractListBackground: u the list's right edge, v its bottom plus the
