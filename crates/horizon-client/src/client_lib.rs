@@ -237,6 +237,7 @@ pub use horizon_client_core::snbt;
 pub use horizon_client_core::text;
 pub use horizon_client_input::actions;
 pub use horizon_client_input::clipboard;
+pub use horizon_client_input::event_thread;
 pub use horizon_client_input::flickstick;
 pub use horizon_client_input::gamepad;
 pub use horizon_client_input::gameplay_guide;

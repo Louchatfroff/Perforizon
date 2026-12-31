@@ -870,7 +870,7 @@ async fn open_backend(
                 !tried.contains(&info) && (allow_cpu || !is_software(info.device_type))
             }) {
                 surface = Some(
-                    create_surface(instance, target.for_attempt()?.clone())
+                    create_surface(&instance, target.for_attempt()?.clone())
                         .map_err(|e| NoDevice::Failed(format!("{name} surface: {e}")))?,
                 );
             }

@@ -2009,6 +2009,7 @@ fn size_colour_fade_and_light_follow_the_family() {
             scale: 2.0,
             colour: Some([1.0, 0.0, 0.0]),
             fade_start: 0.5,
+            ..tuning::Tune::NEUTRAL
         };
     });
     let after = drawn(&engine);
