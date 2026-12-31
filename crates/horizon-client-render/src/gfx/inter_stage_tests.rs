@@ -222,6 +222,31 @@ fn composed() -> Vec<(&'static str, Vec<&'static str>, String)> {
             super::native_entity::tests::shader(super::native_entity::tests::VANILLA),
         ),
         (
+            "mesh shader terrain",
+            vec!["terrain.wgsl", "meshelium_terrain.wgsl"],
+            super::meshelium::shaders::terrain_shader(
+                false,
+                1,
+                22,
+                super::meshelium::shaders::WorkgroupQuads::for_limits(&wgpu::Limits::default()),
+            ),
+        ),
+        (
+            "mesh shader occlusion",
+            vec!["meshelium_occlusion.wgsl"],
+            super::meshelium::shaders::occlusion_shader(false),
+        ),
+        (
+            "shadow culling",
+            vec!["terrain.wgsl", "shadow_cull.wgsl"],
+            super::terrain_shader() + include_str!("flat/shadow_cull.wgsl"),
+        ),
+        (
+            "blended particles",
+            vec!["entity.wgsl", "particle_blend.wgsl"],
+            super::entity_shader() + include_str!("particle_blend.wgsl"),
+        ),
+        (
             "improved transparency world border",
             vec!["border.wgsl", "oit.wgsl", "oit_border.wgsl"],
             super::border_shader()
