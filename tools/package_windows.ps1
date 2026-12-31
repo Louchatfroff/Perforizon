@@ -9,7 +9,11 @@ Set-Location $Root
 $Asset = "Perforizon-windows-x64.zip"
 
 if (-not $SkipBuild) {
-    if ($StaticCrt) { $env:RUSTFLAGS = "-C target-feature=+crt-static" }
+    $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
+    $Flags = @("--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$CargoHome=cargo", "--remap-path-prefix=$Root=perforizon")
+    if ($StaticCrt) { $Flags += "-Ctarget-feature=+crt-static" }
+    $env:PERFORIZON_SOURCE_DIR = "perforizon/crates/horizon-client-render"
+    $env:CARGO_ENCODED_RUSTFLAGS = $Flags -join [char]0x1f
     cargo build --profile $Profile --locked -p horizon-perforizon --bin horizon-perforizon -p horizon-ctl --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server -p horizon-media --bin perforizon-captions
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
     Copy-Item -Force "target\$Profile\horizon-perforizon.exe" "target\$Profile\horizon-client.exe"
@@ -40,6 +44,12 @@ $Captions = Join-Path $Stage "captions"
 New-Item -ItemType Directory -Force $Captions | Out-Null
 Copy-Item -Force (Join-Path $Out "perforizon-captions.exe"), (Join-Path $Root "crates\horizon-media\captions-host.ps1"), (Join-Path $Root "docs\youtube-captions.md") $Captions
 Copy-Item -Force -Recurse (Join-Path $Root "crates\horizon-media\extension") $Captions
+
+$Leaks = Get-ChildItem $Stage -File -Recurse | Where-Object {
+    $Text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($_.FullName)).Replace('\', '/')
+    $Text.IndexOf($env:USERPROFILE.Replace('\', '/'), [StringComparison]::OrdinalIgnoreCase) -ge 0
+}
+if ($Leaks) { throw "These files hold this computer's user folder: $($Leaks.Name -join ', ')" }
 
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Lines = Get-ChildItem $Stage -File -Recurse | Sort-Object FullName | ForEach-Object {

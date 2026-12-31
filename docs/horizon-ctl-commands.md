@@ -153,6 +153,12 @@ Reading `container` as a guest returns the items the client currently knows.
 | `sleep SECONDS` | CLI only | Wait (in scripts) | none |
 | `mcp [--paced]` | CLI only | Serve the Model Context Protocol on stdin/stdout, one tool per command | none |
 | `bench SECONDS [raw]` | `bench` | Reset frame stats, wait, reply with the summary | `seconds` (number, required): how long to measure<br>`raw` (boolean): every frame time too (frame_ms, cpu_ms, gpu_ms; alloc_count and alloc_bytes in an alloc-count build) |
+| `graphics KEY VALUE` | CLI only | Set a graphics option now (a key of horizon-graphics.txt) | `key` (string, required): the option's key<br>`value` (string, required): its value |
+| `graphics-dump` | CLI only | Every graphics option and its value | none |
+| `graphics-save` | CLI only | Save the options to disk | none |
+| `pvp KEY [VALUE]` | CLI only | Read or set a PvP option now (a key of horizon-extras.txt) | `key` (string, required): the option's key<br>`value` (string): its new value |
+| `perf-mode on\|off` | CLI only | Measure without a frame cap, VSync, Battery Mode, Dynamic Resolution or an idle limit; off puts them back | `state` (on, off, required): on or off |
+| `autotune --precise [FPS [PASSES]] \| autotune --cancel` | CLI only | Measure the graphics options in the benchmark world and keep the fastest | `--precise` (boolean): start the run<br>`fps` (number): the frame rate to reach with a lower resolution scale<br>`passes` (integer): flights per scene and option, 2 to 20 (default 3)<br>`--cancel` (boolean): stop the run |
 | `stats [reset] [raw]` | `stats` | Frame-time summary since the last reset | `reset` (boolean): start counting again<br>`raw` (boolean): every frame time too (frame_ms, cpu_ms, gpu_ms; alloc_count and alloc_bytes in an alloc-count build) |
 | `gpu-passes [on\|off\|detail]` | CLI only | Time Horizon's own render passes and the shader pack's on the GPU, shown in F3 and in stats and bench; detail adds dispatch times and, on Vulkan, fragment and vertex counts per world pass | `mode` (on, off, detail): on, off or detail; without it, only reports |
 | `trace [FILE [SECONDS] \| stop]` | CLI only | Write every thread's timed spans to FILE as a .hzperf capture holding a timeline, for SECONDS or until stop | none |

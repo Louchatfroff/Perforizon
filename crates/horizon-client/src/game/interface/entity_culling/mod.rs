@@ -43,7 +43,10 @@ impl Game<'_> {
     /// `settings.horizon.entity_culling` for this frame (`culling_with_views`).
     pub(super) fn entity_culling_mode(&self) -> EntityCullingMode {
         let views = self.view_frustum.is_some_and(|f| f.has_views());
-        culling_with_views(self.settings.horizon.entity_culling, views)
+        culling_with_views(
+            self.settings.horizon.entity_culling,
+            views || self.occlusion.resting(),
+        )
     }
 
     pub(super) fn prepare_entity_culling(&mut self, camera: glam::DVec3) {
@@ -364,13 +367,16 @@ impl Game<'_> {
 
 impl Game<'_> {
     pub(super) fn prepare_occlusion_culling(&mut self, camera: glam::DVec3) {
-        let mode = self.entity_culling_mode();
-        let requested = mode != EntityCullingMode::Off;
-        let eligible = requested
-            // Packs can replace opaque models, so their terrain is not a safe occluder.
+        // Packs can replace opaque models, so their terrain is not a safe occluder.
+        let eligible = self.settings.horizon.entity_culling != EntityCullingMode::Off
             && self.model_packs_are_vanilla()
             && self.player.is_some()
             && !self.spectator();
+        let paced = eligible
+            && self.settings.horizon.entity_culling == EntityCullingMode::Asynchronous;
+        self.occlusion.pace(paced, std::time::Instant::now());
+        let mode = self.entity_culling_mode();
+        let eligible = eligible && mode != EntityCullingMode::Off;
         let cave_culling = self.settings.horizon.cave_culling;
         self.occlusion
             .prepare(section_scene!(self), mode, camera, eligible, cave_culling);

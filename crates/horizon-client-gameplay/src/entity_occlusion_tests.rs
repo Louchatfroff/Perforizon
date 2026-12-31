@@ -146,3 +146,31 @@ fn block_entities_ask_for_the_sections_their_margin_touches() {
     ));
     assert_eq!(asked.len(), 8, "{asked:?}");
 }
+
+#[test]
+fn asynchronous_culling_rests_only_in_dense_scenes_that_hide_little() {
+    let run = |tests: u32, hidden: u32| {
+        let start = Instant::now();
+        let mut pace = CullingPace::default();
+        for ms in (0..=600).step_by(10) {
+            pace.frame(true, start + Duration::from_millis(ms));
+            if pace.resting {
+                return Some((pace, start + Duration::from_millis(ms)));
+            }
+            for test in 0..tests {
+                pace.tally(test < hidden);
+            }
+        }
+        None
+    };
+    assert!(run(1000, 900).is_none());
+    assert!(run(20, 0).is_none());
+    let (mut pace, rested) = run(1000, 100).unwrap();
+    pace.frame(true, rested + REST - Duration::from_millis(1));
+    assert!(pace.resting);
+    pace.frame(true, rested + REST);
+    assert!(!pace.resting);
+    let (mut pace, rested) = run(1000, 0).unwrap();
+    pace.frame(false, rested);
+    assert!(!pace.resting);
+}

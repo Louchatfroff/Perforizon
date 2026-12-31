@@ -86,6 +86,8 @@ API offers; the other commands the game's socket answers are test hooks and expe
 
 ## Changelog
 
+- 0.1.5 adds `graphics`, `graphics-dump`, `graphics-save`, `pvp`, `perf-mode`, `autotune`, `close-world` and `notice`,
+  and `world` (the open single-player world's folder) in `status`.
 - 0.1.4 adds optional `--roll` and `--fov` values to `camera pose` and `camera path add`, `camera path play`
   and `camera path clear` for view-only spline camera paths.
 - 0.1.3 adds the `audio` command group (`audio status`, `audio record start|stop|status`), capturing the

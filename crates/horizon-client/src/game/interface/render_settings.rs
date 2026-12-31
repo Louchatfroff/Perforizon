@@ -134,7 +134,7 @@ impl Game<'_> {
     /// The renderer made again on the same device from the resources loaded, keeping the
     /// pipelines that come out the same and the world the old one holds (`Renderer::take_world`):
     /// only what draws in the frame is made again, and no section is meshed again.
-    fn rebuild_renderer(&mut self) -> Result<()> {
+    pub(super) fn rebuild_renderer(&mut self) -> Result<()> {
         let Some(window) = self.window.clone() else {
             return Ok(());
         };

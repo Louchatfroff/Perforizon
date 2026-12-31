@@ -186,7 +186,9 @@ impl super::Game<'_> {
             "tutorialStep",
             horizon_client::options_file::V::Int(self.tutorial.step as i32),
         );
-        self.settings.save(&Self::options_path());
+        if !self.precise_tune {
+            self.settings.save(&Self::options_path());
+        }
     }
 }
 

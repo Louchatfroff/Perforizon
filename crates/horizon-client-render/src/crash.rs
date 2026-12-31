@@ -850,7 +850,11 @@ pub fn stack_lines(backtrace: &str, from_panic: bool) -> String {
     // The workspace as it was on the machine that built this binary (it need not exist here).
     // A report names workspace files the same way on every host, whatever
     // separator the build machine used.
-    let manifest = env!("CARGO_MANIFEST_DIR").replace('\\', "/");
+    let manifest = match option_env!("PERFORIZON_SOURCE_DIR") {
+        Some(dir) => dir,
+        None => env!("CARGO_MANIFEST_DIR"),
+    }
+    .replace('\\', "/");
     let root = manifest
         .strip_suffix("crates/horizon-client-render")
         .unwrap_or(&manifest);

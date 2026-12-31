@@ -2230,6 +2230,8 @@ struct Game<'a> {
         std::time::Instant,
     )>,
     pending_bench: Option<control::PendingBench>,
+    perf_mode: Option<control::PerfMode>,
+    precise_tune: bool,
     /// Recent frame times for the performance overlay.
     frame_graph: horizon_client::perf_overlay::FrameGraph,
     /// Horizon's extras (minimap, auto-reconnect; mods' counters): `game/interface/extras.rs`.
@@ -12879,6 +12881,8 @@ impl<'a> Game<'a> {
             pending_render_capture: None,
             pending_sign_edit: None,
             pending_bench: None,
+            perf_mode: None,
+            precise_tune: false,
             flight: None,
             control_camera: None,
             control_camera_path: Default::default(),

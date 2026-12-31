@@ -8,6 +8,10 @@ use horizon_client::{
     voxel_occlusion::Culler as OcclusionCuller,
 };
 use horizon_core::geometry::{Aabb, Vec3};
+use std::{
+    cell::Cell,
+    time::{Duration, Instant},
+};
 
 const MAX_ENTITY_SECTION_COVERAGE: i64 = 50;
 
@@ -118,6 +122,62 @@ pub trait OcclusionHost {
     fn terrain_sections_occlude(&self, bounds: Aabb) -> bool;
 }
 
+const PROBE_WARMUP: Duration = Duration::from_millis(200);
+const PROBE: Duration = Duration::from_millis(400);
+const REST: Duration = Duration::from_secs(3);
+const DENSE_TESTS: u32 = 64;
+
+#[derive(Default)]
+struct CullingPace {
+    since: Option<Instant>,
+    resting: bool,
+    frames: u32,
+    tested: Cell<u32>,
+    hidden: Cell<u32>,
+}
+
+impl CullingPace {
+    fn tally(&self, hidden: bool) {
+        self.tested.set(self.tested.get().saturating_add(1));
+        self.hidden
+            .set(self.hidden.get().saturating_add(u32::from(hidden)));
+    }
+
+    fn frame(&mut self, active: bool, now: Instant) {
+        if !active {
+            *self = Self::default();
+            return;
+        }
+        let elapsed = now.saturating_duration_since(*self.since.get_or_insert(now));
+        if self.resting {
+            if elapsed >= REST {
+                *self = Self {
+                    since: Some(now),
+                    ..Self::default()
+                };
+            }
+            return;
+        }
+        if elapsed < PROBE_WARMUP {
+            self.frames = 0;
+            self.tested.set(0);
+            self.hidden.set(0);
+            return;
+        }
+        self.frames += 1;
+        if elapsed < PROBE {
+            return;
+        }
+        let (tested, hidden) = (self.tested.get(), self.hidden.get());
+        let dense = tested / self.frames >= DENSE_TESTS;
+        *self = Self {
+            since: Some(now),
+            resting: dense && hidden < tested / 2,
+            ..Self::default()
+        };
+    }
+}
+
 /// The entity culler's state for this frame and what it keeps between frames.
 #[derive(Default)]
 pub struct EntityOcclusion {
@@ -128,6 +188,7 @@ pub struct EntityOcclusion {
     sync: Option<OcclusionCuller>,
     asynchronous: Option<Box<AsyncOcclusionCuller>>,
     async_failed: bool,
+    pace: CullingPace,
     /// `Renderer::pack_shadow_casters` for this frame's entities: (keep what the culler hides,
     /// build the player's model in first person); (false, false) without a shader pack.
     pub shadow_casters: (bool, bool),
@@ -144,6 +205,14 @@ fn sync_occluder<'a>(scene: SectionScene<'a>) -> SyncOccluder<'a> {
 }
 
 impl EntityOcclusion {
+    pub fn pace(&mut self, active: bool, now: Instant) {
+        self.pace.frame(active, now);
+    }
+
+    pub fn resting(&self) -> bool {
+        self.pace.resting
+    }
+
     pub fn asynchronous(&self) -> Option<&AsyncOcclusionCuller> {
         self.asynchronous.as_deref()
     }
@@ -251,6 +320,7 @@ impl EntityOcclusion {
         if host.terrain_sections_occlude(bounds) {
             if let Some(culler) = &self.asynchronous {
                 culler.record_entity_culled();
+                self.pace.tally(true);
             }
             return EntityCullDecision::Hidden;
         }
@@ -275,7 +345,7 @@ impl EntityOcclusion {
                     return EntityCullDecision::CheckVertices;
                 };
                 culler.sample_entity_aabb(render_id, &query);
-                match culler.query_result(&query, QuerySource::EntityAabb) {
+                let decision = match culler.query_result(&query, QuerySource::EntityAabb) {
                     Some((false, _)) => EntityCullDecision::CheckVertices,
                     Some((true, Some(proof)))
                         if culler.proof_is_current(
@@ -293,7 +363,9 @@ impl EntityOcclusion {
                         culler.queue(query);
                         EntityCullDecision::Pending
                     }
-                }
+                };
+                self.pace.tally(decision.hides_entity());
+                decision
             }
         }
     }
@@ -402,6 +474,10 @@ impl EntityOcclusion {
     ) {
         self.section_camera = None;
         self.section_visibility_valid = false;
+        if self.resting() {
+            self.sync = None;
+            return;
+        }
         if !eligible {
             self.sync = None;
             self.asynchronous = None;
