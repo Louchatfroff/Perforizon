@@ -116,7 +116,7 @@ struct VisCutoutOut {
     }
     let position = corner_position(s.c, origin.xyz);
     let raw_uv = vec2(s.c.r.x & 0xffffu, s.c.r.x >> 16u);
-    let uv = select(raw_uv, raw_uv << vec2(10u), s.c.greedy_uv);
+    let uv = select(raw_uv, raw_uv << vec2(8u), s.c.greedy_uv);
     let light = vec2((s.c.r.y >> 16u) & 0xffu, s.c.r.y >> 24u);
     let pos = position + origin.xyz;
     out.clip = fade_depth(globals.view_proj * vec4(world_warp_point(pos), 1.0), origin.w);
@@ -298,7 +298,7 @@ fn vis_emissive_layer(sprite_layer: u32) -> u32 {
 // layer lookup, and pass-1-only outputs.
 fn vis_corner(pos: vec3<f32>, rest: vec3<u32>, uv_step: f32, greedy_uv: bool) -> VisCorner {
     let raw_uv = vec2(rest.x & 0xffffu, rest.x >> 16u);
-    let uv = vec2<f32>(select(raw_uv, raw_uv << vec2(10u), greedy_uv)) * uv_step;
+    let uv = vec2<f32>(select(raw_uv, raw_uv << vec2(8u), greedy_uv)) * uv_step;
     let light = vec2((rest.y >> 16u) & 0xffu, rest.y >> 24u);
     let raw_color = unpack4x8unorm(rest.z);
     let block = max(f32(light.y), dynamic_block_light(pos));
@@ -359,7 +359,12 @@ fn vis_corner(pos: vec3<f32>, rest: vec3<u32>, uv_step: f32, greedy_uv: bool) ->
         var c1: ArenaCorner;
         var c2: ArenaCorner;
         var c3: ArenaCorner;
-        if (hi.z & 0x80000000u) != 0u {
+        if (hi.z & 0x90000000u) == 0x90000000u {
+            c0 = merged_corner(lo, hi, 0u);
+            c1 = merged_corner(lo, hi, 1u);
+            c2 = merged_corner(lo, hi, 2u);
+            c3 = merged_corner(lo, hi, 3u);
+        } else if (hi.z & 0x80000000u) != 0u {
             // Its second slot, as the record's words are read above.
             let at = index + (hi.z & 0xffffu);
             let e = vis_quad(slot, (6u * at) >> 2u).q;

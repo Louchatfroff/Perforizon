@@ -451,6 +451,14 @@ impl ConnectedTextures {
         self.rules.is_empty()
     }
 
+    pub(crate) fn matches_block(&self, state: u32) -> bool {
+        !self.list(&self.by_state, state as usize).is_empty()
+    }
+
+    pub(crate) fn matches_tile(&self, layer: u32) -> bool {
+        !self.list(&self.by_layer, layer as usize).is_empty()
+    }
+
     /// Whether a pane's top or bottom strip, centred at `centre` (block-local x, z), is hidden by
     /// the pane `other` stacked on it (Continuity's "Glass Pane Culling Fix"): only for a pane
     /// with connected-texture rules, under or over the same block, where `other` has the same

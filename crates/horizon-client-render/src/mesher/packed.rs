@@ -65,6 +65,7 @@ pub const GREEDY: u32 = 1 << 29;
 pub const BOX: u32 = 1 << 30;
 /// With `FULL | BOX`, word 5's bit of a box quad whose corners have their own grey levels.
 pub const GRAYS: u32 = 1 << 29;
+pub const MERGED: u32 = 1 << 28;
 const GRID: u32 = 16;
 /// The step of a corner's own alpha (words 3 and 4's codes): 255 / 5.
 pub const ALPHA_STEP: u32 = 51;
@@ -201,7 +202,7 @@ fn uv_word(quad: &[TerrainVertex; 4]) -> Option<(u32, [[u32; 2]; 4])> {
 }
 
 /// A quad's light in 12 bits, when it is on the steps of four smooth light averages to.
-fn light12(light: u16) -> Option<u32> {
+pub(super) fn light12(light: u16) -> Option<u32> {
     let raw = u32::from(light);
     (raw & 0x0303 == 0).then_some(((raw & 0xFF) >> 2) | ((raw >> 10) << 6))
 }
@@ -676,7 +677,12 @@ pub fn layout_into_with_greedy(
     let mut boxes = 0usize;
     for (i, (q, &t)) in quads[..n].iter().zip(&tints[..n]).enumerate() {
         let [su, sw] = greedy.get(i).copied().unwrap_or([1, 1]);
-        if let Some(words) = pack_quad_with_size(q, t, su, sw) {
+        let words = if (su > 1 || sw > 1) && super::greedy::record::is_marked(q) {
+            super::greedy::record::pack(q, [su, sw])
+        } else {
+            pack_quad_with_size(q, t, su, sw)
+        };
+        if let Some(words) = words {
             out.push(words);
             continue;
         }
@@ -719,7 +725,7 @@ pub fn layout_into_with_greedy(
         return;
     }
     for (i, q) in quads[..n].iter().enumerate() {
-        if out[i][5] & (FULL | BOX) == FULL | BOX {
+        if out[i][5] & (FULL | BOX | MERGED) == FULL | BOX {
             out[i][5] |= (out.len() - i) as u32;
             // The record has packed once: its second slot is there.
             let ends = box_ends(q).map_or([0; 6], |(ends, _)| ends);

@@ -31,7 +31,7 @@
 //! word, layer) go down from it, material `m` three words at `3 * (m + 1)` below. A range
 //! starts on a multiple of `arena::GRAIN` slots, so the rounding stays inside it.
 use super::TerrainSource;
-use super::packed::{BOX, FULL, RECT};
+use super::packed::{BOX, FULL, MERGED, RECT};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -264,7 +264,7 @@ fn narrow_with(
     // Indirect records first, their distances counted from where they go.
     let quads_of = picks.iter().enumerate().filter(|p| *p.1 == INDIRECT_PICK);
     for (next, ((i, _), w)) in quads_of.zip(indirect.iter_mut()).enumerate() {
-        if w[5] & FULL != 0 {
+        if w[5] & FULL != 0 && w[5] & (BOX | MERGED) != BOX | MERGED {
             // Its distance to its vertices or second slot.
             let boxed = w[5] & BOX != 0;
             let distance = if boxed { w[5] & 0xFFFF } else { w[0] };

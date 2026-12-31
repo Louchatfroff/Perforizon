@@ -162,7 +162,9 @@ A chunk meshes this way once it is more than the distance plus two chunks away, 
 
 ## Greedy meshing
 
-**Greedy Meshing** (Performance, off by default, `greedyMeshing` in `horizon-graphics.txt`) merges neighbouring opaque cube faces of near chunks into larger ones. It merges only faces with the same texture, orientation, tint and light in all their corners, so it works with Smooth Lighting and Biome Blend: a face with a shaded corner stays as it is. Single pixels can show along the merged edges.
+**Greedy Meshing** (Performance, off by default, `greedyMeshing` in `horizon-graphics.txt`) merges neighbouring faces of equal opaque full cubes in near chunks into larger ones. The method is a translation of the [Greedy Meshing](https://github.com/programmer1o1/GreedyMeshingMod) mod. Two faces merge when they have the same block state, the same neighbours that shade their corners and the same light in front of them. It operates with Smooth Lighting and Biome Blend: a merged face with uneven light or tint is cut into parts of 4x4 blocks, and each part takes the light and tint of its four corner blocks. Blocks with a direction (`facing`, `axis`, `rotation`), connected textures or a model that is not a plain cube stay as they are. Merged blocks do not get the random texture rotation.
+
+**Aggressive Merging** (`aggressiveGreedy`, off by default) ignores the corner shade and the light when it merges, so faces get larger and smooth shading gets coarser. **Merge Oriented Blocks** (`mergeOrientedBlocks`, off by default) also takes blocks with a direction whose model is a plain cube. Both need Greedy Meshing.
 
 **Greedy Water** (Performance, off by default, `greedyWater`) does the same for still water. It merges only in sections where the still surface is the only see-through geometry, at one height, and only where water is drawn from compact records: not under a `shaders/` pack, ray tracing, a pack that draws terrain itself or the visibility buffer.
 

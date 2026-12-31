@@ -657,6 +657,7 @@ mod tests {
             cover: [0.0; 6],
         };
         let mut tables = MeshTables {
+            generation: 0,
             info: vec![
                 air,
                 air,

@@ -112,6 +112,7 @@ fn air_info() -> Info {
 
 fn make_tables(info: Vec<Info>, with_ao_table: bool) -> MeshTables {
     MeshTables {
+        generation: 0,
         solid: info.iter().map(|i| i.solid).collect(),
         full_faces: info
             .iter()
@@ -233,6 +234,7 @@ pub(crate) fn fixture() -> (Scratch, Assets, RenderAssets, MeshTables, Biomes) {
     let ao_info = lighting::AoInfo::build_table(&info);
     let state_flags = StateFlags::build_table(&info);
     let tables = MeshTables {
+        generation: 0,
         info: info.into(),
         solid: vec![false; 3],
         full_faces: vec![0; 3],
