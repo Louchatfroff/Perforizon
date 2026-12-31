@@ -31,6 +31,7 @@ pub mod process_memory;
 pub mod profile;
 #[cfg(windows)]
 pub mod raw_mouse;
+pub mod reduced_motion;
 #[cfg(target_os = "linux")]
 pub mod sampler;
 pub mod server_core;
