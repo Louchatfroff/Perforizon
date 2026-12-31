@@ -286,7 +286,7 @@ impl Default for Settings {
             master_volume: 1.0,
             volumes: [1.0; 11],
             sound_device: String::new(),
-            gui_scale: 0,
+            gui_scale: 2,
             view_bobbing: true,
             gamma: 0.5,
             // Vanilla's default, as for an options.txt without the key: a

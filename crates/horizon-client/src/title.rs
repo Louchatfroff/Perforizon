@@ -133,13 +133,15 @@ fn edition_rect(w: f32) -> [f32; 4] {
     [(w / 2.0).floor() - 64.0, 30.0 + 44.0 - 7.0, 128.0, 14.0]
 }
 
-fn draw_minecraft_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
-    batch.texture_blit(
+fn draw_perforizon_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
+    batch.sprite_scaled(
         atlas,
-        "gui/title/minecraft",
-        [(w / 2.0).floor() - 128.0, 30.0, 256.0, 44.0],
-        [0.0; 2],
-        [256.0, 64.0],
+        crate::mark_sprite::LOGO,
+        (w / 2.0).floor() - 128.0,
+        30.0,
+        256.0,
+        44.0,
+        u32::MAX,
     );
 }
 
@@ -151,7 +153,7 @@ fn draw_static_edition(atlas: &HudAtlas, batch: &mut HudBatch, rect: [f32; 4]) {
 /// `LogoRenderer.extractRenderState`: the logo's top 44 of 64 rows, then the
 /// edition banner's top 14 of 16 rows overlapping its bottom by 7.
 fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
-    draw_minecraft_logo(atlas, batch, w);
+    draw_perforizon_logo(atlas, batch, w);
     draw_static_edition(atlas, batch, edition_rect(w));
 }
 
@@ -1416,7 +1418,7 @@ impl Title {
         h: f32,
         cursor: (f32, f32),
     ) {
-        draw_minecraft_logo(atlas, batch, w);
+        draw_perforizon_logo(atlas, batch, w);
         let rect = edition_rect(w);
         let Some((palette, live_rect)) = atlas.edition_palette.zip(
             atlas
@@ -5601,7 +5603,7 @@ mod classic_tests {
             w: 1024,
             h: 256,
         };
-        atlas.sprites.insert("gui/title/minecraft".into(), r);
+        atlas.sprites.insert(crate::mark_sprite::LOGO.into(), r);
         atlas.sprites.insert(
             "gui/title/edition".into(),
             crate::hud::Rect { w: 128, h: 16, ..r },
@@ -5627,7 +5629,7 @@ mod classic_tests {
         let cx = (batch.width / 2.0).floor();
         assert_eq!(batch.vertices[0].pos, [cx - 128.0, 30.0]);
         assert_eq!(batch.vertices[2].pos, [cx + 128.0, 74.0]);
-        assert_eq!(batch.vertices[2].uv, [1.0, 44.0 / 64.0]);
+        assert_eq!(batch.vertices[2].uv, [1.0, 1.0]);
         assert_eq!(batch.vertices[6].pos, [cx - 64.0, 67.0]);
         assert_eq!(batch.vertices[8].pos, [cx + 64.0, 81.0]);
         assert_eq!(batch.vertices[8].uv, [1.0, 14.0 / 16.0]);
@@ -5685,7 +5687,7 @@ mod classic_tests {
             w: 1024,
             h: 256,
         };
-        atlas.sprites.insert("gui/title/minecraft".into(), r);
+        atlas.sprites.insert(crate::mark_sprite::LOGO.into(), r);
         atlas.sprites.insert(
             crate::title_edition::SPRITE.into(),
             crate::hud::Rect { w: 128, h: 16, ..r },

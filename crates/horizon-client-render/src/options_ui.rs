@@ -7903,7 +7903,10 @@ mod tests {
     #[test]
     fn classic_video_gui_scale_cycles_on_press_without_dragging() {
         let atlas = atlas();
-        let mut s = Settings::default();
+        let mut s = Settings {
+            gui_scale: 0,
+            ..Settings::default()
+        };
         let mut ui = OptionsUi::default();
         ui.show(Page::Video);
         let size = (480.0, 480.0);
@@ -8125,6 +8128,7 @@ mod tests {
             ([320, 240], false, 1),
         ] {
             let mut s = Settings {
+                gui_scale: 0,
                 force_unicode,
                 ..Settings::default()
             };
@@ -9360,6 +9364,7 @@ mod tests {
         let mut s = Settings::default();
         let wide = (480.0, 270.0);
         ui.open_at(true, Page::Skin);
+        s.extras.card_menus = false;
         assert_eq!(ui.skin_preview(&s, wide), None);
         s.extras.card_menus = true;
         for (w, h) in [wide, (640.0, 360.0), (960.0, 523.0)] {

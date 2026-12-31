@@ -265,12 +265,14 @@ impl WinScreen {
         let y_offs = -self.scroll;
         // LogoRenderer(false) at full alpha.
         let edition_x = (w / 2.0).floor() - 64.0;
-        batch.sprite_region(
+        batch.sprite_scaled(
             atlas,
-            "gui/title/minecraft",
-            [logo_x, logo_y + y_offs, 256.0, 44.0],
+            crate::mark_sprite::LOGO,
+            logo_x,
+            logo_y + y_offs,
             256.0,
-            64.0,
+            44.0,
+            u32::MAX,
         );
         batch.sprite_region(
             atlas,

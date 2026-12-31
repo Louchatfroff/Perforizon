@@ -4,8 +4,16 @@
 pub const SPRITE: &str = "horizon:gui/mark";
 const PNG: &[u8] = include_bytes!("../../horizon-client/assets/horizon/textures/gui/mark.png");
 
-/// The mark as the HUD atlas takes an image.
-pub fn image() -> std::iter::Once<(String, u32, u32, Vec<u8>)> {
-    let (width, height, rgba) = crate::hud::decode_bytes(PNG).expect("Horizon's mark is PNG");
-    std::iter::once((SPRITE.to_owned(), width, height, rgba))
+pub const LOGO: &str = "perforizon:gui/logo";
+const LOGO_PNG: &[u8] =
+    include_bytes!("../../horizon-client/assets/horizon/textures/gui/perforizon.png");
+
+/// The marks as the HUD atlas takes images.
+pub fn images() -> impl Iterator<Item = (String, u32, u32, Vec<u8>)> {
+    [(SPRITE, PNG), (LOGO, LOGO_PNG)]
+        .into_iter()
+        .map(|(name, png)| {
+            let (width, height, rgba) = crate::hud::decode_bytes(png).expect("the mark is PNG");
+            (name.to_owned(), width, height, rgba)
+        })
 }

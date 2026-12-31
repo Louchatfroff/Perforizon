@@ -297,7 +297,7 @@ impl Default for Extras {
             wheel_cycles_settings: false,
             title_banner_mode: TitleBannerMode::Off,
             reload_animation: false,
-            card_menus: false,
+            card_menus: true,
             music_off: Vec::new(),
             music_page: false,
             three_d_skin_layers: false,
@@ -1269,13 +1269,13 @@ mod tests {
     }
 
     #[test]
-    fn card_menus_start_off_and_are_kept() {
+    fn card_menus_start_on_and_are_kept() {
         let mut e = Extras::default();
-        assert!(!e.card_menus && !e.cards());
-        assert!(!Extras::parse("fullbright:true\n").card_menus);
+        assert!(e.card_menus && e.cards());
+        assert!(Extras::parse("fullbright:true\n").card_menus);
         Item::CardMenus.cycle(&mut e, false);
-        assert!(e.cards());
-        assert!(Extras::parse(&e.serialize()).card_menus);
+        assert!(!e.cards());
+        assert!(!Extras::parse(&e.serialize()).card_menus);
     }
 
     #[test]

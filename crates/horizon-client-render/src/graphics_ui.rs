@@ -2544,7 +2544,10 @@ mod tests {
     #[test]
     fn a_press_on_a_preset_a_gui_scale_or_a_window_picks_it() {
         let atlas = crate::hud::test_atlas();
-        let mut s = Settings::default();
+        let mut s = Settings {
+            gui_scale: 0,
+            ..Settings::default()
+        };
         let mut ui = ui();
         let mut batch = HudBatch::scratch([2560, 960]);
         let size = (batch.width, batch.height);
