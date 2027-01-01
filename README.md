@@ -44,7 +44,7 @@ Refer to [the install guide](docs/perforizon-install.md). To use the original Ho
 
 ## Performance
 
-Average frame rate on one computer (RTX 4060 Ti, i5-14600K), default settings, 12 chunks, game window not shown:
+Average frame rate on one computer (RTX 4060 Ti, i5-14600K), version 0.2.0, default settings, 12 chunks, game window not shown:
 
 | Scene | 1280x720 | 2560x1440 |
 | --- | ---: | ---: |
@@ -53,7 +53,7 @@ Average frame rate on one computer (RTX 4060 Ti, i5-14600K), default settings, 1
 | Ocean | 3537 | 2101 |
 | Mountain | 3529 | 2339 |
 
-At 32 chunks and 1280x720, the results are from 620 to 1020 fps. These values are not a comparison with Horizon. The [comparison of version 0.1.0](docs/perforizon-benchmarks.md) is for the previous code.
+Version 0.3.0 gives the same results with default settings, in the limits of the measurement noise. At 32 chunks and 1280x720, the results are from 620 to 1020 fps. These values are not a comparison with Horizon. The [comparison of version 0.1.0](docs/perforizon-benchmarks.md) is for the previous code.
 
 - **Precise auto-tune** (Options > Video Settings > Performance): it tries graphics settings in four scenes and keeps only the settings that give a gain larger than the measurement noise. Refer to [the auto-tune guide](docs/perforizon-autotune.md).
 - **Options, off by default:** greedy meshing, compact terrain layout, GPU culling, entity culling, mesh shaders, HUD and text caching, event thread, low latency modes and frame warp. Refer to [the graphics options](docs/graphics.md).
@@ -62,7 +62,7 @@ At 32 chunks and 1280x720, the results are from 620 to 1020 fps. These values ar
 ## Other functions
 
 - **PvP and HUD:** widgets, animation, particle and world options. The combat help options are off by default, and a server can ban you for their use. Refer to [the PvP guide](docs/pvp.md).
-- **Menus:** card menus, a control center, and Liquid and Frosted themes with fixed, changing or album cover colours, off by default.
+- **Menus:** card menus and a control center, on by default. Liquid and Frosted themes with fixed, changing or album cover colours, off by default.
 - **Media:** the track that plays, its controls and synchronized lyrics, off by default. [YouTube captions](docs/youtube-captions.md) use a browser extension.
 - **Server:** the dedicated server has settings for Bedrock friends and for ngrok.
 - **From Horizon:** worlds, multiplayer, mods and shader packs. Refer to [the Horizon documentation](https://playhorizon.dev/docs/).

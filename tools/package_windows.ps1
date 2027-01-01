@@ -7,22 +7,25 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 $Asset = "Perforizon-windows-x64.zip"
+$Target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root "target" }
+$Version = [regex]::Match((Get-Content -Raw crates\horizon-perforizon\Cargo.toml), '(?m)^version = "(.+?)"').Groups[1].Value
 
 if (-not $SkipBuild) {
     $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
     $Flags = @("--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$CargoHome=cargo", "--remap-path-prefix=$Root=perforizon", "--remap-path-prefix=\\?\$Root=perforizon")
     if ($StaticCrt) { $Flags += "-Ctarget-feature=+crt-static" }
     $env:CL = "/d1trimfile:$CargoHome\ $env:CL"
+    $env:HORIZON_VERSION = $Version
     $env:PERFORIZON_SOURCE_DIR = "perforizon/crates/horizon-client-render"
     $env:CARGO_ENCODED_RUSTFLAGS = $Flags -join [char]0x1f
     cargo build --profile $Profile --locked -p horizon-perforizon --bin horizon-perforizon -p horizon-ctl --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server -p horizon-media --bin perforizon-captions
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
-    Copy-Item -Force "target\$Profile\horizon-perforizon.exe" "target\$Profile\horizon-client.exe"
-    cargo build --release --locked --manifest-path xbox-broadcast\Cargo.toml --target-dir target\xbox-broadcast
+    Copy-Item -Force "$Target\$Profile\horizon-perforizon.exe" "$Target\$Profile\horizon-client.exe"
+    cargo build --release --locked --manifest-path xbox-broadcast\Cargo.toml --target-dir "$Target\xbox-broadcast"
     if ($LASTEXITCODE -ne 0) { throw "xbox-broadcast build failed" }
 }
 
-$Out = Join-Path $Root "target\$Profile"
+$Out = Join-Path $Target $Profile
 $Stage = Join-Path $Root "dist\Perforizon-windows-x64"
 $Zip = Join-Path $Root "dist\$Asset"
 if (-not $SkipBuild) {
@@ -37,7 +40,7 @@ Copy-Item (Join-Path $Root "packaging\windows\PERFORIZON-README.txt") (Join-Path
 Copy-Item (Join-Path $Root "NOTICE") (Join-Path $Stage "NOTICE.txt")
 Copy-Item (Join-Path $Root "THIRD_PARTY_NOTICES.md") $Stage
 Copy-Item (Join-Path $Root "LICENSE") $Stage
-Copy-Item (Join-Path $Root "target\xbox-broadcast\release\perforizon-xbox-broadcast.exe") $Stage
+Copy-Item (Join-Path $Target "xbox-broadcast\release\perforizon-xbox-broadcast.exe") $Stage
 Copy-Item (Join-Path $Root "xbox-broadcast\README.md") (Join-Path $Stage "LICENSES\XBOX-BROADCAST.md")
 Copy-Item (Join-Path $Root "xbox-broadcast\LICENSES\Apache-2.0.txt") (Join-Path $Stage "LICENSES\Apache-2.0-CloudburstMC.txt")
 $Captions = Join-Path $Stage "captions"

@@ -1,8 +1,8 @@
 # Perforizon patch notes
 
-## Next version
+## 0.3.0
 
-All the new options are off by default.
+All the new options are off by default. Card menus, which were off in 0.2.0, are now on by default, and the default GUI scale is 2.
 
 ### Performance
 
@@ -10,7 +10,8 @@ All the new options are off by default.
 - Terrain Layout (Automatic, Compact, Wide): Compact is much faster at 32 chunks. On Windows with Vulkan, Automatic stays on Wide, because players reported corrupt terrain there with the compact layout. Greedy Meshing and Greedy Water also use the compact layout and have the same risk.
 - Mesh shaders: 3 to 4.5 times faster at 32 chunks than the first translation. They are slower than the classic path at 12 chunks, and their 1 % lows are lower at 32 chunks. The Auto setting never selects them. The precise auto-tune can, if they win in its test.
 - HUD caching (Gnetum) decreases the FPS by 3 to 13 % at 12 chunks on the test computer, and has no clear effect at 32. Text caching, the event thread and the asynchronous log have no clear effect on the FPS there.
-- Frame warp and low latency modes (NVIDIA Reflex, AMD Anti-Lag 2).
+- Frame warp and low latency modes (NVIDIA Reflex, AMD Anti-Lag 2). No test in a real window is recorded.
+- The shader compiler omits buffer layouts on shader-local types (from wgpu pull request 31805). No effect on the FPS.
 
 ### Interface
 
@@ -26,6 +27,7 @@ All the new options are off by default.
 
 ### Licence
 
+- The programs say their version: 0.3.0. In 0.2.0 they said 0.1.0.
 - All the Cargo manifests say GPL-3.0-only, the licence of Perforizon as a whole. The files of Horizon and the translated mods keep their licence and notices.
 
 ## 0.2.0

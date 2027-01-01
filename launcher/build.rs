@@ -31,7 +31,7 @@ fn main() {
             .set("ProductName", "Horizon Launcher")
             .set("FileDescription", "Horizon Launcher")
             .set("CompanyName", "Horizon contributors")
-            .set("LegalCopyright", "Horizon contributors, LGPL-3.0-or-later")
+            .set("LegalCopyright", "Horizon and Perforizon contributors, GPL-3.0-only")
             .set("ProductVersion", &version)
             .set("FileVersion", &version)
             .set_version_info(winresource::VersionInfo::PRODUCTVERSION, number)

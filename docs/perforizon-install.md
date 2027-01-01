@@ -41,7 +41,10 @@ takes its source files from `HEAD`.
 tools\package_windows.ps1                 # release profile; -Profile fast for a quick build; -StaticCrt for no VC++ redistributable
 ```
 
-This writes `dist\Perforizon-windows-x64.zip` and `dist\SHA256SUMS` (the zip's hash).
+This writes `dist\Perforizon-windows-x64.zip` and `dist\SHA256SUMS` (the zip's hash). The version comes from
+`crates/horizon-perforizon/Cargo.toml`. `tools\package_launcher.ps1` writes `dist\Perforizon-launcher-windows-x64.zip`;
+its version comes from `launcher/Cargo.toml`. A launcher built with no `HORIZON_MSA_CLIENT_ID` has no Microsoft
+sign-in and cannot start the game ([microsoft-account.md](microsoft-account.md)).
 
 ## Signing a release
 
