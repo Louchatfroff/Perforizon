@@ -13,6 +13,12 @@ struct Chunk {
     instance: u32,
     phase2: u32,
 }
+struct HeldChunk {
+    base: u32,
+    count: u32,
+    instance: u32,
+    phase2: u32,
+}
 struct Frame {
     size: vec2<f32>,
     // The words of `out` that hold quads' indices, from PATTERN_WORDS on.
@@ -45,7 +51,7 @@ const PATTERN_WORDS: u32 = 768u;
 @group(3) @binding(9) var<storage, read_write> seen_bits: array<atomic<u32>>;
 
 var<workgroup> chunk_at: u32;
-var<workgroup> chunk: Chunk;
+var<workgroup> chunk: HeldChunk;
 // Each of four rows has 64 consecutive quads, one per lane. Use a byte per
 // row so one add advances all four counts. None can exceed 64.
 var<workgroup> keep: array<u32, 64>;
@@ -234,7 +240,8 @@ fn prepare(second: bool) {
 fn cull_chunk(group: u32, lane: u32, second: bool) {
     if lane == 0u {
         chunk_at = run.first + group;
-        chunk = chunks[chunk_at];
+        let source = chunks[chunk_at];
+        chunk = HeldChunk(source.base, source.count, source.instance, source.phase2);
         prepare(second);
     }
     let c = workgroupUniformLoad(&chunk);

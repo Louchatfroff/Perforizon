@@ -11,7 +11,7 @@ All the new options are off by default. Card menus, which were off in 0.2.0, are
 - Mesh shaders: 3 to 4.5 times faster at 32 chunks than the first translation. They are slower than the classic path at 12 chunks, and their 1 % lows are lower at 32 chunks. The Auto setting never selects them. The precise auto-tune can, if they win in its test.
 - HUD caching (Gnetum) decreases the FPS by 3 to 13 % at 12 chunks on the test computer, and has no clear effect at 32. Text caching, the event thread and the asynchronous log have no clear effect on the FPS there.
 - Frame warp and low latency modes (NVIDIA Reflex, AMD Anti-Lag 2). No test in a real window is recorded.
-- The shader compiler omits buffer layouts on shader-local types (from wgpu pull request 31805). No effect on the FPS.
+- The shader compiler omits buffer layouts on shader-local types (port of Horizon pull request 31805). Per-quad culling had one such type left, now corrected. No effect on the FPS.
 
 ### Interface
 
