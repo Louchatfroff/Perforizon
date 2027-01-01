@@ -9,12 +9,11 @@ Set-Location $Root
 $Asset = "Perforizon-windows-x64.zip"
 $Target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root "target" }
 $Version = [regex]::Match((Get-Content -Raw crates\horizon-perforizon\Cargo.toml), '(?m)^version = "(.+?)"').Groups[1].Value
+. (Join-Path $PSScriptRoot "package_paths.ps1")
 
 if (-not $SkipBuild) {
-    $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
-    $Flags = @("--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$CargoHome=cargo", "--remap-path-prefix=$Root=perforizon", "--remap-path-prefix=\\?\$Root=perforizon")
+    $Flags = Get-RemapFlags $Root $Target
     if ($StaticCrt) { $Flags += "-Ctarget-feature=+crt-static" }
-    $env:CL = "/d1trimfile:$CargoHome\ $env:CL"
     $env:HORIZON_VERSION = $Version
     $env:PERFORIZON_SOURCE_DIR = "perforizon/crates/horizon-client-render"
     $env:CARGO_ENCODED_RUSTFLAGS = $Flags -join [char]0x1f
@@ -48,10 +47,7 @@ New-Item -ItemType Directory -Force $Captions | Out-Null
 Copy-Item -Force (Join-Path $Out "perforizon-captions.exe"), (Join-Path $Root "crates\horizon-media\captions-host.ps1"), (Join-Path $Root "docs\youtube-captions.md") $Captions
 Copy-Item -Force -Recurse (Join-Path $Root "crates\horizon-media\extension") $Captions
 
-$Leaks = Get-ChildItem $Stage -File -Recurse | Where-Object {
-    $Text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($_.FullName)).Replace('\', '/')
-    $Text.IndexOf($env:USERPROFILE.Replace('\', '/'), [StringComparison]::OrdinalIgnoreCase) -ge 0
-}
+$Leaks = Get-ChildItem $Stage -File -Recurse | Where-Object { Test-UserFolder $_.FullName }
 if ($Leaks) { throw "These files hold this computer's user folder: $($Leaks.Name -join ', ')" }
 
 $Utf8 = New-Object Text.UTF8Encoding $false
