@@ -53,9 +53,27 @@ TAA 0.16 to 0.18, SMAA 0.15 to 0.19, CMAA2 0.13 to 0.20.
 ## Mesh shaders
 
 The terrain backend `gfx::meshelium` is a translation of Meshelium (LGPL-3.0, see `THIRD_PARTY_NOTICES.md`). It replaces
-the earlier compute-sliced backend, which was 2 to 4 times slower than the classic path on the RTX 4060 Ti (forest
-220 fps vs 998). No game benchmark of the new backend exists yet, so it stays off by default. `HORIZON_MESH_SHADER=1`
-forces it. `HORIZON_MESH_SHADER=auto` measures it against the classic path and keeps it only if it is 5 % faster.
+the earlier compute-sliced backend. Auto keeps the classic path (MDI). `HORIZON_MESH_SHADER=1` forces mesh shaders.
+`HORIZON_MESH_SHADER=auto` with `HORIZON_MESH_TUNE=rebench` measures the two paths at the start and uses mesh shaders only
+if they are 5 % faster. The measurement is a small scene: on the RTX 4060 Ti it gives almost equal times, but the game does not.
+
+Average fps, RTX 4060 Ti, Vulkan, 1280x720, window not shown, mean of two rounds (village, forest, ocean, mountain):
+
+| Chunks | Path | Village | Forest | Ocean | Mountain |
+|---|---|---|---|---|---|
+| 12 | MDI (Auto) | 2735 (999) | 2904 (1044) | 3261 (1123) | 3456 (1161) |
+| 12 | MDI, greedy merging | 2708 (1002) | 3130 (1088) | 3492 (1186) | 3656 (1207) |
+| 12 | Mesh shaders | 2524 (938) | 2796 (979) | 2731 (988) | 3276 (1010) |
+| 32 | MDI (Auto) | 1018 (417) | 731 (432) | 797 (460) | 629 (347) |
+| 32 | MDI, greedy merging | 1470 (528) | 1485 (575) | 1557 (628) | 1164 (464) |
+| 32 | Mesh shaders | 1459 (398) | 917 (365) | 1030 (373) | 737 (297) |
+
+The number in parentheses is the 1 % low. Mesh shaders are slower than MDI at 12 chunks, and their 1 % lows are lower at 32.
+
+The vendored naga writes mesh outputs directly when an entry point sets its two counts first, at the top level
+(`third_party/naga/src/back/spv/mesh_shader.rs`). Before, it kept them in workgroup memory and copied them behind a barrier.
+The Meshelium modules are made without runtime bounds checks (`horizon_hdr::trusted_shader`). Only one NVIDIA GPU was
+tested, with no Vulkan validation layer.
 
 While it is on, each section is stored two times: in the classic arena, so that a frame that mesh shaders cannot draw
 changes to the classic path at once, and in the Meshelium arena. Without greedy merging the second copy adds 64 bytes for
@@ -74,7 +92,7 @@ Two other options change how sections are culled, both off by default and applie
   If the projection is not a usual perspective, the frame uses the full resolution.
 
 The number of quads in a mesh workgroup decreases if the GPU limits for vertices, primitives or invocations are lower
-than usual. None of these options was measured.
+than usual.
 
 ## Auto-tune
 
@@ -89,7 +107,7 @@ pixel-changing option and never lowers the resolution scale. See [perforizon-aut
 Horizon > PvP) and `crates/horizon-client/src/game/pvp.rs`.
 
 - **Latency**: hit prediction (swing and sound before the server confirms), crystal and anchor optimizers (hide the
-  block or crystal at once, restore on rejection), elytra stop. Defaults on. Untested against a real server so far.
+  block or crystal at once, restore on rejection), elytra stop. Off by default. Untested against a real server so far.
 - **Visuals/HUD**: hitboxes (colors, rainbow, behind walls, eye line), projectile trails, damage flash, crosshair
   target color, armor/effect/coordinates/direction/ping/combo/reach/item-counter panels, TNT/crystal countdown, low fire, low shield,
   small totem, particle filters, toggle sprint and sneak with a status line.
