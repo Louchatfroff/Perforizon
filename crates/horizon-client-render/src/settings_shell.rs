@@ -279,9 +279,22 @@ pub(crate) fn backdrop(batch: &mut HudBatch, atlas: &HudAtlas, in_world: bool) {
     style::veil_over(batch, atlas, [0.0, 0.0, w, h], in_world);
 }
 
-/// The mark and the screen's name over the search field.
-pub(crate) fn mark(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, title: &str) {
-    let (x, y) = (cols.side_x, cols.side_y);
+/// The mark and the screen's name over the search field, on a plate that goes down to `bottom`.
+pub(crate) fn mark(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    cols: &Columns,
+    title: &str,
+    bottom: f32,
+) {
+    let (x, y) = (cols.side_x + 5.0, cols.side_y + 3.0);
+    let plate = [
+        cols.side_x,
+        cols.side_y,
+        style::CONTROL_W,
+        bottom - cols.side_y,
+    ];
+    style::side_plate(batch, atlas, plate);
     style::fill(batch, atlas, [x, y + 2.0, 6.0, 6.0], style::accent());
     let horizon = Text::literal("Horizon");
     batch.text_styled(atlas, &horizon, x + 10.0, y, style::WHITE, true);
@@ -2791,14 +2804,27 @@ impl<S: Screen + Default> Hosted for Shell<S> {
             .expect("shell background before contents");
         let cols = view.cols;
         let current = self.current(&view);
-        self::mark(batch, atlas, &cols, &lang::get(self.screen.title()));
         let pages = self.page_list(&view, Some(atlas));
+        let side = self.screen.side();
+        let side_h = if side.is_empty() {
+            0.0
+        } else {
+            SIDE_INSET + side.len() as f32 * SIDE_LINE_H
+        };
+        let bottom = cols.page(pages.used)[1] + side_h;
+        self::mark(
+            batch,
+            atlas,
+            &cols,
+            &lang::get(self.screen.title()),
+            bottom,
+        );
         let clock = crate::hud_kit::motion::Clock::new(
             std::time::Instant::now(),
             crate::random_source::still(),
         );
         self.draw_pages(batch, atlas, &view, &pages, cursor, clock);
-        side_lines(batch, atlas, &cols, pages.used, &self.screen.side());
+        side_lines(batch, atlas, &cols, pages.used, &side);
         self.drawn = Some(pages);
         let focused = self.focus == Some(Target::Search);
         search_field(&mut self.search, batch, atlas, &cols, cursor, focused);

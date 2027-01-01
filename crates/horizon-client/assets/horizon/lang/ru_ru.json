@@ -1122,7 +1122,6 @@
   "Raises Resolution Scale toward 100% while the frame rate allows it.": "Повышает масштаб разрешения к 100%, пока позволяет частота кадров.",
   "The frame rate Dynamic Resolution keeps.": "Частота кадров, которую поддерживает динамическое разрешение.",
   "FXAA: softer. TAA: may trail. 4x MSAA: terrain and foliage, more GPU memory.": "FXAA: мягче. TAA: может оставлять шлейфы. 4x MSAA: ландшафт и растительность, больше видеопамяти.",
-  "Solid terrain draw path: Auto picks the fastest on your GPU. Next start.": "Способ отрисовки сплошного ландшафта: «Авто» выбирает самый быстрый для вашей видеокарты. Со следующего запуска.",
   "Auto: MDI, or Mesh Shaders where they are faster on your GPU. Next start.": "Авто: MDI или Mesh Shaders там, где они быстрее на вашей видеокарте. При следующем запуске.",
   "Standard per-section multi-draw indirect terrain pipeline. Next start.": "Стандартный конвейер ландшафта с непрямой мультиотрисовкой по секциям. Со следующего запуска.",
   "Single-list flat pulled terrain pipeline for tiled GPUs. Next start.": "Плоский конвейер ландшафта с одним списком и pulling-выборкой для тайловых видеокарт. Со следующего запуска.",

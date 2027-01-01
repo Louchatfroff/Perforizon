@@ -1,5 +1,32 @@
 # Perforizon patch notes
 
+## Next version
+
+All the new options are off by default.
+
+### Performance
+
+- Mods translated to Rust: Meshelium (mesh shader terrain), Greedy Meshing, Gnetum (HUD caching), Tekst (text caching), Ixeris (event thread, direct mouse input) and Async Logger.
+- Terrain Layout (Automatic, Compact, Wide): Compact is much faster at 32 chunks. On Windows with Vulkan, Automatic stays on Wide, because players reported corrupt terrain there with the compact layout. Greedy Meshing and Greedy Water also use the compact layout and have the same risk.
+- Mesh shaders: 3 to 4.5 times faster at 32 chunks than the first translation. They are slower than the classic path at 12 chunks, and their 1 % lows are lower at 32 chunks. Auto never selects them.
+- Frame warp and low latency modes (NVIDIA Reflex, AMD Anti-Lag 2).
+
+### Interface
+
+- Liquid and Frosted themes, with fixed, changing or album cover colours. The usual theme stays the default.
+- The list of pages in the options has a dark plate, so that its text is readable on a bright sky.
+- The question for a risky option has a dark plate. The PvP, Bedrock and ngrok texts that were only in English are now also in French.
+- The word EDITION of the title picture moves 3 pixels to the right, to match vanilla.
+
+### PvP and HUD
+
+- Overflow Animations, Overflow Particles and Render Tweaks translated to Rust: old animations and positions, one style for each particle type, block fire height, no shading, hidden plants.
+- Options that a server can refuse have a [!] mark and ask a question before they turn on.
+
+### Licence
+
+- All the Cargo manifests say GPL-3.0-only, the licence of Perforizon as a whole. The files of Horizon and the translated mods keep their licence and notices.
+
 ## 0.2.0
 
 Perforizon is a performance fork of Horizon (Minecraft: Java Edition in Rust). This version is made on Horizon of 2026-12-28, for Minecraft 26.4.1. It replaces version 0.1.0, which was for 26.3.

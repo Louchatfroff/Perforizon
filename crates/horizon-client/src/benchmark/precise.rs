@@ -194,6 +194,7 @@ pub fn precise_candidates(graphics: &Graphics, dynamic_lights: bool) -> Vec<Cand
     candidates(graphics, |key, value| match (key, value) {
         ("greedyMeshing" | "greedyWater", _) => {
             !dynamic_lights
+                && crate::graphics::compact_terrain()
                 && graphics.terrain_layout != crate::graphics::TerrainLayoutMode::Wide
         }
         ("gpuCulling", "true") => crate::graphics::gpu_culling_offer().reason().is_none(),
@@ -590,6 +591,17 @@ mod tests {
         assert!(find("gpuCulling").is_none());
         let lit = precise_candidates(&graphics, true);
         assert!(lit.iter().all(|c| !c.key.starts_with("greedy")));
+        let greedy = || {
+            precise_candidates(&graphics, false)
+                .iter()
+                .filter(|c| c.key.starts_with("greedy"))
+                .count()
+        };
+        assert_eq!(greedy(), 2);
+        crate::graphics::set_compact_terrain(false);
+        let on_wide_terrain = greedy();
+        crate::graphics::set_compact_terrain(true);
+        assert_eq!(on_wide_terrain, 0);
     }
 
     #[test]

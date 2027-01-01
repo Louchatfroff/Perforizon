@@ -1,6 +1,6 @@
 # Perforizon server on Pterodactyl
 
-Licence: LGPL-3.0-or-later, as the repository (see `LICENSE`). This folder builds a Docker image of `horizon-server` with optional Bedrock friends and an ngrok tunnel.
+Licence: GPL-3.0-only, as the repository (see `LICENSE`). This folder builds a Docker image of `horizon-server` with optional Bedrock friends and an ngrok tunnel.
 
 ## Build the image
 

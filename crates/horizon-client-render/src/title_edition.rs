@@ -45,6 +45,8 @@ const OUTLINE_RADIUS_SUB: usize = 4 * SS;
 const WORLD_H: f64 = 45.60;
 const WORLD_D: f64 = 15.67;
 const VP_X: f64 = 262.0;
+const EDITION_X: f64 = 195.0;
+const EDITION_SHIFT: f64 = 3.0;
 const BASE_Y: f64 = 42.0;
 const FOCAL: f64 = 901.06;
 const PITCH_DEG: f64 = 31.21;
@@ -887,7 +889,7 @@ impl Mesh {
             });
             // "RUST" sits left of the word gap (x < 195). Extruded side/top/bottom faces lie
             // on exact grid edges, so nudge 1e-3 inward along -normal to keep floor() inside the glyph.
-            let is_rust_word = idx.iter().all(|&i| verts[i].x + VP_X < 195.0);
+            let is_rust_word = idx.iter().all(|&i| verts[i].x + VP_X < EDITION_X);
             let p0 = verts[idx[0]];
             let p1 = verts[idx[1]];
             let p2 = verts[idx[2]];
@@ -1150,10 +1152,15 @@ fn render_into(
             *w = wv;
 
             let y_cam = wv.y * cos0 + wv.z * sin0;
+            let word_shift = if v.x + VP_X < EDITION_X {
+                0.0
+            } else {
+                EDITION_SHIFT
+            };
             let z_cam = FOCAL + wv.y * sin0 - wv.z * cos0;
             let inv_z = 1.0 / z_cam;
             *p = ScreenPt {
-                sx: (VP_X + pad_f + FOCAL * wv.x * inv_z) * SS as f64,
+                sx: (VP_X + word_shift + pad_f + FOCAL * wv.x * inv_z) * SS as f64,
                 sy: (BASE_Y + pad_f - FOCAL * y_cam * inv_z) * SS as f64,
                 inv_z,
                 ox_inv_z: (v.x + VP_X) * inv_z,

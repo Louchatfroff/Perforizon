@@ -1103,7 +1103,6 @@
   "Raises Resolution Scale toward 100% while the frame rate allows it.": "Поступово підвищує масштаб роздільної здатності до 100%, якщо це дозволяє частота кадрів.",
   "The frame rate Dynamic Resolution keeps.": "Частота кадрів, яку підтримує динамічна роздільна здатність.",
   "FXAA: softer. TAA: may trail. 4x MSAA: terrain and foliage, more GPU memory.": "FXAA: м’якше зображення. TAA: можливі шлейфи за рухомими об’єктами. 4x MSAA: згладжування ландшафту й листя, більше використання відеопам’яті.",
-  "Solid terrain draw path: Auto picks the fastest on your GPU. Next start.": "Режим відмальовування непрозорого рельєфу: «Автоматично» вибирає найшвидший режим для вашої відеокарти. Діє після перезапуску.",
   "Standard per-section multi-draw indirect terrain pipeline. Next start.": "Стандартний режим групує команди відмальовування секцій чанків. Діє після перезапуску.",
   "Single-list flat pulled terrain pipeline for tiled GPUs. Next start.": "Відмальовує рельєф за єдиним списком. Розраховано на відеочипи з тайловим відмальовуванням. Зміни діють після перезапуску гри.",
   "Hardware mesh-shader terrain pipeline with per-GPU autotuning. Next start.": "Відмальовує рельєф апаратними меш-шейдерами й автоматично підбирає налаштування під вашу відеокарту. Зміни діють після перезапуску гри.",

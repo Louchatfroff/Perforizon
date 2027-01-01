@@ -197,6 +197,21 @@ pub fn panel(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
     fill(batch, atlas, rect, glass());
     ring(batch, atlas, rect, edge());
 }
+pub(crate) fn side_plate(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+    if !vanilla_surfaces() {
+        dark_plate(batch, atlas, rect);
+    }
+}
+
+
+
+pub(crate) fn dark_plate(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
+    let dark = theme::backing().unwrap_or_else(|| hex(b().page, card::ALPHA));
+    fill(batch, atlas, rect, dark);
+}
+
+
+
 /// A group's panel on the plate, its rows on it. Vanilla's lists have none.
 pub fn group(batch: &mut HudBatch, atlas: &HudAtlas, rect: [f32; 4]) {
     if !vanilla_surfaces() {

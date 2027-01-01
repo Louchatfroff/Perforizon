@@ -45,8 +45,8 @@ The run starts from your settings and changes one option at a time, in this orde
 | --- | --- | --- |
 | `terrainPipeline` | `auto`, `mdi`, `flat`, `mesh` | `flat` and `mesh` only if the GPU has them; `mesh` only if you start on `auto` |
 | `gpuCulling` | `false`, `true` | only if the GPU has it |
-| `greedyMeshing` | `false`, `true` | not with Dynamic Lights |
-| `greedyWater` | `false`, `true` | not with Dynamic Lights |
+| `greedyMeshing` | `false`, `true` | not with Dynamic Lights; on Windows with Vulkan only if `terrainLayout` is `compact` |
+| `greedyWater` | `false`, `true` | the same as `greedyMeshing` |
 | `entityCulling` | `off`, `sync`, `async` | always |
 | `caveCulling` | `true`, `false` | always |
 | `presentMode` | `auto`, `mailbox` | has an effect only with VSync off |

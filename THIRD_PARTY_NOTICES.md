@@ -370,7 +370,8 @@ licensed under the MIT license:
 ## Render Tweaks
 
 `crates/horizon-client-render/src/render_tweaks.rs` translates to Rust how
-[Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks) (at `1d2c76f`) changes the world border, hides a
+[Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks) at commit
+[1d2c76f8c60b](https://codeberg.org/MicrocontrollersDev/RenderTweaks/src/commit/1d2c76f8c60b32124b650e59dcaac627099cadec) changes the world border, hides a
 bobber hooked on the player, cuts block fire, hides grass and plants and removes the shading. Copyright (C)
 Microcontrollers, under the GNU LGPL, version 3 (`LICENSES/LGPL-3.0.txt`).
 
@@ -378,14 +379,16 @@ Microcontrollers, under the GNU LGPL, version 3 (`LICENSES/LGPL-3.0.txt`).
 
 `crates/horizon-client-render/src/particles/tuning.rs`, `crates/horizon-client-render/src/pvp/particle_types.rs`,
 `crates/horizon-client-render/src/gfx/particle_blend.rs`, `crates/horizon-client-render/src/gfx/particle_blend.wgsl` and
-`crates/horizon-client/src/game/entities/hit_effects.rs` translate to Rust how [Overflow Particles](https://github.com/Polyfrost/OverflowParticles) (at `6a60cf1`) changes the
+`crates/horizon-client/src/game/entities/hit_effects.rs` translate to Rust how [Overflow Particles](https://github.com/Polyfrost/OverflowParticles) at commit
+[6a60cf153736](https://github.com/Polyfrost/OverflowParticles/tree/6a60cf1537368d935967e954e0a7488e74e3903f) changes the
 particles and adds hit effects. Copyright (C) Polyfrost, under the GNU GPL, version 3 (`LICENSES/GPL-3.0.txt`).
 
 ## Overflow Animations
 
 `crates/horizon-client/src/game/entities/old_animations.rs`, `crates/horizon-client/src/old_item_places.rs`,
 `crates/horizon-client-render/src/old_screen.rs`, `crates/horizon-client/src/game/network/server_looks.rs` and
-`crates/horizon-client/src/mobs/old_looks.rs` translate to Rust animations and looks of [Overflow Animations](https://github.com/Polyfrost/OverflowAnimationsV2) (at `82141b6`).
+`crates/horizon-client/src/mobs/old_looks.rs` translate to Rust animations and looks of [Overflow Animations](https://github.com/Polyfrost/OverflowAnimationsV2) at commit
+[82141b6df19f](https://github.com/Polyfrost/OverflowAnimationsV2/tree/82141b6df19f876ba2103ea9fa63b068d44e1b8d).
 Copyright (C) 2024-2027 lowercasebtw, mixces and contributors, under the GNU GPL, version 3 or later
 (`LICENSES/GPL-3.0.txt`).
 

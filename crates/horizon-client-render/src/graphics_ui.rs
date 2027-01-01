@@ -662,7 +662,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         h(
                             H::GreedyMeshing,
                             Saves,
-                            "Merges matching opaque cube faces. Off while Dynamic Lights are on.",
+                            "Merges equal cube faces. On Windows with Vulkan, corrupt terrain is possible.",
                         ),
                         h(
                             H::AggressiveGreedy,
@@ -687,7 +687,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         h(
                             H::GreedyWater,
                             Saves,
-                            "Merges still water faces in sections with no other see-through blocks.",
+                            "Merges still water faces. On Windows with Vulkan, corrupt terrain is possible.",
                         ),
                     ],
                 ),
@@ -785,7 +785,7 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         h(
                             H::TerrainPipeline,
                             Saves,
-                            "Solid terrain draw path: Auto picks the fastest on your GPU. Next start.",
+                            "Solid terrain draw path: Auto uses the classic path (MDI). Next start.",
                         ),
                         h(
                             H::TerrainLayout,
@@ -1889,6 +1889,9 @@ impl Item {
             ) if !s.horizon.gnetum.enabled => Some("Requires HUD Caching: On."),
             Item::Horizon(H::TekstStringQuads) if !s.horizon.tekst => {
                 Some("Requires Text Caching: On.")
+            }
+            Item::Horizon(H::TerrainLayout) if !crate::graphics::flat_pipeline_offered() => {
+                Some("Your GPU or graphics API doesn't support it.")
             }
             Item::Horizon(H::GreedyMeshing | H::GreedyWater)
                 if s.horizon.terrain_layout == TerrainLayoutMode::Wide =>

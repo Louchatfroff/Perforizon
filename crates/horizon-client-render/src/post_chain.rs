@@ -3108,7 +3108,7 @@ mod tests {
         {
             return;
         }
-        for name in ["blur", "creeper", "invert", "spider"] {
+        for name in ["blur", "creeper", "entity_outline", "invert", "spider"] {
             let id = format!("minecraft:{name}");
             assert!(
                 PostEffects::load(&source, &device, &queue, &id, &Extras::default())
@@ -3117,17 +3117,6 @@ mod tests {
                 "{id}"
             );
         }
-        // entity_outline needs targets and shaders the world pass has of its own.
-        assert!(
-            PostEffects::load(
-                &source,
-                &device,
-                &queue,
-                "minecraft:entity_outline",
-                &Extras::default()
-            )
-            .is_err()
-        );
     }
 }
 

@@ -1049,6 +1049,25 @@ pub fn flat_pipeline_offered() -> bool {
     FLAT_PIPELINE_OFFERED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+
+
+static COMPACT_TERRAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+
+
+pub fn set_compact_terrain(on: bool) {
+    COMPACT_TERRAIN.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+
+
+pub fn compact_terrain() -> bool {
+    COMPACT_TERRAIN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+
+
+
 /// Backend selected by the on-device terrain autotuner for `TerrainPipelineMode::Auto`,
 /// displayed as `Auto (MDI)`, `Auto (Flat)`, or `Auto (Mesh)` in Graphics Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

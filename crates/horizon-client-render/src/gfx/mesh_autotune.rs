@@ -21,7 +21,8 @@ mod bench;
 const CALIBRATION_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Environment variable overriding autotuner behavior:
-/// - unset / `"auto"`: load cached profile or calibrate on cache miss
+/// - unset / `"auto"`: load cached profile or calibrate on cache miss; the `Auto` terrain
+///   pipeline keeps MDI without a measurement
 /// - `"default"`: skip calibration and keep the default
 /// - `"rebench"`: ignore cached profile, recalibrate, and overwrite cache
 /// - `"occlusion"` / `"noocclusion"`: force mesh terrain with or without its occlusion passes
@@ -308,8 +309,14 @@ impl BenchmarkReport {
     }
 }
 
-/// The mesh terrain for `mode`, and the backend measured or read from the cache: under `Auto`
-/// the terrain is made only where it won.
+fn auto_keeps_mdi(mode: super::mesh_shader::Switch, directive: TuneDirective) -> bool {
+    mode == super::mesh_shader::Switch::Auto
+        && matches!(directive, TuneDirective::Auto | TuneDirective::DefaultOnly)
+}
+
+
+
+/// The mesh terrain for `mode`, and the backend used, measured or read from the cache.
 pub(in crate::gfx) fn new_autotuned(
     req: &TuneRequest<'_>,
     has_hdr: bool,
@@ -318,7 +325,11 @@ pub(in crate::gfx) fn new_autotuned(
     if mode == super::mesh_shader::Switch::Off || !super::mesh_shader::on(req.device) {
         return (None, None);
     }
-    let outcome = resolve_mesh_tune(req, &default_cache_path(), TuneDirective::from_env());
+    let directive = TuneDirective::from_env();
+    if auto_keeps_mdi(mode, directive) {
+        return (None, Some(TerrainBackend::Mdi));
+    }
+    let outcome = resolve_mesh_tune(req, &default_cache_path(), directive);
     let backend = outcome.recommended_backend;
     if mode == super::mesh_shader::Switch::Auto && backend != TerrainBackend::Mesh {
         log::info!(
@@ -477,6 +488,11 @@ mod tests {
         ] {
             assert_eq!(TuneDirective::parse(raw), directive, "{raw:?}");
         }
+        use crate::gfx::surface_setup::mesh_shader::Switch;
+        assert!(auto_keeps_mdi(Switch::Auto, TuneDirective::Auto));
+        assert!(auto_keeps_mdi(Switch::Auto, TuneDirective::DefaultOnly));
+        assert!(!auto_keeps_mdi(Switch::Auto, TuneDirective::Rebench));
+        assert!(!auto_keeps_mdi(Switch::On, TuneDirective::Auto));
         // 5% hysteresis favoring MDI.
         assert_eq!(choose_backend(Some(950), Some(1_000)), TerrainBackend::Mesh);
         assert_eq!(choose_backend(Some(951), Some(1_000)), TerrainBackend::Mdi);

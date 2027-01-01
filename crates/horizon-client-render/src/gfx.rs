@@ -5843,6 +5843,7 @@ impl Renderer {
         let layout_mode = settings.terrain_layout;
         crate::graphics::set_terrain_layout(layout_mode);
         let packed_on = packed_setting(info.backend, layout_mode);
+        crate::graphics::set_compact_terrain(packed_on);
         let packed_quads = flat.is_some() && !pack_starts_wide && packed_on;
         packed::pack_quads(packed_quads);
         // The visibility buffer's ids name 24-byte records.

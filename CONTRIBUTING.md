@@ -111,12 +111,12 @@ you contribute is under the same licence. Code merged before the move from MIT s
 ([LICENSES/MIT.txt](LICENSES/MIT.txt)).
 
 Perforizon as a whole is under the GNU GPL version 3 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Its own code is GPL-3.0-only;
-the files that come from Horizon stay under the LGPL.
+the files that come from Horizon stay under the LGPL. The `Cargo.toml` files give the licence of the whole, GPL-3.0-only.
 
-Code taken from another project must be under a licence the LGPL-3.0 accepts, such as MIT, BSD, ISC, zlib,
-Apache-2.0, MPL-2.0, LGPL-3.0 or LGPL-2.1-or-later. It keeps its copyright line and licence notice, and gets an entry
+Code taken from another project must be under a licence the GPL-3.0 accepts, such as MIT, BSD, ISC, zlib,
+Apache-2.0, MPL-2.0, GPL-3.0, LGPL-3.0 or LGPL-2.1-or-later. It keeps its copyright line and licence notice, and gets an entry
 in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (noting `LGPL-3.0-only` where derived from `LGPL-3.0-only` code).
-Code under the GPL, the AGPL, or proprietary/All-Rights-Reserved/non-LGPL-compatible licences (such as OptiFine or
+Code under the AGPL, GPL-2.0-only, or proprietary/All-Rights-Reserved/non-GPL-compatible licences (such as OptiFine or
 PolyForm-Shield Sodium 0.6+) can't go in. If you aren't sure, ask on Discord first.
 
 ## Before asking for review

@@ -109,7 +109,7 @@ def main():
         # Archive the selected executable's contents, not a link into this machine.
         tar.add(args.binary.resolve(strict=True), 'horizon/horizon-client')
         tar.add(ROOT / 'LICENSE', 'horizon/LICENSE')
-        tar.add(ROOT / 'LICENSES', 'horizon/LICENSES')  # the GPL text the LGPL needs beside it (section 4b)
+        tar.add(ROOT / 'LICENSES', 'horizon/LICENSES')  # the LGPL and MIT texts of Horizon's files
         tar.add(ROOT / 'THIRD_PARTY_NOTICES.md', 'horizon/THIRD_PARTY_NOTICES.md')
         ctl = lab.binary(args.binary.parent, 'horizon-ctl')  # built with --bins: scripts and agents play through it
         if ctl.is_file():

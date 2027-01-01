@@ -56,12 +56,13 @@ Average frame rate on one computer (RTX 4060 Ti, i5-14600K), default settings, 1
 At 32 chunks and 1280x720, the results are from 620 to 1020 fps. These values are not a comparison with Horizon. The [comparison of version 0.1.0](docs/perforizon-benchmarks.md) is for the previous code.
 
 - **Precise auto-tune** (Options > Video Settings > Performance): it tries graphics settings in four scenes and keeps only the settings that give a gain larger than the measurement noise. Refer to [the auto-tune guide](docs/perforizon-autotune.md).
-- **Options, off by default:** greedy meshing, GPU culling, entity culling, mesh shaders and low latency modes. Refer to [the graphics options](docs/graphics.md).
+- **Options, off by default:** greedy meshing, compact terrain layout, GPU culling, entity culling, mesh shaders, HUD and text caching, event thread, low latency modes and frame warp. Refer to [the graphics options](docs/graphics.md).
+- **At long render distances** on Windows, Terrain Layout: Compact is the option with the largest gain on the test computer (+45 to +101 % at 32 chunks). Players reported corrupt terrain with it on Windows with Vulkan, and the cause is not known, so Automatic does not select it there.
 
 ## Other functions
 
 - **PvP and HUD:** widgets, animation, particle and world options. The combat help options are off by default, and a server can ban you for their use. Refer to [the PvP guide](docs/pvp.md).
-- **Menus:** card menus and a control center, off by default.
+- **Menus:** card menus, a control center, and Liquid and Frosted themes with fixed, changing or album cover colours, off by default.
 - **Media:** the track that plays, its controls and synchronized lyrics, off by default. [YouTube captions](docs/youtube-captions.md) use a browser extension.
 - **Server:** the dedicated server has settings for Bedrock friends and for ngrok.
 - **From Horizon:** worlds, multiplayer, mods and shader packs. Refer to [the Horizon documentation](https://playhorizon.dev/docs/).
@@ -78,6 +79,6 @@ cargo build --locked --profile fast -p horizon-perforizon -p horizon-prepare
 
 ## Credits and licence
 
-Perforizon is released under the [GNU GPL, version 3](LICENSE). The files of Horizon stay under the GNU LGPL. [Horizon](https://github.com/horizon-rust/horizon) is made by Ludovic Marie and [the Horizon contributors](https://github.com/horizon-rust/horizon/graphs/contributors). The Xbox function is a port of [MCXboxBroadcast](https://github.com/MCXboxBroadcast/Broadcaster). Refer to [NOTICE](NOTICE) and to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Perforizon is released under the [GNU GPL, version 3](LICENSE). The files of Horizon stay under the GNU LGPL. [Horizon](https://github.com/horizon-rust/horizon) is made by Ludovic Marie and [the Horizon contributors](https://github.com/horizon-rust/horizon/graphs/contributors). The Xbox function is a port of [MCXboxBroadcast](https://github.com/MCXboxBroadcast/Broadcaster). Some options are translations of the mods [Meshelium](https://github.com/ajz811/Meshelium), [Greedy Meshing](https://github.com/programmer1o1/GreedyMeshingMod), [Gnetum](https://github.com/decce6/Gnetum), [Ixeris](https://github.com/decce6/Ixeris), [Async Logger](https://github.com/decce6/asynclogger), [Tekst](https://github.com/Tektonikal/Tekst), [Overflow Animations](https://github.com/Polyfrost/OverflowAnimationsV2), [Overflow Particles](https://github.com/Polyfrost/OverflowParticles) and [Render Tweaks](https://codeberg.org/MicrocontrollersDev/RenderTweaks). Refer to [NOTICE](NOTICE) and to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Minecraft is a trademark of Mojang Studios and Microsoft.

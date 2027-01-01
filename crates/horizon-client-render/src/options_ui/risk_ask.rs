@@ -99,6 +99,21 @@ impl OptionsUi {
             )
         });
         let labels = [&tr("horizon.pvp.risk.accept"), &tr("gui.cancel")];
+        let [yes, no] = confirm.buttons;
+        let (left, right) = confirm.lines.iter().fold(
+            (yes.0, no.0 + 150.0),
+            |(left, right), (line, x, _)| {
+                (left.min(*x), right.max(x + atlas.font.width_text(line)))
+            },
+        );
+        let top = confirm.lines[0].2;
+        let plate = [
+            left - 10.0,
+            top - 10.0,
+            right - left + 20.0,
+            yes.1 + 20.0 - top + 20.0,
+        ];
+        crate::graphics_style::dark_plate(batch, atlas, plate);
         confirm.draw(batch, atlas, cursor, labels);
     }
 }

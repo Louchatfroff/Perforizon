@@ -487,7 +487,6 @@
   "60 FPS cap (30 in menus or unfocused), half the workers: less power.": "限制 60 FPS（選單或未聚焦時為 30 FPS）並減半工作執行緒，以節省電力。",
   "Threads that generate, light and mesh chunks. Next start.": "負責區塊生成、光照與網格化的執行緒數量。下次啟動生效。",
   "Vulkan, then DirectX 12 (Windows) or OpenGL (Linux) where it fails. Next start.": "優先使用 Vulkan，失敗時改用 DirectX 12（Windows）或 OpenGL（Linux）。下次啟動生效。",
-  "Solid terrain draw path: Auto picks the fastest on your GPU. Next start.": "實心地形繪製路徑：「自動」會為您的 GPU 選擇最快的方案。下次啟動生效。",
   "Auto: MDI, or Mesh Shaders where they are faster on your GPU. Next start.": "「自動」：採用 MDI，若網格著色器在您的 GPU 上更快則優先使用。下次啟動生效。",
   "Standard per-section multi-draw indirect terrain pipeline. Next start.": "標準逐區段多重間接繪製（MDI）地形管線。下次啟動生效。",
   "Single-list flat pulled terrain pipeline for tiled GPUs. Next start.": "適用於圖塊式架構 GPU 的單一清單平坦拉取地形管線。下次啟動生效。",
