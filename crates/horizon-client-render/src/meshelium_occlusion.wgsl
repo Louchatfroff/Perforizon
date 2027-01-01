@@ -138,8 +138,6 @@ fn emit_box(t: u32, raw_lo: vec3<f32>, raw_hi: vec3<f32>, id: u32) {
         box_out.primitives[8u + t].box_id = id;
     }
     if t == 0u {
-        box_out.vertex_count = 8u;
-        box_out.primitive_count = 12u;
         if contains_camera(lo - push.near_r, hi + push.near_r) {
             stamp_out[id] = push.frame_stamp;
         }
@@ -153,6 +151,8 @@ fn ms_region_raster(
     @builtin(local_invocation_index) t: u32,
     @builtin(workgroup_id) wg: vec3<u32>,
 ) {
+    box_out.vertex_count = 8u;
+    box_out.primitive_count = 12u;
     let slot = wg.x;
     let e = occ_regions[slot];
     let shifts = vec3<u32>(0u, 8u, 16u);
@@ -195,11 +195,10 @@ fn ms_section_raster(
 ) {
     let global_idx = payload.region_id * 256u + wg.x;
     let header = section_records[global_idx * 2u];
-    if header.w == 0 {
-        if t == 0u {
-            box_out.vertex_count = 0u;
-            box_out.primitive_count = 0u;
-        }
+    let live = header.w != 0;
+    box_out.vertex_count = select(0u, 8u, live);
+    box_out.primitive_count = select(0u, 12u, live);
+    if !live {
         return;
     }
     let local_chunk = vec3<f32>((header.xyz >> vec3<u32>(8u)) & vec3<i32>(7, 3, 7));

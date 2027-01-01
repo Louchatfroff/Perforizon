@@ -352,15 +352,6 @@ fn meshelium_emit_quad(slot: u32, quad: u32, origin: vec3<f32>) {
 
 
 
-fn set_mesh_outputs(t: u32, quads: u32) {
-    if t == 0u {
-        meshelium_out.vertex_count = quads * 4u;
-        meshelium_out.primitive_count = quads * 2u;
-    }
-}
-
-
-
 @mesh(meshelium_out) @payload(payload) @workgroup_size(MESHELIUM_WG_SIZE)
 fn ms_meshelium_terrain(
     @builtin(local_invocation_index) t: u32,
@@ -388,7 +379,8 @@ fn ms_meshelium_terrain(
     let wg_quads = min(MESHELIUM_WG_SIZE, section_quads - local_group * MESHELIUM_WG_SIZE);
     let origin = meshelium_push.origin_rel_camera
         + vec3<f32>(f32(pc & 7u), f32((pc >> 6u) & 3u), f32((pc >> 3u) & 7u)) * 16.0;
-    set_mesh_outputs(t, wg_quads);
+    meshelium_out.vertex_count = wg_quads * 4u;
+    meshelium_out.primitive_count = wg_quads * 2u;
     if t >= wg_quads {
         return;
     }
@@ -424,7 +416,8 @@ fn ms_meshelium_direct(
 ) {
     let wg_base = wg.x * MESHELIUM_WG_SIZE;
     let wg_quads = min(MESHELIUM_WG_SIZE, meshelium_direct_push.quad_count - wg_base);
-    set_mesh_outputs(t, wg_quads);
+    meshelium_out.vertex_count = wg_quads * 4u;
+    meshelium_out.primitive_count = wg_quads * 2u;
     if t >= wg_quads {
         return;
     }
@@ -472,7 +465,8 @@ fn ms_meshelium_translucent(
     if meshelium_visible != 0u {
         wg_quads = min(MESHELIUM_TRANS_QUADS, meshelium_direct_push.quad_count - base);
     }
-    set_mesh_outputs(t, wg_quads);
+    meshelium_out.vertex_count = wg_quads * 4u;
+    meshelium_out.primitive_count = wg_quads * 2u;
     for (var q = t; q < wg_quads; q += MESHELIUM_WG_SIZE) {
         meshelium_emit_quad(q, meshelium_direct_push.first_quad + base + q,
             meshelium_direct_push.origin_rel_camera);

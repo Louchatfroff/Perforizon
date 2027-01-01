@@ -120,6 +120,7 @@ impl Writer {
                 options.use_storage_input_output_16,
             ),
             debug_printf: None,
+            direct_mesh_output: None,
             task_dispatch_limits: options.task_dispatch_limits,
             mesh_shader_primitive_indices_clamp: options.mesh_shader_primitive_indices_clamp,
         })
@@ -215,6 +216,7 @@ impl Writer {
             hit_object_attribute_var: None,
             io_f16_polyfills: take(&mut self.io_f16_polyfills).reclaim(),
             debug_printf: None,
+            direct_mesh_output: None,
         };
 
         *self = fresh;
@@ -1549,6 +1551,12 @@ impl Writer {
                     .varying_ids
                     .push(self.global_variables[task_payload].var_id);
             }
+            let direct = self.direct_mesh_output.as_ref();
+            if let Some(output) = direct {
+                iface.varying_ids.extend(&output.interface_ids);
+                ep_context.task_payload_variable_id = None;
+            }
+            let direct = direct.is_some();
             // The mesh output copy and the workgroup memory polyfill both read
             // `LocalInvocationIndex`, which an entry point may only declare once.
             if iface.mesh_info.is_some() && local_invocation_index_var_id.is_none() {
@@ -1572,12 +1580,14 @@ impl Writer {
                 local_invocation_index_var_id = Some(var_id);
                 local_invocation_index_id = Some(id);
             }
-            self.write_entry_point_mesh_shader_info(
-                iface,
-                local_invocation_index_var_id,
-                ir_module,
-                &mut ep_context,
-            )?;
+            if !direct {
+                self.write_entry_point_mesh_shader_info(
+                    iface,
+                    local_invocation_index_var_id,
+                    ir_module,
+                    &mut ep_context,
+                )?;
+            }
         }
 
         let lookup_function_type = LookupFunctionType {
@@ -1616,7 +1626,10 @@ impl Writer {
             let mut gv = self.global_variables[handle].clone();
             if let Some(ref mut iface) = interface {
                 // Have to include global variables in the interface
-                if self.physical_layout.version >= 0x10400 && iface.task_payload != Some(handle) {
+                if self.physical_layout.version >= 0x10400
+                    && iface.task_payload != Some(handle)
+                    && !(self.direct_mesh_output.as_ref()).is_some_and(|output| output.is(handle))
+                {
                     iface.varying_ids.push(gv.var_id);
                 }
             }
@@ -4011,6 +4024,10 @@ impl Writer {
                 }
             };
             self.global_variables.insert(handle, gvar);
+        }
+
+        if let Some(index) = ep_index {
+            self.write_direct_mesh_output(ir_module, mod_info, index)?;
         }
 
         // write all functions

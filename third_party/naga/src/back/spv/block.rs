@@ -3920,6 +3920,9 @@ impl BlockContext<'_> {
                     self.writer.write_memory_barrier(flags, &mut block);
                 }
                 Statement::Store { pointer, value } => {
+                    if self.write_direct_mesh_store(pointer, value, &mut block) {
+                        continue;
+                    }
                     let value_id = self.cached[value];
                     match self.write_access_chain(
                         pointer,

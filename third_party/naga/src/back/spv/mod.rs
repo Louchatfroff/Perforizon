@@ -1000,6 +1000,8 @@ pub struct Writer {
 
     /// Non semantic debug printf extension `OpExtInstImport`
     debug_printf: Option<Word>,
+
+    direct_mesh_output: Option<mesh_shader::DirectMeshOutput>,
     pub(crate) ray_query_initialization_tracking: bool,
 
     /// Whether the arguments to trace ray should be validated

@@ -179,6 +179,15 @@ pub fn experimental_features() -> wgpu::ExperimentalFeatures {
     unsafe { wgpu::ExperimentalFeatures::enabled() }
 }
 
+pub fn trusted_shader(
+    device: &wgpu::Device,
+    descriptor: wgpu::ShaderModuleDescriptor<'_>,
+) -> wgpu::ShaderModule {
+    unsafe { device.create_shader_module_trusted(descriptor, wgpu::ShaderRuntimeChecks::unchecked()) }
+}
+
+
+
 /// While this is held, Metal compiles shaders on every core. On its own it keeps to a few compilers
 /// at a time (two on a 20-thread iMac Pro) and leaves the rest to the app. That suits a game in
 /// play, but a first start waits for a few hundred shaders before the window shows anything. Hold it

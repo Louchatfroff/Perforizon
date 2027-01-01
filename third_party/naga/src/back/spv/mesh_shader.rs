@@ -3,8 +3,8 @@ use spirv::Word;
 
 use crate::{
     back::spv::{
-        helpers::BindingDecorations, writer::FunctionInterface, Block, EntryPointContext, Error,
-        Instruction, WriterFlags,
+        helpers::BindingDecorations, writer::FunctionInterface, Block, BlockContext,
+        EntryPointContext, Error, Instruction, WriterFlags,
     },
     non_max_u32::NonMaxU32,
     Handle,
@@ -19,6 +19,7 @@ pub struct MeshReturnMember {
 #[derive(Debug)]
 struct PerOutputTypeMeshReturnInfo {
     max_length_constant: Word,
+    last_index_constant: Word,
     array_type_id: Word,
     struct_members: Vec<MeshReturnMember>,
 
@@ -50,7 +51,230 @@ pub struct MeshReturnInfo {
     primitive_indices: Option<Word>,
 }
 
+#[derive(Debug)]
+pub struct DirectMeshOutput {
+    variable: Handle<crate::GlobalVariable>,
+    pub interface_ids: Vec<Word>,
+    info: MeshReturnInfo,
+    pending_count: Option<Word>,
+}
+
+
+
+impl DirectMeshOutput {
+    pub fn is(&self, variable: Handle<crate::GlobalVariable>) -> bool {
+        self.variable == variable
+    }
+}
+
+
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OutputPart {
+    Variable,
+    Count(crate::BuiltIn),
+    Array { primitive: bool },
+    Element { primitive: bool },
+    Member { primitive: bool, member: u32 },
+    Deeper,
+}
+
+
+
+fn output_part(
+    module: &crate::Module,
+    function: &crate::Function,
+    variable: Handle<crate::GlobalVariable>,
+    pointer: Handle<crate::Expression>,
+) -> Option<OutputPart> {
+    let (base, member) = match function.expressions[pointer] {
+        crate::Expression::GlobalVariable(global) => {
+            return (global == variable).then_some(OutputPart::Variable);
+        }
+        crate::Expression::Access { base, .. } => (base, None),
+        crate::Expression::AccessIndex { base, index } => (base, Some(index)),
+        _ => return None,
+    };
+    let part = match output_part(module, function, variable, base)? {
+        OutputPart::Variable => {
+            let crate::TypeInner::Struct { ref members, .. } =
+                module.types[module.global_variables[variable].ty].inner
+            else {
+                return Some(OutputPart::Deeper);
+            };
+            match members[member? as usize].binding {
+                Some(crate::Binding::BuiltIn(crate::BuiltIn::Vertices)) => {
+                    OutputPart::Array { primitive: false }
+                }
+                Some(crate::Binding::BuiltIn(crate::BuiltIn::Primitives)) => {
+                    OutputPart::Array { primitive: true }
+                }
+                Some(crate::Binding::BuiltIn(count)) => OutputPart::Count(count),
+                _ => OutputPart::Deeper,
+            }
+        }
+        OutputPart::Array { primitive } => OutputPart::Element { primitive },
+        OutputPart::Element { primitive } => match member {
+            Some(member) => OutputPart::Member { primitive, member },
+            None => OutputPart::Deeper,
+        },
+        _ => OutputPart::Deeper,
+    };
+    Some(part)
+}
+
+
+
+fn any_statement(block: &crate::Block, test: &mut dyn FnMut(&crate::Statement) -> bool) -> bool {
+    block.iter().any(|statement| {
+        test(statement)
+            || match *statement {
+                crate::Statement::Block(ref block) => any_statement(block, test),
+                crate::Statement::If {
+                    ref accept,
+                    ref reject,
+                    ..
+                } => any_statement(accept, test) || any_statement(reject, test),
+                crate::Statement::Switch { ref cases, .. } => {
+                    cases.iter().any(|case| any_statement(&case.body, test))
+                }
+                crate::Statement::Loop {
+                    ref body,
+                    ref continuing,
+                    ..
+                } => any_statement(body, test) || any_statement(continuing, test),
+                _ => false,
+            }
+    })
+}
+
+
+
+fn writes_outputs_directly(
+    module: &crate::Module,
+    mod_info: &crate::valid::ModuleInfo,
+    ep_index: usize,
+    variable: Handle<crate::GlobalVariable>,
+) -> bool {
+    use crate::Statement as S;
+    let ep = &module.entry_points[ep_index].function;
+    let part = |function, pointer| output_part(module, function, variable, pointer);
+    let is_count =
+        |function, pointer| matches!(part(function, pointer), Some(OutputPart::Count(_)));
+    let used = module
+        .functions
+        .iter()
+        .filter(|&(handle, _)| !mod_info[handle][variable].is_empty())
+        .map(|(_, function)| function);
+    for function in used.chain([ep]) {
+        let unusual = function
+            .expressions
+            .iter()
+            .any(|(expression, e)| match *e {
+                crate::Expression::Load { pointer } => part(function, pointer).is_some(),
+                _ => part(function, expression) == Some(OutputPart::Deeper),
+            });
+        let unknown_use = any_statement(&function.body, &mut |statement| match *statement {
+            S::Call { ref arguments, .. } => {
+                arguments.iter().any(|&a| part(function, a).is_some())
+            }
+            S::Atomic { pointer, .. } | S::WorkGroupUniformLoad { pointer, .. } => {
+                part(function, pointer).is_some()
+            }
+            S::Store { pointer, .. } => match part(function, pointer) {
+                Some(OutputPart::Count(_)) => !core::ptr::eq(function, ep),
+                Some(OutputPart::Variable | OutputPart::Array { .. }) => true,
+                _ => false,
+            },
+            _ => false,
+        });
+        if unusual || unknown_use {
+            return false;
+        }
+    }
+
+    let mut counts = Vec::new();
+    any_statement(&ep.body, &mut |statement| {
+        if let S::Store { pointer, .. } = *statement {
+            if let Some(OutputPart::Count(count)) = part(ep, pointer) {
+                counts.push(count);
+            }
+        }
+        false
+    });
+    let (Some(first), 2) = (
+        ep.body
+            .iter()
+            .position(|s| matches!(*s, S::Store { pointer, .. } if is_count(ep, pointer))),
+        counts.len(),
+    ) else {
+        return false;
+    };
+    let second = ep.body[first + 1..]
+        .iter()
+        .find(|s| !matches!(**s, S::Emit(_)));
+    counts[0] != counts[1]
+        && matches!(second, Some(&S::Store { pointer, .. }) if is_count(ep, pointer))
+        && !ep.body[..first].iter().any(|statement| {
+            let mut early = |s: &crate::Statement| match *s {
+                S::Return { .. } | S::Kill => true,
+                S::Store { pointer, .. } => part(ep, pointer).is_some(),
+                S::Call { function, .. } => !mod_info[function][variable].is_empty(),
+                _ => false,
+            };
+            any_statement(&crate::Block::from_vec(alloc::vec![statement.clone()]), &mut early)
+        })
+}
+
+
+
 impl super::Writer {
+    pub(super) fn write_direct_mesh_output(
+        &mut self,
+        ir_module: &crate::Module,
+        mod_info: &crate::valid::ModuleInfo,
+        ep_index: usize,
+    ) -> Result<(), Error> {
+        let ep = &ir_module.entry_points[ep_index];
+        let Some(ref mesh_info) = ep.mesh_info else {
+            return Ok(());
+        };
+        let variable = mesh_info.output_variable;
+        let polyfilled = matches!(
+            self.zero_initialize_workgroup_memory,
+            crate::back::spv::ZeroInitializeWorkgroupMemoryMode::Polyfill
+        );
+        if polyfilled || !writes_outputs_directly(ir_module, mod_info, ep_index, variable) {
+            return Ok(());
+        }
+        let mut interface_ids = Vec::new();
+        let mut ep_context = EntryPointContext {
+            argument_ids: Vec::new(),
+            results: Vec::new(),
+            task_payload_variable_id: None,
+            mesh_state: None,
+        };
+        self.write_entry_point_mesh_shader_info(
+            &mut FunctionInterface {
+                varying_ids: &mut interface_ids,
+                stage: ep.stage,
+                task_payload: ep.task_payload,
+                mesh_info: ep.mesh_info.clone(),
+                workgroup_size: ep.workgroup_size,
+            },
+            Some(0),
+            ir_module,
+            &mut ep_context,
+        )?;
+        self.direct_mesh_output = ep_context.mesh_state.map(|info| DirectMeshOutput {
+            variable,
+            interface_ids,
+            info,
+            pending_count: None,
+        });
+        Ok(())
+    }
+
     /// Sets up an output variable that will handle part of the mesh shader output
     pub(super) fn write_mesh_return_global_variable(
         &mut self,
@@ -147,6 +371,9 @@ impl super::Writer {
                 struct_members: vertex_members,
                 max_length_constant: self
                     .get_constant_scalar(crate::Literal::U32(mesh_info.max_vertices)),
+                last_index_constant: self.get_constant_scalar(crate::Literal::U32(
+                    mesh_info.max_vertices.saturating_sub(1),
+                )),
                 bindings: Vec::new(),
                 builtin_block: None,
             },
@@ -155,6 +382,9 @@ impl super::Writer {
                 struct_members: primitive_members,
                 max_length_constant: self
                     .get_constant_scalar(crate::Literal::U32(mesh_info.max_primitives)),
+                last_index_constant: self.get_constant_scalar(crate::Literal::U32(
+                    mesh_info.max_primitives.saturating_sub(1),
+                )),
                 bindings: Vec::new(),
                 builtin_block: None,
             },
@@ -1002,5 +1232,229 @@ impl super::Writer {
         }
         function.to_words(&mut self.logical_layout.function_definitions);
         Ok(out_id)
+    }
+}
+
+
+
+impl BlockContext<'_> {
+    pub(super) fn write_direct_mesh_store(
+        &mut self,
+        pointer: Handle<crate::Expression>,
+        value: Handle<crate::Expression>,
+        block: &mut Block,
+    ) -> bool {
+        let Some(mut output) = self.writer.direct_mesh_output.take() else {
+            return false;
+        };
+        let part = output_part(self.ir_module, self.ir_function, output.variable, pointer);
+        let value_id = self.cached[value];
+        match part {
+            None => {}
+            Some(OutputPart::Count(count)) => {
+                self.write_direct_mesh_count(&mut output, count, value_id, block);
+            }
+            Some(OutputPart::Element { primitive }) => {
+                let info = output.info.part(primitive);
+                let index_id = self.direct_mesh_index(info, pointer, block);
+                for (member, field) in (0..).zip(&info.struct_members) {
+                    let field_id = self.gen_id();
+                    block.body.push(Instruction::composite_extract(
+                        field.ty_id,
+                        field_id,
+                        value_id,
+                        &[member],
+                    ));
+                    let at = (primitive, member, index_id);
+                    self.write_direct_mesh_member(&output.info, at, field_id, block);
+                }
+            }
+            Some(OutputPart::Member { primitive, member }) => {
+                let crate::Expression::AccessIndex { base, .. } =
+                    self.ir_function.expressions[pointer]
+                else {
+                    unreachable!()
+                };
+                let index_id = self.direct_mesh_index(output.info.part(primitive), base, block);
+                let at = (primitive, member, index_id);
+                self.write_direct_mesh_member(&output.info, at, value_id, block);
+            }
+            Some(OutputPart::Variable | OutputPart::Array { .. } | OutputPart::Deeper) => {
+                unreachable!()
+            }
+        }
+        self.writer.direct_mesh_output = Some(output);
+        part.is_some()
+    }
+
+
+
+    fn write_direct_mesh_count(
+        &mut self,
+        output: &mut DirectMeshOutput,
+        count: crate::BuiltIn,
+        value_id: Word,
+        block: &mut Block,
+    ) {
+        let is_vertices = count == crate::BuiltIn::VertexCount;
+        let max = output.info.part(!is_vertices).max_length_constant;
+        let count_id = self.write_umin(value_id, max, block);
+        let Some(other) = output.pending_count.take() else {
+            output.pending_count = Some(count_id);
+            return;
+        };
+        let (vertices, primitives) = if is_vertices {
+            (count_id, other)
+        } else {
+            (other, count_id)
+        };
+        let mut ins = Instruction::new(spirv::Op::SetMeshOutputsEXT);
+        ins.add_operand(vertices);
+        ins.add_operand(primitives);
+        block.body.push(ins);
+    }
+
+
+
+    fn write_umin(&mut self, value_id: Word, max_id: Word, block: &mut Block) -> Word {
+        let id = self.gen_id();
+        block.body.push(Instruction::ext_inst_gl_op(
+            self.writer.gl450_ext_inst_id,
+            spirv::GlslStd450Op::UMin,
+            self.writer.get_u32_type_id(),
+            id,
+            &[value_id, max_id],
+        ));
+        id
+    }
+
+
+
+    fn direct_mesh_index(
+        &mut self,
+        info: &PerOutputTypeMeshReturnInfo,
+        element: Handle<crate::Expression>,
+        block: &mut Block,
+    ) -> Word {
+        let index = match self.ir_function.expressions[element] {
+            crate::Expression::AccessIndex { index, .. } => return self.get_index_constant(index),
+            crate::Expression::Access { index, .. } => index,
+            _ => unreachable!(),
+        };
+        let index_id = self.cached[index];
+        if self.writer.bounds_check_policies.index == crate::proc::BoundsCheckPolicy::Unchecked {
+            return index_id;
+        }
+        let is_signed = matches!(
+            *self.fun_info[index].ty.inner_with(&self.ir_module.types),
+            crate::TypeInner::Scalar(crate::Scalar {
+                kind: crate::ScalarKind::Sint,
+                ..
+            })
+        );
+        let unsigned_id = if is_signed {
+            let id = self.gen_id();
+            block.body.push(Instruction::unary(
+                spirv::Op::Bitcast,
+                self.writer.get_u32_type_id(),
+                id,
+                index_id,
+            ));
+            id
+        } else {
+            index_id
+        };
+        self.write_umin(unsigned_id, info.last_index_constant, block)
+    }
+
+
+
+    fn write_direct_mesh_member(
+        &mut self,
+        info: &MeshReturnInfo,
+        (primitive, member, index_id): (bool, u32, Word),
+        value_id: Word,
+        block: &mut Block,
+    ) {
+        let part = info.part(primitive);
+        let field = &part.struct_members[member as usize];
+        let is_index = |binding: &crate::Binding| {
+            matches!(
+                *binding,
+                crate::Binding::BuiltIn(
+                    crate::BuiltIn::PointIndex
+                        | crate::BuiltIn::LineIndices
+                        | crate::BuiltIn::TriangleIndices
+                )
+            )
+        };
+        let is_location =
+            |binding: &crate::Binding| matches!(*binding, crate::Binding::Location { .. });
+        let before = &part.struct_members[..member as usize];
+        let mut indices = alloc::vec![index_id];
+        let array_id = if is_index(&field.binding) {
+            info.primitive_indices.unwrap()
+        } else if is_location(&field.binding) {
+            part.bindings[before.iter().filter(|m| is_location(&m.binding)).count()]
+        } else {
+            let slot = before
+                .iter()
+                .filter(|m| !is_location(&m.binding) && !is_index(&m.binding))
+                .count();
+            indices.push(self.get_index_constant(slot as u32));
+            part.builtin_block.unwrap()
+        };
+        let pointer_type_id = self
+            .writer
+            .get_pointer_type_id(field.ty_id, spirv::StorageClass::Output);
+        let pointer_id = self.gen_id();
+        block.body.push(Instruction::access_chain(
+            pointer_type_id,
+            pointer_id,
+            array_id,
+            &indices,
+        ));
+        let flip = matches!(
+            field.binding,
+            crate::Binding::BuiltIn(crate::BuiltIn::Position { .. })
+        ) && self
+            .writer
+            .flags
+            .contains(WriterFlags::ADJUST_COORDINATE_SPACE);
+        let value_id = if flip {
+            let f32_id = self.writer.get_f32_type_id();
+            let [y, flipped_y, flipped] = [self.gen_id(), self.gen_id(), self.gen_id()];
+            block
+                .body
+                .push(Instruction::composite_extract(f32_id, y, value_id, &[1]));
+            block
+                .body
+                .push(Instruction::unary(spirv::Op::FNegate, f32_id, flipped_y, y));
+            let mut insert = Instruction::new(spirv::Op::CompositeInsert);
+            insert.set_type(field.ty_id);
+            insert.set_result(flipped);
+            insert.add_operand(flipped_y);
+            insert.add_operand(value_id);
+            insert.add_operand(1);
+            block.body.push(insert);
+            flipped
+        } else {
+            value_id
+        };
+        block
+            .body
+            .push(Instruction::store(pointer_id, value_id, None));
+    }
+}
+
+
+
+impl MeshReturnInfo {
+    const fn part(&self, primitive: bool) -> &PerOutputTypeMeshReturnInfo {
+        if primitive {
+            &self.primitive_info
+        } else {
+            &self.vertex_info
+        }
     }
 }

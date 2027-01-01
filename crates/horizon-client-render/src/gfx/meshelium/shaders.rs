@@ -13,7 +13,7 @@ use super::vertex_codec::TILED_PAIR;
 
 pub const WORKGROUP_QUADS: u32 = 32;
 pub const TASK_WG_SECTIONS: u32 = 32;
-pub const TRANS_QUADS: u32 = 64;
+pub const TRANS_QUADS: u32 = 32;
 pub const ARENA_BINDING: u32 = 16;
 
 
@@ -140,6 +140,29 @@ mod tests {
 
 
 
+    const SET_MESH_OUTPUTS: u32 = 5295;
+    const CONTROL_BARRIER: u32 = 224;
+
+
+
+    fn barriers(entry: &str) -> usize {
+        usize::from(entry == TRANSLUCENT_ENTRY)
+    }
+
+
+
+    fn spirv_ops(words: &[u32], op: u32) -> usize {
+        let mut at = 5;
+        let mut found = 0;
+        while at < words.len() {
+            found += usize::from(words[at] & 0xffff == op);
+            at += (words[at] >> 16) as usize;
+        }
+        found
+    }
+
+
+
     fn validate(label: &str, source: &str, entries: &[(ShaderStage, &str)]) {
         let module = naga::front::wgsl::parse_str(source)
             .unwrap_or_else(|e| panic!("{label} parse failed:\n{}", e.emit_to_string(source)));
@@ -152,6 +175,7 @@ mod tests {
         let options = spv::Options {
             lang_version: (1, 4),
             capabilities: None,
+            zero_initialize_workgroup_memory: spv::ZeroInitializeWorkgroupMemoryMode::None,
             ..Default::default()
         };
         for &(stage, name) in entries {
@@ -169,6 +193,15 @@ mod tests {
             let words = spv::write_vec(&module, &info, &options, Some(&pipeline))
                 .unwrap_or_else(|e| panic!("{label} {name} SPIR-V failed: {e}"));
             assert!(words.len() > 100);
+            if stage == ShaderStage::Mesh {
+                let calls = spirv_ops(&words, SET_MESH_OUTPUTS);
+                assert_eq!(calls, 1, "{label} {name}");
+                assert_eq!(
+                    spirv_ops(&words, CONTROL_BARRIER),
+                    barriers(name),
+                    "{label} {name} stages its outputs"
+                );
+            }
         }
     }
 
@@ -186,10 +219,10 @@ mod tests {
             })
         };
         let quads = |mesh, translucent| WorkgroupQuads { mesh, translucent };
-        assert_eq!(limits(256, 256, 128), quads(32, 64));
-        assert_eq!(limits(256, 128, 128), quads(32, 64));
+        assert_eq!(limits(256, 256, 128), quads(32, 32));
+        assert_eq!(limits(256, 128, 128), quads(32, 32));
         assert_eq!(limits(64, 256, 128), quads(16, 16));
-        assert_eq!(limits(256, 256, 8), quads(8, 64));
+        assert_eq!(limits(256, 256, 8), quads(8, 32));
         assert_eq!(limits(0, 0, 0), quads(1, 1));
     }
 
